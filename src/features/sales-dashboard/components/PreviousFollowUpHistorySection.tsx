@@ -196,10 +196,10 @@ export const PreviousFollowUpHistorySection: React.FC<PreviousFollowUpHistorySec
       data-testid="inline-previous-followup-history"
       className="bg-surface-card border border-edge rounded-card shadow-xs overflow-hidden"
     >
-      <div className="px-5 py-3.5 bg-slate-50/80 border-b border-edge flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <History className="w-4 h-4 text-brand-primary" />
-          <h2 className="text-xs font-bold uppercase tracking-wider text-content-primary">
+      <div className="px-4 sm:px-5 py-3.5 bg-slate-50/80 border-b border-edge flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <History className="w-4 h-4 text-brand-primary shrink-0" />
+          <h2 className="text-xs font-bold uppercase tracking-wider text-content-primary break-words">
             Previous Follow-up History ({entries.length})
           </h2>
         </div>
@@ -220,7 +220,7 @@ export const PreviousFollowUpHistorySection: React.FC<PreviousFollowUpHistorySec
         </div>
       </div>
 
-      <div className="p-5">
+      <div className="p-4 sm:p-5">
         {entries.length === 0 ? (
           <div className="text-center py-6 text-content-muted text-xs">
             No follow-up history or interactions recorded yet for this customer.
@@ -245,35 +245,35 @@ export const PreviousFollowUpHistorySection: React.FC<PreviousFollowUpHistorySec
               return (
                 <div
                   key={entry.id}
-                  className="p-3.5 bg-surface-subtle/60 border border-edge rounded-xl text-xs space-y-1.5"
+                  className="p-3.5 bg-surface-subtle/60 border border-edge rounded-xl text-xs space-y-1.5 min-w-0"
                 >
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-1.5 flex-wrap">
+                  <div className="flex items-start sm:items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap min-w-0 max-w-full">
                       <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusPillCls}`}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border max-w-full break-all sm:break-words ${statusPillCls}`}
                       >
-                        {entry.category === 'COMPLETED' && <CheckCircle2 className="w-3 h-3" />}
-                        {entry.category === 'UPCOMING' && <CalendarClock className="w-3 h-3" />}
-                        {entry.category === 'PENDING' && <Clock className="w-3 h-3" />}
-                        {entry.category === 'CANCELLED' && <XCircle className="w-3 h-3" />}
-                        {entry.titleBadge}
+                        {entry.category === 'COMPLETED' && <CheckCircle2 className="w-3 h-3 shrink-0" />}
+                        {entry.category === 'UPCOMING' && <CalendarClock className="w-3 h-3 shrink-0" />}
+                        {entry.category === 'PENDING' && <Clock className="w-3 h-3 shrink-0" />}
+                        {entry.category === 'CANCELLED' && <XCircle className="w-3 h-3 shrink-0" />}
+                        <span className="min-w-0">{entry.titleBadge}</span>
                       </span>
 
-                      <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded font-mono text-[10px] font-semibold">
+                      <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded font-mono text-[10px] font-semibold max-w-full break-all sm:break-words">
                         {entry.channelOrPurpose}
                       </span>
 
                       {outcomeMeta && (
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${outcomeMeta.badgeCls}`}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border max-w-full break-words ${outcomeMeta.badgeCls}`}
                         >
-                          <span className={`w-1.5 h-1.5 rounded-full ${outcomeMeta.dotCls}`} />
-                          {outcomeMeta.label}
+                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${outcomeMeta.dotCls}`} />
+                          <span>{outcomeMeta.label}</span>
                         </span>
                       )}
 
                       {entry.performedByName && (
-                        <span className="text-[11px] font-semibold text-content-primary">
+                        <span className="text-[11px] font-semibold text-content-primary break-words">
                           {entry.performedByName}
                         </span>
                       )}
@@ -285,18 +285,18 @@ export const PreviousFollowUpHistorySection: React.FC<PreviousFollowUpHistorySec
                       )}
                     </div>
 
-                    <span className="text-[11px] text-content-muted flex items-center gap-1">
-                      <Calendar className="w-3 h-3" />
-                      {entry.timestampStr}
+                    <span className="text-[11px] text-content-muted flex items-start sm:items-center gap-1 min-w-0 max-w-full break-words">
+                      <Calendar className="w-3 h-3 shrink-0 mt-0.5 sm:mt-0" />
+                      <span className="min-w-0 break-words">{entry.timestampStr}</span>
                     </span>
                   </div>
 
-                  <p className="text-content-secondary leading-relaxed">{entry.note}</p>
+                  <p className="text-content-secondary leading-relaxed whitespace-pre-wrap break-words">{entry.note}</p>
 
                   {entry.kind === 'ACTIVITY' && entry.scheduleDateStr && (
-                    <div className="text-[11px] text-brand-primary font-medium flex items-center gap-1 pt-0.5">
-                      <CalendarClock className="w-3 h-3" />
-                      <span>
+                    <div className="text-[11px] text-brand-primary font-medium flex items-start sm:items-center gap-1 pt-0.5 min-w-0">
+                      <CalendarClock className="w-3 h-3 shrink-0 mt-0.5 sm:mt-0" />
+                      <span className="min-w-0 break-words">
                         Next Scheduled: {entry.scheduleDateStr}
                         {entry.scheduleTimeStr ? ` at ${entry.scheduleTimeStr}` : ''}
                       </span>
@@ -313,6 +313,7 @@ export const PreviousFollowUpHistorySection: React.FC<PreviousFollowUpHistorySec
                   variant="outline"
                   onClick={onLoadMoreActivities}
                   disabled={isLoadingMoreActivities}
+                  className="w-full sm:w-auto min-h-[40px] justify-center"
                 >
                   {isLoadingMoreActivities
                     ? 'Loading...'

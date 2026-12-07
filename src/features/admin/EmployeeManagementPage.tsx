@@ -254,7 +254,7 @@ export const EmployeeManagementPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden">
       {/* Top Banner & Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-edge">
         <div>
@@ -271,13 +271,14 @@ export const EmployeeManagementPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2.5 w-full sm:w-auto">
           <Button
             variant="outline"
             size="sm"
             icon={<RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />}
             onClick={fetchEmployees}
             disabled={isLoading}
+            className="min-h-[40px] w-full sm:w-auto justify-center"
           >
             Refresh
           </Button>
@@ -287,7 +288,7 @@ export const EmployeeManagementPage: React.FC = () => {
             size="sm"
             icon={<UserPlus className="h-3.5 w-3.5" />}
             onClick={() => navigate('/admin/employees/new')}
-            className="shadow-sm"
+            className="min-h-[40px] w-full sm:w-auto justify-center shadow-sm"
           >
             Add Employee
           </Button>
@@ -393,7 +394,7 @@ export const EmployeeManagementPage: React.FC = () => {
       {/* Filter and Search Bar */}
       <Card className="p-4">
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-          <div className="relative flex-1 max-w-md">
+          <div className="relative flex-1 w-full max-w-md min-w-0">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-content-subtle">
               <Search className="h-4 w-4" />
             </div>
@@ -402,7 +403,7 @@ export const EmployeeManagementPage: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by employee name, email, or mobile number..."
-              className="w-full pl-9 pr-3 py-2 bg-surface-card border border-edge rounded-lg text-xs text-content-primary placeholder:text-content-muted focus:outline-none focus:ring-2 focus:ring-brand-primary"
+              className="min-h-[40px] w-full pl-9 pr-3 py-2 bg-surface-card border border-edge rounded-lg text-xs text-content-primary placeholder:text-content-muted focus:outline-none focus:ring-2 focus:ring-brand-primary"
             />
           </div>
 
@@ -411,7 +412,7 @@ export const EmployeeManagementPage: React.FC = () => {
             <select
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value as any)}
-              className="flex-1 sm:flex-initial px-3 py-2 bg-surface-card border border-edge rounded-lg text-xs text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
+              className="min-h-[40px] flex-1 sm:flex-initial px-3 py-2 bg-surface-card border border-edge rounded-lg text-xs text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
             >
               <option value="ALL">All Roles</option>
               <option value="SALES">Sales Agents</option>
@@ -424,7 +425,7 @@ export const EmployeeManagementPage: React.FC = () => {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="flex-1 sm:flex-initial px-3 py-2 bg-surface-card border border-edge rounded-lg text-xs text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
+              className="min-h-[40px] flex-1 sm:flex-initial px-3 py-2 bg-surface-card border border-edge rounded-lg text-xs text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
             >
               <option value="ALL">All Statuses</option>
               <option value="ACTIVE">Active Accounts</option>
@@ -456,7 +457,109 @@ export const EmployeeManagementPage: React.FC = () => {
         />
       ) : (
         <Card className="overflow-hidden p-0">
-          <div className="overflow-x-auto">
+          {/* Mobile Employee Cards (< 768px) */}
+          <div className="md:hidden p-4 flex flex-col gap-3 bg-surface-subtle/20">
+            {filteredEmployees.map((emp) => {
+              const isCurrent = currentUser?.id === emp.id || currentUser?.email === emp.email;
+              const initials = emp.name
+                .split(' ')
+                .map((n) => n[0])
+                .join('')
+                .substring(0, 2)
+                .toUpperCase();
+
+              return (
+                <div
+                  key={`mobile-emp-${emp.id}`}
+                  className="rounded-xl border border-edge bg-surface-card p-4 shadow-xs space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <div className="h-9 w-9 rounded-full bg-blue-100 text-brand-primary font-bold text-xs flex items-center justify-center shrink-0 border border-blue-200">
+                        {initials}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold text-sm text-content-primary truncate">
+                          {emp.name}{' '}
+                          {isCurrent && (
+                            <span className="text-[10px] text-brand-primary font-semibold">(You)</span>
+                          )}
+                        </div>
+                        <div className="text-[11px] font-mono text-content-secondary break-all">
+                          {emp.email}
+                        </div>
+                        {emp.phone && (
+                          <a
+                            href={`tel:${emp.phone}`}
+                            className="inline-block text-[11px] font-mono text-brand-primary hover:underline mt-0.5"
+                          >
+                            {emp.phone}
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                    {emp.isActive ? (
+                      <StatusBadge label="Active" variant="success" showDot />
+                    ) : (
+                      <StatusBadge label="Inactive" variant="danger" showDot />
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {getRoleBadge(emp.role)}
+                    {emp.managerName && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-content-secondary text-[11px] font-medium border border-edge">
+                        <Shield className="h-3 w-3 text-indigo-500 shrink-0" />
+                        {emp.managerName}
+                      </span>
+                    )}
+                    {emp.hasGoogleLinked && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                        <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                        Google Linked
+                      </span>
+                    )}
+                  </div>
+
+                  {!isCurrent && emp.role !== 'ADMIN' && (
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-edge-subtle">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setEditingEmployee(emp)}
+                        className="min-h-[40px] flex-1 justify-center text-xs"
+                        icon={<Edit2 className="h-3.5 w-3.5" />}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleInitiateStatusToggle(emp)}
+                        className={`min-h-[40px] flex-1 justify-center text-xs ${
+                          emp.isActive ? 'text-status-danger border-red-200' : 'text-status-success border-green-200'
+                        }`}
+                        icon={emp.isActive ? <UserX className="h-3.5 w-3.5" /> : <UserCheck className="h-3.5 w-3.5" />}
+                      >
+                        {emp.isActive ? 'Deactivate' : 'Activate'}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setDeleteTarget(emp)}
+                        className="min-h-[40px] px-3 text-status-danger border-red-200 hover:bg-red-50 text-xs"
+                        icon={<Trash2 className="h-3.5 w-3.5" />}
+                      >
+                        Delete
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-surface-subtle/80 border-b border-edge text-content-muted font-semibold uppercase tracking-wider text-[11px]">
@@ -709,12 +812,12 @@ export const EmployeeManagementPage: React.FC = () => {
       {/* Status Toggle Confirmation Modal */}
       {statusToggleTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
           {statusToggleTarget.role === 'MANAGER' && statusToggleTarget.isActive ? (
-            <div className="bg-surface-card border border-edge rounded-card shadow-dropdown max-w-md w-full p-6 animate-in fade-in zoom-in-95 duration-150 space-y-4">
+            <div className="bg-surface-card border border-edge rounded-card shadow-dropdown max-w-md w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-150 space-y-4">
               <div className="flex items-center gap-3">
                 <div className="p-2.5 rounded-xl shrink-0 bg-red-50 text-status-danger">
                   <AlertTriangle className="h-5 w-5" />
@@ -832,12 +935,13 @@ export const EmployeeManagementPage: React.FC = () => {
                 })()}
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-edge">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-3 border-t border-edge">
                 <Button
                   size="sm"
                   variant="outline"
                   onClick={() => setStatusToggleTarget(null)}
                   disabled={isUpdatingStatus}
+                  className="w-full sm:w-auto min-h-[40px]"
                 >
                   Cancel
                 </Button>
@@ -852,13 +956,14 @@ export const EmployeeManagementPage: React.FC = () => {
                       employees.some((e) => e.role === 'MANAGER' && e.isActive && e.id !== statusToggleTarget.id))
                   }
                   onClick={handleConfirmToggleStatus}
+                  className="w-full sm:w-auto min-h-[40px]"
                 >
                   Confirm Deactivation
                 </Button>
               </div>
             </div>
           ) : (
-            <div className="bg-surface-card border border-edge rounded-card shadow-dropdown max-w-sm w-full p-6 animate-in fade-in zoom-in-95 duration-150">
+            <div className="bg-surface-card border border-edge rounded-card shadow-dropdown max-w-sm w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-150">
               <div className="flex items-center gap-3 mb-3">
                 <div
                   className={`p-2.5 rounded-xl shrink-0 ${
@@ -889,12 +994,13 @@ export const EmployeeManagementPage: React.FC = () => {
                   : `Reactivating ${statusToggleTarget.name} will restore their login access with role ${statusToggleTarget.role}.`}
               </p>
 
-              <div className="flex items-center justify-end gap-2.5">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5">
                 <Button
                   size="sm"
                   variant="outline"
                   onClick={() => setStatusToggleTarget(null)}
                   disabled={isUpdatingStatus}
+                  className="w-full sm:w-auto min-h-[40px]"
                 >
                   Cancel
                 </Button>
@@ -903,6 +1009,7 @@ export const EmployeeManagementPage: React.FC = () => {
                   variant={statusToggleTarget.isActive ? 'danger' : 'primary'}
                   isLoading={isUpdatingStatus}
                   onClick={handleConfirmToggleStatus}
+                  className="w-full sm:w-auto min-h-[40px]"
                 >
                   {statusToggleTarget.isActive ? 'Confirm Deactivation' : 'Confirm Activation'}
                 </Button>
@@ -915,11 +1022,11 @@ export const EmployeeManagementPage: React.FC = () => {
       {/* Delete Employee Confirmation Modal */}
       {deleteTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-surface-card border border-edge rounded-card shadow-dropdown max-w-sm w-full p-6 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-surface-card border border-edge rounded-card shadow-dropdown max-w-sm w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center gap-3 mb-3">
               <div className="p-2.5 rounded-xl shrink-0 bg-red-50 text-status-danger">
                 <Trash2 className="h-5 w-5" />
@@ -938,12 +1045,13 @@ export const EmployeeManagementPage: React.FC = () => {
               Permanently delete <strong className="text-content-primary">{deleteTarget.name}</strong> ({deleteTarget.role})? This action cannot be undone. Associated properties, team memberships, and assigned leads will be unassigned automatically.
             </p>
 
-            <div className="flex items-center justify-end gap-2.5">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5">
               <Button
                 size="sm"
                 variant="outline"
                 onClick={() => setDeleteTarget(null)}
                 disabled={isDeletingEmployee}
+                className="w-full sm:w-auto min-h-[40px]"
               >
                 Cancel
               </Button>
@@ -952,6 +1060,7 @@ export const EmployeeManagementPage: React.FC = () => {
                 variant="danger"
                 isLoading={isDeletingEmployee}
                 onClick={handleConfirmDelete}
+                className="w-full sm:w-auto min-h-[40px]"
               >
                 Confirm Delete
               </Button>

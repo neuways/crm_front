@@ -322,7 +322,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       {/* Mobile Backdrop */}
       {isOpenMobile && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm lg:hidden transition-opacity"
+          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm md:hidden transition-opacity"
           onClick={onCloseMobile}
           aria-hidden="true"
         />
@@ -330,7 +330,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-64 bg-surface-sidebar border-r border-edge flex flex-col justify-between transition-transform duration-200 ease-in-out lg:translate-x-0 ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-64 max-w-[85vw] bg-surface-sidebar border-r border-edge flex flex-col justify-between transition-transform duration-200 ease-in-out md:transition-none md:translate-x-0 ${
           isOpenMobile ? "translate-x-0 shadow-2xl" : "-translate-x-full"
         }`}
       >
@@ -367,7 +367,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             <button
               type="button"
               onClick={onCloseMobile}
-              className="p-1.5 rounded-lg text-content-subtle hover:text-content-primary hover:bg-surface-subtle lg:hidden shrink-0 ml-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-primary cursor-pointer"
+              className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center p-1.5 rounded-lg text-content-subtle hover:text-content-primary hover:bg-surface-subtle md:hidden shrink-0 ml-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-primary cursor-pointer"
               aria-label="Close sidebar"
             >
               <X className="h-5 w-5" />
@@ -397,16 +397,16 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                       to={item.path}
                       onClick={onCloseMobile}
                       className={({ isActive }) =>
-                        `flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                        `min-h-[40px] flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                           isActive
                             ? "bg-blue-50 text-brand-primary font-semibold"
                             : "text-content-secondary hover:bg-surface-subtle hover:text-content-primary"
                         }`
                       }
                     >
-                      <div className="flex items-center gap-3">
-                        <Icon className="h-4 w-4" />
-                        <span>{item.name}</span>
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <Icon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{item.name}</span>
                       </div>
                     </NavLink>
                   );
@@ -464,7 +464,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           <button
             type="button"
             onClick={onRequestLogout}
-            className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-status-danger hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+            className="min-h-[40px] w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-status-danger hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
           >
             <LogOut className="h-4 w-4" />
             <span>Log Out</span>

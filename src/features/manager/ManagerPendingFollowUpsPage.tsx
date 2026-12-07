@@ -134,7 +134,7 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
   const pagination = data?.pagination ?? { page: 1, limit: 20, total: 0, totalPages: 1 };
 
   return (
-    <div className="space-y-6" data-testid="manager-pending-followups-page">
+    <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden" data-testid="manager-pending-followups-page">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
         <div>
@@ -159,6 +159,7 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
           icon={<RefreshCw className="h-3.5 w-3.5" />}
           onClick={() => void loadPendingData(page, selectedStageKey, appliedSearch)}
           disabled={isLoading}
+          className="min-h-[40px] w-full sm:w-auto justify-center"
         >
           Refresh
         </Button>
@@ -184,8 +185,8 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
         data-testid="active-overdue-leads-section"
         className="bg-surface-card border border-edge rounded-xl shadow-xs overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-edge flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-surface-subtle/30">
-          <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="px-4 sm:px-5 py-4 border-b border-edge flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-surface-subtle/30">
+          <div className="flex items-center gap-2.5 flex-wrap min-w-0">
             <Clock className="w-4 h-4 text-status-danger shrink-0" />
             <div>
               <h2 className="text-sm sm:text-base font-bold text-content-primary">
@@ -204,7 +205,7 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
           </div>
 
           {/* Search & Stage Filter Controls */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full lg:w-auto">
             <select
               value={selectedStageKey}
               onChange={(e) => {
@@ -212,7 +213,7 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
                 setPage(1);
               }}
               aria-label="Filter overdue leads by stage"
-              className="px-2.5 py-1.5 bg-white border border-edge rounded-lg text-xs text-content-primary font-medium"
+              className="min-h-[40px] w-full sm:w-auto px-2.5 py-2 bg-white border border-edge rounded-lg text-xs text-content-primary font-medium"
               data-testid="overdue-stage-filter-select"
             >
               <option value="">All 6 Stages</option>
@@ -224,18 +225,18 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
               <option value="SITE_VISIT_COMPLETED">Site Visit Done</option>
             </select>
 
-            <form onSubmit={handleSearchSubmit} className="flex items-center gap-1.5">
-              <div className="relative">
+            <form onSubmit={handleSearchSubmit} className="flex items-center gap-1.5 w-full sm:w-auto">
+              <div className="relative flex-1 sm:flex-initial">
                 <Search className="w-3.5 h-3.5 text-content-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   placeholder="Customer, agent, project..."
-                  className="pl-8 pr-2.5 py-1.5 bg-white border border-edge rounded-lg text-xs text-content-primary w-44 sm:w-52"
+                  className="min-h-[40px] pl-8 pr-2.5 py-2 bg-white border border-edge rounded-lg text-xs text-content-primary w-full sm:w-52"
                 />
               </div>
-              <Button type="submit" size="sm" variant="outline">
+              <Button type="submit" size="sm" variant="outline" className="min-h-[40px] shrink-0">
                 Filter
               </Button>
             </form>
@@ -257,7 +258,7 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
               <div
                 key={item.enquiryId}
                 data-testid={`overdue-lead-row-${item.enquiryId}`}
-                className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-surface-subtle/40 transition-colors"
+                className="px-4 sm:px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 hover:bg-surface-subtle/40 transition-colors"
               >
                 <div className="flex flex-col min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -311,7 +312,7 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 self-start lg:self-auto shrink-0">
+                <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full lg:w-auto self-start lg:self-auto shrink-0">
                   <Button
                     size="sm"
                     variant="primary"
@@ -319,6 +320,7 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
                     onClick={() => handleOpenUpdateFollowUp(item)}
                     disabled={Boolean(item.isDoNotContact)}
                     data-testid={`overdue-update-btn-${item.enquiryId}`}
+                    className="min-h-[40px] w-full sm:w-auto justify-center"
                   >
                     Update Follow-up
                   </Button>
@@ -334,6 +336,7 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
                       )
                     }
                     data-testid={`overdue-open-lead-btn-${item.enquiryId}`}
+                    className="min-h-[40px] w-full sm:w-auto justify-center"
                   >
                     Open Lead
                   </Button>
@@ -344,17 +347,18 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
         )}
 
         {/* Efficient Server-Side Pagination Footer */}
-        <div className="px-5 py-3 border-t border-edge bg-slate-50/60 flex items-center justify-between text-xs">
+        <div className="px-4 sm:px-5 py-3 border-t border-edge bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
           <span className="text-content-muted">
             Page <strong>{pagination.page}</strong> of <strong>{pagination.totalPages}</strong> (
             {pagination.total} overdue lead{pagination.total === 1 ? '' : 's'})
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
               variant="outline"
               disabled={isLoading || pagination.page <= 1}
               onClick={() => void loadPendingData(pagination.page - 1, selectedStageKey, appliedSearch)}
+              className="min-h-[40px]"
             >
               Previous
             </Button>
@@ -363,6 +367,7 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
               variant="outline"
               disabled={isLoading || pagination.page >= pagination.totalPages}
               onClick={() => void loadPendingData(pagination.page + 1, selectedStageKey, appliedSearch)}
+              className="min-h-[40px]"
             >
               Next
             </Button>

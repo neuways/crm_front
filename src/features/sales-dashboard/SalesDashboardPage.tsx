@@ -98,7 +98,7 @@ export const SalesDashboardPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden">
       {/* -------------------------------------------------------------
        * Top Dashboard Header & Actions
        * ------------------------------------------------------------- */}
@@ -125,7 +125,7 @@ export const SalesDashboardPage: React.FC = () => {
         </div>
 
         {/* Right: Controls & Actions */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 w-full lg:w-auto">
           {/* Period Selector (Today / Week / Month) */}
           <PeriodSelector
             selectedPeriod={selectedPeriod}
@@ -133,7 +133,7 @@ export const SalesDashboardPage: React.FC = () => {
           />
 
           {/* Quick Filter Input */}
-          <div className="relative flex items-center">
+          <div className="relative flex items-center w-full sm:w-auto">
             <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-content-subtle">
               <Search className="h-3.5 w-3.5" />
             </div>
@@ -142,7 +142,7 @@ export const SalesDashboardPage: React.FC = () => {
               value={globalFilterText}
               onChange={(e) => setGlobalFilterText(e.target.value)}
               placeholder="Filter current view..."
-              className="pl-8 pr-7 py-1.5 bg-surface-card border border-edge rounded-lg text-xs text-content-primary placeholder:text-content-muted hover:bg-surface-subtle focus:outline-hidden focus:ring-1 focus:ring-brand-primary transition-colors w-40 sm:w-52"
+              className="min-h-[40px] pl-8 pr-7 py-2 bg-surface-card border border-edge rounded-lg text-xs text-content-primary placeholder:text-content-muted hover:bg-surface-subtle focus:outline-hidden focus:ring-1 focus:ring-brand-primary transition-colors w-full sm:w-52"
               aria-label="Filter current dashboard view"
             />
             {globalFilterText && (
@@ -157,52 +157,56 @@ export const SalesDashboardPage: React.FC = () => {
             )}
           </div>
 
-          {/* Refresh Action */}
-          <Button
-            size="sm"
-            variant="outline"
-            icon={<RefreshCw className="h-3.5 w-3.5" />}
-            onClick={refreshLeads}
-            disabled={isLoadingLeads}
-          >
-            Refresh
-          </Button>
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
+            {/* Refresh Action */}
+            <Button
+              size="sm"
+              variant="outline"
+              icon={<RefreshCw className="h-3.5 w-3.5" />}
+              onClick={refreshLeads}
+              disabled={isLoadingLeads}
+              className="min-h-[40px] w-full sm:w-auto justify-center"
+            >
+              Refresh
+            </Button>
 
-          {/* Export Summary Action */}
-          <Button
-            size="sm"
-            variant="outline"
-            icon={<Download className="h-3.5 w-3.5" />}
-            onClick={() => handleExportSalesSummary(filteredDashboardLeads)}
-          >
-            Export Summary
-          </Button>
+            {/* Export Summary Action */}
+            <Button
+              size="sm"
+              variant="outline"
+              icon={<Download className="h-3.5 w-3.5" />}
+              onClick={() => handleExportSalesSummary(filteredDashboardLeads)}
+              className="min-h-[40px] w-full sm:w-auto justify-center"
+            >
+              Export Summary
+            </Button>
 
-          {/* Bulk Data Upload */}
-          <Button
-            size="sm"
-            variant="outline"
-            icon={<FileSpreadsheet className="h-4 w-4 text-emerald-600" />}
-            onClick={() => navigate("/bulk-upload")}
-            title="Bulk Data Upload (Excel / CSV)"
-            className="hover:border-emerald-500 hover:text-emerald-700 font-medium"
-          >
-            <span>Bulk Data Upload</span>
-            <span className="hidden sm:inline-block text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
-              Excel / CSV
-            </span>
-          </Button>
+            {/* Bulk Data Upload */}
+            <Button
+              size="sm"
+              variant="outline"
+              icon={<FileSpreadsheet className="h-4 w-4 text-emerald-600" />}
+              onClick={() => navigate("/bulk-upload")}
+              title="Bulk Data Upload (Excel / CSV)"
+              className="min-h-[40px] w-full sm:w-auto justify-center hover:border-emerald-500 hover:text-emerald-700 font-medium"
+            >
+              <span>Bulk Data Upload</span>
+              <span className="hidden sm:inline-block text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
+                Excel / CSV
+              </span>
+            </Button>
 
-          {/* Primary Action Button: New Lead Enquiry */}
-          <Button
-            size="sm"
-            variant="primary"
-            icon={<Plus className="h-4 w-4" />}
-            onClick={() => setIsNewEnquiryModalOpen(true)}
-            className="shadow-sm shadow-blue-500/20"
-          >
-            New Lead Enquiry
-          </Button>
+            {/* Primary Action Button: New Lead Enquiry */}
+            <Button
+              size="sm"
+              variant="primary"
+              icon={<Plus className="h-4 w-4" />}
+              onClick={() => setIsNewEnquiryModalOpen(true)}
+              className="min-h-[40px] w-full sm:w-auto justify-center shadow-sm shadow-blue-500/20"
+            >
+              New Lead Enquiry
+            </Button>
+          </div>
         </div>
       </div>
 

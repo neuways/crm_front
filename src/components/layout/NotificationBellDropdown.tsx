@@ -194,7 +194,7 @@ export const NotificationBellDropdown: React.FC = () => {
       <button
         type="button"
         onClick={handleToggle}
-        className="relative p-2 rounded-lg text-content-secondary hover:bg-surface-subtle transition-colors focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+        className="relative min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-content-secondary hover:bg-surface-subtle transition-colors focus:outline-none focus:ring-2 focus:ring-brand-primary/20 shrink-0"
         aria-label={`View notifications (${unreadCount} unread)`}
         aria-expanded={isOpen}
       >

@@ -484,22 +484,22 @@ export const ManagerDashboardPage: React.FC = () => {
   const pctDealDone = Math.round((stageDealDone / totalStageLeads) * 100);
 
   return (
-    <div className="space-y-6">
+    <div className="w-full max-w-full min-w-0 overflow-x-hidden space-y-6">
       {/* -------------------------------------------------------------
        * Top Dashboard Header & Controls
        * ------------------------------------------------------------- */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2">
-        <div>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 min-w-0">
+        <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-brand-primary uppercase mb-1">
             <span>Neuways CRM</span>
             <span className="text-slate-300">/</span>
-            <span>{isTeamLeader ? 'Team Leader Dashboard' : 'Manager Dashboard'}</span>
+            <span className="truncate">{isTeamLeader ? 'Team Leader Dashboard' : 'Manager Dashboard'}</span>
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-extrabold text-content-primary tracking-tight">
             {isTeamLeader ? 'Team Leader Overview' : 'Manager Overview'}
           </h1>
-          <p className="text-xs sm:text-sm text-content-muted mt-1 max-w-2xl leading-relaxed">
+          <p className="text-xs sm:text-sm text-content-muted mt-1 max-w-2xl leading-relaxed break-words">
             Welcome back,{' '}
             <span className="font-semibold text-content-secondary">
               {currentUser.name}
@@ -509,13 +509,17 @@ export const ManagerDashboardPage: React.FC = () => {
         </div>
 
         {/* Right: Controls & Actions */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div
+          data-testid="manager-action-buttons"
+          className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5 w-full lg:w-auto shrink-0"
+        >
           <Button
             size="sm"
             variant="outline"
             icon={<RefreshCw className={`h-3.5 w-3.5 ${isLoadingSummary ? 'animate-spin' : ''}`} />}
             onClick={handleRefreshAll}
             disabled={isLoadingSummary}
+            className="min-h-[40px] w-full sm:w-auto px-2 sm:px-2.5 text-[11px] sm:text-xs justify-center"
           >
             Refresh
           </Button>
@@ -523,8 +527,9 @@ export const ManagerDashboardPage: React.FC = () => {
           <Button
             size="sm"
             variant="outline"
-            icon={<Users className="h-4 w-4" />}
+            icon={<Users className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
             onClick={() => navigate(isTeamLeader ? '/team-leader/team' : '/manager/team')}
+            className="min-h-[40px] w-full sm:w-auto px-2 sm:px-2.5 text-[11px] sm:text-xs justify-center"
           >
             Sales Team
           </Button>
@@ -532,12 +537,13 @@ export const ManagerDashboardPage: React.FC = () => {
           <Button
             size="sm"
             variant="outline"
-            icon={<FileSpreadsheet className="h-4 w-4 text-emerald-600" />}
+            icon={<FileSpreadsheet className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-emerald-600" />}
             onClick={() => navigate('/bulk-upload')}
             title="Bulk Data Upload (Excel / CSV)"
-            className="hover:border-emerald-500 hover:text-emerald-700 font-medium"
+            className="hover:border-emerald-500 hover:text-emerald-700 font-medium min-h-[40px] w-full sm:w-auto px-1.5 sm:px-2.5 text-[11px] sm:text-xs leading-tight justify-center text-center"
           >
-            <span>Bulk Data Upload</span>
+            <span className="sm:hidden">Bulk Upload</span>
+            <span className="hidden sm:inline">Bulk Data Upload</span>
             <span className="hidden sm:inline-block text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
               Excel / CSV
             </span>
@@ -548,7 +554,7 @@ export const ManagerDashboardPage: React.FC = () => {
             variant="primary"
             icon={<Plus className="h-4 w-4" />}
             onClick={() => setIsNewEnquiryModalOpen(true)}
-            className="shadow-sm shadow-blue-500/20"
+            className="col-span-3 w-full sm:w-auto min-h-[40px] shadow-sm shadow-blue-500/20 justify-center"
             data-testid="manager-new-lead-btn"
           >
             New Lead
@@ -569,17 +575,17 @@ export const ManagerDashboardPage: React.FC = () => {
           {/* -------------------------------------------------------------
            * 4-Stage Sequential Pipeline Workload Breakdown
            * ------------------------------------------------------------- */}
-          <Card className="p-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-              <div>
+          <Card noPadding className="p-3.5 sm:p-5 lg:p-6">
+            <div className="flex items-start justify-between gap-2.5 mb-4 sm:mb-5">
+              <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-brand-primary" />
-                  <h2 className="text-base font-bold text-content-primary">
+                  <Layers className="w-4 h-4 text-brand-primary shrink-0" />
+                  <h2 className="text-sm sm:text-base font-bold text-content-primary">
                     4-Stage Pipeline Workload
                   </h2>
                 </div>
                 <p className="text-xs text-content-muted mt-0.5">
-                  Distribution of your team's active prospect pipeline across the sequential sales stages
+                  Distribution of your team&apos;s active prospect pipeline across the sequential sales stages
                 </p>
               </div>
 
@@ -588,13 +594,14 @@ export const ManagerDashboardPage: React.FC = () => {
                 variant="outline"
                 onClick={() => navigate(isTeamLeader ? '/team-leader/leads' : '/manager/leads')}
                 icon={<ArrowRight className="w-3.5 h-3.5" />}
+                className="shrink-0 min-h-[40px] whitespace-nowrap"
               >
                 Inspect Leads
               </Button>
             </div>
 
             {/* Progress Bar Distribution */}
-            <div className=" mb-5">
+            <div className="mb-4 sm:mb-5 flex h-1.5 rounded-full overflow-hidden bg-slate-100">
               <div
                 style={{ width: `${pctFollowUp}%` }}
                 className="bg-blue-500 transition-all duration-300"
@@ -618,7 +625,7 @@ export const ManagerDashboardPage: React.FC = () => {
             </div>
 
             {/* Stage Detail Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               {/* Stage 1 */}
               <div
                 role="button"
@@ -631,17 +638,17 @@ export const ManagerDashboardPage: React.FC = () => {
                     navigate('/leads?tab=active&stage=FOLLOW_UP');
                   }
                 }}
-                className="p-4 rounded-xl border border-blue-100 bg-blue-50/40 hover:bg-blue-50 hover:border-blue-300 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 transition-all cursor-pointer group"
+                className="min-w-0 min-h-[40px] p-3.5 sm:p-5 rounded-xl border border-blue-100 bg-blue-50/40 hover:bg-blue-50 hover:border-blue-300 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 transition-all cursor-pointer group"
               >
-                <div className="flex items-center justify-between text-xs text-blue-700 font-bold mb-1">
-                  <span>01. Follow-up</span>
-                  <div className="flex items-center gap-1">
-                    <ArrowUpRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
+                <div className="flex items-center justify-between gap-1 text-xs text-blue-700 font-bold mb-1">
+                  <span className="truncate">01. Follow-up</span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <ArrowUpRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all hidden sm:block" />
                     <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 rounded-full">{pctFollowUp}%</span>
                   </div>
                 </div>
-                <div className="text-2xl font-extrabold text-blue-900">{stageFollowUp}</div>
-                <p className="text-[11px] text-blue-700/80 mt-1">Initial contact &amp; requirement discovery</p>
+                <div className="text-xl sm:text-2xl font-extrabold text-blue-900">{stageFollowUp}</div>
+                <p className="text-[11px] text-blue-700/80 mt-1 leading-snug">Initial contact &amp; requirement discovery</p>
               </div>
 
               {/* Stage 2 */}
@@ -656,17 +663,17 @@ export const ManagerDashboardPage: React.FC = () => {
                     navigate('/leads?tab=active&stage=MEETING_PLAN');
                   }
                 }}
-                className="p-4 rounded-xl border border-purple-100 bg-purple-50/40 hover:bg-purple-50 hover:border-purple-300 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 transition-all cursor-pointer group"
+                className="min-w-0 min-h-[40px] p-3.5 sm:p-5 rounded-xl border border-purple-100 bg-purple-50/40 hover:bg-purple-50 hover:border-purple-300 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 transition-all cursor-pointer group"
               >
-                <div className="flex items-center justify-between text-xs text-purple-700 font-bold mb-1">
-                  <span>02. Meeting Plan</span>
-                  <div className="flex items-center gap-1">
-                    <ArrowUpRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
+                <div className="flex items-center justify-between gap-1 text-xs text-purple-700 font-bold mb-1">
+                  <span className="truncate">02. Meeting Plan</span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <ArrowUpRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all hidden sm:block" />
                     <span className="text-[10px] px-1.5 py-0.5 bg-purple-100 rounded-full">{pctMeeting}%</span>
                   </div>
                 </div>
-                <div className="text-2xl font-extrabold text-purple-900">{stageMeetingPlan}</div>
-                <p className="text-[11px] text-purple-700/80 mt-1">
+                <div className="text-xl sm:text-2xl font-extrabold text-purple-900">{stageMeetingPlan}</div>
+                <p className="text-[11px] text-purple-700/80 mt-1 leading-snug">
                   {isTeamLeader ? 'Team-level client discussions' : 'Manager-level client discussions'}
                 </p>
               </div>
@@ -683,17 +690,17 @@ export const ManagerDashboardPage: React.FC = () => {
                     navigate('/leads?tab=active&stage=SITE_VISIT_PLAN');
                   }
                 }}
-                className="p-4 rounded-xl border border-amber-100 bg-amber-50/40 hover:bg-amber-50 hover:border-amber-300 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 transition-all cursor-pointer group"
+                className="min-w-0 min-h-[40px] p-3.5 sm:p-5 rounded-xl border border-amber-100 bg-amber-50/40 hover:bg-amber-50 hover:border-amber-300 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 transition-all cursor-pointer group"
               >
-                <div className="flex items-center justify-between text-xs text-amber-700 font-bold mb-1">
-                  <span>03. Site Visit Plan</span>
-                  <div className="flex items-center gap-1">
-                    <ArrowUpRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
+                <div className="flex items-center justify-between gap-1 text-xs text-amber-700 font-bold mb-1">
+                  <span className="truncate">03. Site Visit Plan</span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <ArrowUpRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all hidden sm:block" />
                     <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 rounded-full">{pctSiteVisit}%</span>
                   </div>
                 </div>
-                <div className="text-2xl font-extrabold text-amber-900">{stageSiteVisitPlan}</div>
-                <p className="text-[11px] text-amber-700/80 mt-1">On-site property tours scheduled</p>
+                <div className="text-xl sm:text-2xl font-extrabold text-amber-900">{stageSiteVisitPlan}</div>
+                <p className="text-[11px] text-amber-700/80 mt-1 leading-snug">On-site property tours scheduled</p>
               </div>
 
               {/* Stage 4 */}
@@ -708,75 +715,75 @@ export const ManagerDashboardPage: React.FC = () => {
                     navigate('/completed-deals');
                   }
                 }}
-                className="p-4 rounded-xl border border-emerald-100 bg-emerald-50/40 hover:bg-emerald-50 hover:border-emerald-300 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 transition-all cursor-pointer group"
+                className="min-w-0 min-h-[40px] p-3.5 sm:p-5 rounded-xl border border-emerald-100 bg-emerald-50/40 hover:bg-emerald-50 hover:border-emerald-300 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 transition-all cursor-pointer group"
               >
-                <div className="flex items-center justify-between text-xs text-emerald-700 font-bold mb-1">
-                  <span>04. Deal Done</span>
-                  <div className="flex items-center gap-1">
-                    <ArrowUpRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
+                <div className="flex items-center justify-between gap-1 text-xs text-emerald-700 font-bold mb-1">
+                  <span className="truncate">04. Deal Done</span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <ArrowUpRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all hidden sm:block" />
                     <span className="text-[10px] px-1.5 py-0.5 bg-emerald-100 rounded-full">{pctDealDone}%</span>
                   </div>
                 </div>
-                <div className="text-2xl font-extrabold text-emerald-900">{stageDealDone}</div>
-                <p className="text-[11px] text-emerald-700/80 mt-1">Finalized customer conversions</p>
+                <div className="text-xl sm:text-2xl font-extrabold text-emerald-900">{stageDealDone}</div>
+                <p className="text-[11px] text-emerald-700/80 mt-1 leading-snug">Finalized customer conversions</p>
               </div>
             </div>
           </Card>
 {/* -------------------------------------------------------------
        * Simplified Team Follow-up & Outcome Visibility
        * ------------------------------------------------------------- */}
-      <div className="space-y-4">
+      <div className="space-y-4 min-w-0">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <button
             type="button"
             onClick={() => navigate('/leads?tab=active&outcome=NEGOTIATION')}
-            className="p-3.5 rounded-xl bg-violet-50/70 border border-violet-200 hover:border-violet-400 text-left transition-all cursor-pointer"
+            className="min-w-0 min-h-[40px] p-3.5 rounded-xl bg-violet-50/70 border border-violet-200 hover:border-violet-400 text-left transition-all cursor-pointer flex flex-col justify-between"
           >
-            <div className="flex items-center justify-between text-xs font-bold text-violet-800">
-              <span>In Negotiation</span>
-              <Handshake className="w-4 h-4 text-violet-600" />
+            <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-violet-800">
+              <span className="leading-snug">In Negotiation</span>
+              <Handshake className="w-4 h-4 text-violet-600 shrink-0" />
             </div>
             <div className="text-2xl font-extrabold text-violet-950 mt-1">{negotiationCount}</div>
-            <p className="text-[11px] text-violet-700 mt-0.5">Active commercial discussions</p>
+            <p className="text-[11px] text-violet-700 mt-0.5 leading-snug">Active commercial discussions</p>
           </button>
 
           <button
             type="button"
             onClick={() => navigate('/leads?tab=rejected&closureType=DEAL_LOST')}
-            className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 hover:border-amber-400 text-left transition-all cursor-pointer"
+            className="min-w-0 min-h-[40px] p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 hover:border-amber-400 text-left transition-all cursor-pointer flex flex-col justify-between"
           >
-            <div className="flex items-center justify-between text-xs font-bold text-amber-800">
-              <span>Deal Lost</span>
-              <AlertTriangle className="w-4 h-4 text-amber-600" />
+            <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-amber-800">
+              <span className="leading-snug">Deal Lost</span>
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             </div>
             <div className="text-2xl font-extrabold text-amber-950 mt-1">{dealLostCount}</div>
-            <p className="text-[11px] text-amber-700 mt-0.5">Late-stage lost opportunities</p>
+            <p className="text-[11px] text-amber-700 mt-0.5 leading-snug">Late-stage lost opportunities</p>
           </button>
 
           <button
             type="button"
             onClick={() => navigate('/leads?tab=rejected&closureType=BOOKED_OUTER_SIDE')}
-            className="p-3.5 rounded-xl bg-yellow-50/80 border border-yellow-300 hover:border-yellow-500 text-left transition-all cursor-pointer"
+            className="min-w-0 min-h-[40px] p-3.5 rounded-xl bg-yellow-50/80 border border-yellow-300 hover:border-yellow-500 text-left transition-all cursor-pointer flex flex-col justify-between"
           >
-            <div className="flex items-center justify-between text-xs font-bold text-yellow-900">
-              <span>Booked in Outer Side</span>
-              <XCircle className="w-4 h-4 text-yellow-700" />
+            <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-yellow-900">
+              <span className="leading-snug">Booked in Outer Side</span>
+              <XCircle className="w-4 h-4 text-yellow-700 shrink-0" />
             </div>
             <div className="text-2xl font-extrabold text-yellow-950 mt-1">{bookedOuterSideCount}</div>
-            <p className="text-[11px] text-yellow-800 mt-0.5">Tracked separate from Deal Lost</p>
+            <p className="text-[11px] text-yellow-800 mt-0.5 leading-snug">Tracked separate from Deal Lost</p>
           </button>
 
           <button
             type="button"
             onClick={() => navigate('/follow-ups/pending')}
-            className="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200 hover:border-rose-400 text-left transition-all cursor-pointer"
+            className="min-w-0 min-h-[40px] p-3.5 rounded-xl bg-rose-50/70 border border-rose-200 hover:border-rose-400 text-left transition-all cursor-pointer flex flex-col justify-between"
           >
-            <div className="flex items-center justify-between text-xs font-bold text-rose-800">
-              <span>Overdue Follow-ups</span>
-              <Clock className="w-4 h-4 text-rose-600" />
+            <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-rose-800">
+              <span className="leading-snug">Overdue Follow-ups</span>
+              <Clock className="w-4 h-4 text-rose-600 shrink-0" />
             </div>
             <div className="text-2xl font-extrabold text-rose-950 mt-1">{overdueFollowUpCount}</div>
-            <p className="text-[11px] text-rose-700 mt-0.5">Missed team schedule backlog</p>
+            <p className="text-[11px] text-rose-700 mt-0.5 leading-snug">Missed team schedule backlog</p>
           </button>
         </div>
 
@@ -833,6 +840,7 @@ export const ManagerDashboardPage: React.FC = () => {
             isLoading={isLoadingSummary}
             viewerRole="TEAM_LEADER"
             classificationMode="manager_activity"
+            mobileStagePills={true}
             onRefresh={handleRefreshAll}
           />
         ) : (
@@ -841,6 +849,7 @@ export const ManagerDashboardPage: React.FC = () => {
             isLoading={isLoadingSummary}
             viewerRole="MANAGER"
             classificationMode="manager_activity"
+            mobileStagePills={true}
             onRefresh={handleRefreshAll}
           />
         )}
@@ -861,8 +870,8 @@ export const ManagerDashboardPage: React.FC = () => {
               />
             ) : (
               <>
-                <div className="p-5 sm:px-6 flex items-center justify-between border-b border-edge">
-                  <div>
+                <div className="p-4 sm:p-5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-edge">
+                  <div className="min-w-0">
                     <h3 className="text-base font-bold text-content-primary">
                       Sales Team Workload Snapshot
                     </h3>
@@ -878,6 +887,7 @@ export const ManagerDashboardPage: React.FC = () => {
                     variant="outline"
                     onClick={() => navigate(isTeamLeader ? '/team-leader/team' : '/manager/team')}
                     icon={<ArrowRight className="w-3.5 h-3.5" />}
+                    className="shrink-0 w-full sm:w-auto min-h-[40px]"
                   >
                     Full Team Management
                   </Button>
@@ -891,128 +901,278 @@ export const ManagerDashboardPage: React.FC = () => {
                     />
                   </div>
                 ) : (
-                  <div className="overflow-x-auto custom-scrollbar">
-                    <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                      <thead>
-                        <tr className="bg-surface-table-header border-b border-edge text-[11px] font-bold text-content-muted uppercase tracking-wider">
-                          <th className="py-3 px-6">Agent Name</th>
-                          <th className="py-3 px-3">Status</th>
-                          <th className="py-3 px-3 text-center">Active Leads</th>
-                          <th className="py-3 px-3 text-center">Today&apos;s Leads</th>
-                          <th className="py-3 px-3 text-center">Pending Tasks</th>
-                          <th className="py-3 px-3 text-center">Future Tasks</th>
-                          <th className="py-3 px-3 text-center">Completed Deals</th>
-                          <th className="py-3 px-6 text-right">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-edge-subtle">
-                        {team.map((member) => (
-                          <tr key={member.id} className="hover:bg-surface-table-hover transition-colors">
-                            <td className="py-3 px-6">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-semibold text-content-primary">{member.name}</span>
+                  <>
+                    {/* Mobile Agent Workload Cards (< md) */}
+                    <div
+                      data-testid="team-workload-mobile-cards"
+                      className="md:hidden divide-y divide-edge-subtle"
+                    >
+                      {team.map((member) => (
+                        <div
+                          key={`mobile-workload-${member.id}`}
+                          data-testid={`team-workload-card-${member.id}`}
+                          className="p-3.5 space-y-3 bg-surface-card"
+                        >
+                          {/* Card Header */}
+                          <div className="flex items-start justify-between gap-2.5">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-semibold text-sm text-content-primary truncate max-w-full">
+                                  {member.name}
+                                </span>
                                 {member.role === 'TEAM_LEADER' && (
-                                  <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded bg-amber-50 text-amber-800 border border-amber-200">
+                                  <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
                                     Team Leader
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[11px] text-content-muted font-mono">{member.email}</div>
+                              <div className="text-[11px] text-content-muted font-mono truncate mt-0.5">
+                                {member.email}
+                              </div>
                               {!isTeamLeader && member.managerName && member.role !== 'TEAM_LEADER' && (
-                                <div className="text-[10px] text-content-muted">
+                                <div className="text-[10px] text-content-muted truncate mt-0.5">
                                   Reports to {member.managerName}
                                 </div>
                               )}
-                            </td>
-                            <td className="py-3 px-3">
-                              <span
-                                className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${
-                                  member.isActive
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : 'bg-slate-100 text-slate-500'
-                                }`}
-                              >
-                                {member.isActive ? 'Active' : 'Inactive'}
+                            </div>
+
+                            <span
+                              className={`px-2 py-0.5 text-[10px] font-bold rounded-full shrink-0 ${
+                                member.isActive
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-slate-100 text-slate-500'
+                              }`}
+                            >
+                              {member.isActive ? 'Active' : 'Inactive'}
+                            </span>
+                          </div>
+
+                          {/* Card Body: 5 Clickable Stats */}
+                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleSelectWorkloadCount(member, 'ACTIVE_LEADS')}
+                              aria-label={`View Active Leads for ${member.name}: ${member.activeLeadsCount}`}
+                              className="min-h-[40px] w-full min-w-0 px-2.5 py-2 rounded-lg border border-blue-200/80 bg-blue-50/50 hover:bg-blue-100/70 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                            >
+                              <span className="text-[11px] font-semibold text-content-secondary truncate">
+                                Active Leads
                               </span>
-                            </td>
-                            <td className="py-3 px-3 text-center">
-                              <button
-                                type="button"
-                                onClick={() => handleSelectWorkloadCount(member, 'ACTIVE_LEADS')}
-                                title={`View ${member.name}'s Active Leads (${member.activeLeadsCount})`}
-                                aria-label={`View Active Leads for ${member.name}: ${member.activeLeadsCount}`}
-                                className="inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-1 rounded-md font-bold text-brand-primary cursor-pointer hover:bg-blue-50 hover:underline decoration-brand-primary/60 underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary transition-colors"
-                              >
+                              <span className="text-sm font-extrabold text-brand-primary tabular-nums shrink-0">
                                 {member.activeLeadsCount}
-                              </button>
-                            </td>
-                            <td className="py-3 px-3 text-center">
-                              <button
-                                type="button"
-                                onClick={() => handleSelectWorkloadCount(member, 'TODAY_LEADS')}
-                                title={`View ${member.name}'s Today's Leads (${member.todayLeadsCount ?? 0})`}
-                                aria-label={`View Today's Leads for ${member.name}: ${member.todayLeadsCount ?? 0}`}
-                                className={`inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors ${
-                                  (member.todayLeadsCount ?? 0) > 0
-                                    ? 'bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100'
-                                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleSelectWorkloadCount(member, 'TODAY_LEADS')}
+                              aria-label={`View Today's Leads for ${member.name}: ${member.todayLeadsCount ?? 0}`}
+                              className={`min-h-[40px] w-full min-w-0 px-2.5 py-2 rounded-lg border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                (member.todayLeadsCount ?? 0) > 0
+                                  ? 'border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100'
+                                  : 'border-edge bg-surface-subtle/60 hover:bg-slate-100'
+                              }`}
+                            >
+                              <span className="text-[11px] font-semibold text-content-secondary truncate">
+                                Today&apos;s Leads
+                              </span>
+                              <span
+                                className={`text-sm font-extrabold tabular-nums shrink-0 ${
+                                  (member.todayLeadsCount ?? 0) > 0 ? 'text-indigo-700' : 'text-slate-600'
                                 }`}
                               >
                                 {member.todayLeadsCount ?? 0}
-                              </button>
-                            </td>
-                            <td className="py-3 px-3 text-center">
-                              <button
-                                type="button"
-                                onClick={() => handleSelectWorkloadCount(member, 'PENDING_TASKS')}
-                                title={`View ${member.name}'s Pending Tasks (${member.pendingFollowUpsCount})`}
-                                aria-label={`View Pending Tasks for ${member.name}: ${member.pendingFollowUpsCount}`}
-                                className={`inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-1 rounded-md font-semibold text-xs cursor-pointer underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 transition-colors ${
-                                  member.pendingFollowUpsCount > 0
-                                    ? 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
-                                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleSelectWorkloadCount(member, 'PENDING_TASKS')}
+                              aria-label={`View Pending Tasks for ${member.name}: ${member.pendingFollowUpsCount}`}
+                              className={`min-h-[40px] w-full min-w-0 px-2.5 py-2 rounded-lg border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                member.pendingFollowUpsCount > 0
+                                  ? 'border-amber-200 bg-amber-50/80 hover:bg-amber-100'
+                                  : 'border-edge bg-surface-subtle/60 hover:bg-slate-100'
+                              }`}
+                            >
+                              <span className="text-[11px] font-semibold text-content-secondary truncate">
+                                Pending Tasks
+                              </span>
+                              <span
+                                className={`text-sm font-extrabold tabular-nums shrink-0 ${
+                                  member.pendingFollowUpsCount > 0 ? 'text-amber-800' : 'text-slate-600'
                                 }`}
                               >
                                 {member.pendingFollowUpsCount}
-                              </button>
-                            </td>
-                            <td className="py-3 px-3 text-center">
-                              <button
-                                type="button"
-                                onClick={() => handleSelectWorkloadCount(member, 'FUTURE_TASKS')}
-                                title={`View ${member.name}'s Future Tasks (${member.futureFollowUpsCount})`}
-                                aria-label={`View Future Tasks for ${member.name}: ${member.futureFollowUpsCount}`}
-                                className="inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-1 rounded-md text-slate-600 font-medium cursor-pointer hover:bg-slate-100 hover:text-slate-900 hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 transition-colors"
-                              >
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleSelectWorkloadCount(member, 'FUTURE_TASKS')}
+                              aria-label={`View Future Tasks for ${member.name}: ${member.futureFollowUpsCount}`}
+                              className="min-h-[40px] w-full min-w-0 px-2.5 py-2 rounded-lg border border-edge bg-surface-subtle/60 hover:bg-slate-100 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                            >
+                              <span className="text-[11px] font-semibold text-content-secondary truncate">
+                                Future Tasks
+                              </span>
+                              <span className="text-sm font-extrabold text-slate-700 tabular-nums shrink-0">
                                 {member.futureFollowUpsCount}
-                              </button>
-                            </td>
-                            <td className="py-3 px-3 text-center">
-                              <button
-                                type="button"
-                                onClick={() => handleSelectWorkloadCount(member, 'COMPLETED_DEALS')}
-                                title={`View ${member.name}'s Completed Deals (${member.completedDealsCount})`}
-                                aria-label={`View Completed Deals for ${member.name}: ${member.completedDealsCount}`}
-                                className="inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-1 rounded-md font-bold text-emerald-700 cursor-pointer hover:bg-emerald-50 hover:underline decoration-emerald-600/60 underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 transition-colors"
-                              >
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleSelectWorkloadCount(member, 'COMPLETED_DEALS')}
+                              aria-label={`View Completed Deals for ${member.name}: ${member.completedDealsCount}`}
+                              className="col-span-2 sm:col-span-1 min-h-[40px] w-full min-w-0 px-2.5 py-2 rounded-lg border border-emerald-200/80 bg-emerald-50/60 hover:bg-emerald-100/70 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                            >
+                              <span className="text-[11px] font-semibold text-content-secondary truncate">
+                                Completed Deals
+                              </span>
+                              <span className="text-sm font-extrabold text-emerald-700 tabular-nums shrink-0">
                                 {member.completedDealsCount}
-                              </button>
-                            </td>
-                            <td className="py-3 px-6 text-right">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => navigate(isTeamLeader ? '/team-leader/team' : '/manager/team')}
-                                className="py-1 px-2 text-xs"
-                              >
-                                Manage
-                              </Button>
-                            </td>
+                              </span>
+                            </button>
+                          </div>
+
+                          {/* Card Footer */}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => navigate(isTeamLeader ? '/team-leader/team' : '/manager/team')}
+                            className="w-full min-h-[40px] text-xs justify-center"
+                          >
+                            Manage
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Desktop Table (>= md) */}
+                    <div className="hidden md:block overflow-x-auto custom-scrollbar">
+                      <table className="hidden md:table w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                          <tr className="bg-surface-table-header border-b border-edge text-[11px] font-bold text-content-muted uppercase tracking-wider">
+                            <th className="py-3 px-6">Agent Name</th>
+                            <th className="py-3 px-3">Status</th>
+                            <th className="py-3 px-3 text-center">Active Leads</th>
+                            <th className="py-3 px-3 text-center">Today&apos;s Leads</th>
+                            <th className="py-3 px-3 text-center">Pending Tasks</th>
+                            <th className="py-3 px-3 text-center">Future Tasks</th>
+                            <th className="py-3 px-3 text-center">Completed Deals</th>
+                            <th className="py-3 px-6 text-right">Action</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody className="divide-y divide-edge-subtle">
+                          {team.map((member) => (
+                            <tr key={member.id} className="hover:bg-surface-table-hover transition-colors">
+                              <td className="py-3 px-6">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-semibold text-content-primary">{member.name}</span>
+                                  {member.role === 'TEAM_LEADER' && (
+                                    <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded bg-amber-50 text-amber-800 border border-amber-200">
+                                      Team Leader
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-content-muted font-mono">{member.email}</div>
+                                {!isTeamLeader && member.managerName && member.role !== 'TEAM_LEADER' && (
+                                  <div className="text-[10px] text-content-muted">
+                                    Reports to {member.managerName}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="py-3 px-3">
+                                <span
+                                  className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${
+                                    member.isActive
+                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                      : 'bg-slate-100 text-slate-500'
+                                  }`}
+                                >
+                                  {member.isActive ? 'Active' : 'Inactive'}
+                                </span>
+                              </td>
+                              <td className="py-3 px-3 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectWorkloadCount(member, 'ACTIVE_LEADS')}
+                                  title={`View ${member.name}'s Active Leads (${member.activeLeadsCount})`}
+                                  aria-label={`View Active Leads for ${member.name}: ${member.activeLeadsCount}`}
+                                  className="inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-1 rounded-md font-bold text-brand-primary cursor-pointer hover:bg-blue-50 hover:underline decoration-brand-primary/60 underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary transition-colors"
+                                >
+                                  {member.activeLeadsCount}
+                                </button>
+                              </td>
+                              <td className="py-3 px-3 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectWorkloadCount(member, 'TODAY_LEADS')}
+                                  title={`View ${member.name}'s Today's Leads (${member.todayLeadsCount ?? 0})`}
+                                  aria-label={`View Today's Leads for ${member.name}: ${member.todayLeadsCount ?? 0}`}
+                                  className={`inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors ${
+                                    (member.todayLeadsCount ?? 0) > 0
+                                      ? 'bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100'
+                                      : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'
+                                  }`}
+                                >
+                                  {member.todayLeadsCount ?? 0}
+                                </button>
+                              </td>
+                              <td className="py-3 px-3 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectWorkloadCount(member, 'PENDING_TASKS')}
+                                  title={`View ${member.name}'s Pending Tasks (${member.pendingFollowUpsCount})`}
+                                  aria-label={`View Pending Tasks for ${member.name}: ${member.pendingFollowUpsCount}`}
+                                  className={`inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-1 rounded-md font-semibold text-xs cursor-pointer underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 transition-colors ${
+                                    member.pendingFollowUpsCount > 0
+                                      ? 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+                                      : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'
+                                  }`}
+                                >
+                                  {member.pendingFollowUpsCount}
+                                </button>
+                              </td>
+                              <td className="py-3 px-3 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectWorkloadCount(member, 'FUTURE_TASKS')}
+                                  title={`View ${member.name}'s Future Tasks (${member.futureFollowUpsCount})`}
+                                  aria-label={`View Future Tasks for ${member.name}: ${member.futureFollowUpsCount}`}
+                                  className="inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-1 rounded-md text-slate-600 font-medium cursor-pointer hover:bg-slate-100 hover:text-slate-900 hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 transition-colors"
+                                >
+                                  {member.futureFollowUpsCount}
+                                </button>
+                              </td>
+                              <td className="py-3 px-3 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectWorkloadCount(member, 'COMPLETED_DEALS')}
+                                  title={`View ${member.name}'s Completed Deals (${member.completedDealsCount})`}
+                                  aria-label={`View Completed Deals for ${member.name}: ${member.completedDealsCount}`}
+                                  className="inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-1 rounded-md font-bold text-emerald-700 cursor-pointer hover:bg-emerald-50 hover:underline decoration-emerald-600/60 underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 transition-colors"
+                                >
+                                  {member.completedDealsCount}
+                                </button>
+                              </td>
+                              <td className="py-3 px-6 text-right">
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => navigate(isTeamLeader ? '/team-leader/team' : '/manager/team')}
+                                  className="py-1 px-2 text-xs"
+                                >
+                                  Manage
+                                </Button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </>
             )}

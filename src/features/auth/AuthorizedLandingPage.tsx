@@ -81,18 +81,18 @@ export const AuthorizedLandingPage: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
             <Button
               variant="outline"
               size="sm"
               icon={<LogOut className="h-3.5 w-3.5" />}
               onClick={handleLogout}
-              className="w-full sm:w-auto text-status-danger hover:bg-red-50 hover:text-red-700"
+              className="w-full sm:w-auto min-h-[40px] text-status-danger hover:bg-red-50 hover:text-red-700"
             >
               Sign Out
             </Button>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
               {user?.role === 'ADMIN' ? (
                 <>
                   <Button
@@ -100,7 +100,7 @@ export const AuthorizedLandingPage: React.FC = () => {
                     size="sm"
                     icon={<Users className="h-3.5 w-3.5" />}
                     onClick={() => navigate('/admin/employees')}
-                    className="w-full sm:w-auto"
+                    className="w-full sm:w-auto min-h-[40px]"
                   >
                     Manage Employees
                   </Button>
@@ -109,7 +109,7 @@ export const AuthorizedLandingPage: React.FC = () => {
                     size="sm"
                     icon={<LayoutDashboard className="h-3.5 w-3.5" />}
                     onClick={() => navigate('/admin/dashboard')}
-                    className="w-full sm:w-auto shadow-sm"
+                    className="w-full sm:w-auto min-h-[40px] shadow-sm"
                   >
                     Admin Dashboard
                   </Button>
@@ -121,7 +121,7 @@ export const AuthorizedLandingPage: React.FC = () => {
                     size="sm"
                     icon={<Users className="h-3.5 w-3.5" />}
                     onClick={() => navigate('/manager/team')}
-                    className="w-full sm:w-auto"
+                    className="w-full sm:w-auto min-h-[40px]"
                   >
                     Sales Team
                   </Button>
@@ -130,7 +130,7 @@ export const AuthorizedLandingPage: React.FC = () => {
                     size="sm"
                     icon={<LayoutDashboard className="h-3.5 w-3.5" />}
                     onClick={() => navigate('/manager/dashboard')}
-                    className="w-full sm:w-auto shadow-sm"
+                    className="w-full sm:w-auto min-h-[40px] shadow-sm"
                   >
                     Manager Dashboard
                   </Button>
@@ -142,7 +142,7 @@ export const AuthorizedLandingPage: React.FC = () => {
                     size="sm"
                     icon={<Users className="h-3.5 w-3.5" />}
                     onClick={() => navigate('/team-leader/team')}
-                    className="w-full sm:w-auto"
+                    className="w-full sm:w-auto min-h-[40px]"
                   >
                     Sales Team
                   </Button>
@@ -151,7 +151,7 @@ export const AuthorizedLandingPage: React.FC = () => {
                     size="sm"
                     icon={<LayoutDashboard className="h-3.5 w-3.5" />}
                     onClick={() => navigate('/team-leader/dashboard')}
-                    className="w-full sm:w-auto shadow-sm"
+                    className="w-full sm:w-auto min-h-[40px] shadow-sm"
                   >
                     Team Leader Dashboard
                   </Button>
@@ -162,7 +162,7 @@ export const AuthorizedLandingPage: React.FC = () => {
                   size="sm"
                   icon={<LayoutDashboard className="h-3.5 w-3.5" />}
                   onClick={() => navigate('/sales/dashboard')}
-                  className="w-full sm:w-auto shadow-sm"
+                  className="w-full sm:w-auto min-h-[40px] shadow-sm"
                 >
                   View Sales Dashboard
                 </Button>

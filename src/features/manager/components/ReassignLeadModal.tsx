@@ -389,22 +389,22 @@ export const ReassignLeadModal: React.FC<ReassignLeadModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="reassign-modal-title"
     >
-      <div className="bg-surface-card border border-edge rounded-2xl shadow-xl w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-surface-card border border-edge rounded-2xl shadow-xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-edge flex items-center justify-between bg-surface-subtle/50">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-blue-50 text-brand-primary">
+        <div className="px-4 sm:px-6 py-4 border-b border-edge flex items-start sm:items-center justify-between gap-2.5 bg-surface-subtle/50 shrink-0">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+            <div className="p-2 rounded-lg bg-blue-50 text-brand-primary shrink-0">
               <UserCheck className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2
                 id="reassign-modal-title"
-                className="text-base font-bold text-content-primary"
+                className="text-base font-bold text-content-primary truncate"
               >
                 Assign Lead to {activeTargetAgent?.name || 'Sales Agent'}
               </h2>
@@ -419,7 +419,7 @@ export const ReassignLeadModal: React.FC<ReassignLeadModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="p-1 rounded-lg text-content-muted hover:text-content-primary hover:bg-slate-100 transition-colors"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-content-muted hover:text-content-primary hover:bg-slate-100 transition-colors shrink-0 cursor-pointer"
             aria-label="Close modal"
           >
             <X className="w-5 h-5" />
@@ -427,7 +427,7 @@ export const ReassignLeadModal: React.FC<ReassignLeadModalProps> = ({
         </div>
 
         {/* Modal Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1 min-h-0 custom-scrollbar">
           {/* Target Agent Selector */}
           <div className="space-y-1.5">
             <label
@@ -488,14 +488,14 @@ export const ReassignLeadModal: React.FC<ReassignLeadModalProps> = ({
                 </button>
               </div>
 
-              <div className="relative sm:w-56">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-content-subtle" />
+              <div className="relative w-full sm:w-56">
+                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-content-subtle" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search lead, phone, project..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-edge bg-surface-subtle focus:outline-none focus:ring-1 focus:ring-brand-primary"
+                  className="min-h-[40px] sm:min-h-[34px] w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-edge bg-surface-subtle focus:outline-none focus:ring-1 focus:ring-brand-primary"
                 />
               </div>
             </div>
@@ -652,13 +652,14 @@ export const ReassignLeadModal: React.FC<ReassignLeadModalProps> = ({
           )}
 
           {/* Actions */}
-          <div className="pt-2 flex items-center justify-end gap-3 border-t border-edge">
+          <div className="pt-3 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 border-t border-edge">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={onClose}
               disabled={isSubmitting}
+              className="w-full sm:w-auto min-h-[40px]"
             >
               Cancel
             </Button>
@@ -673,6 +674,7 @@ export const ReassignLeadModal: React.FC<ReassignLeadModalProps> = ({
                 filteredLeads.length === 0
               }
               icon={<ArrowRight className="w-4 h-4" />}
+              className="w-full sm:w-auto min-h-[40px]"
             >
               {isSubmitting
                 ? 'Reassigning...'

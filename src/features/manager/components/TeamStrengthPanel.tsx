@@ -103,6 +103,7 @@ export const TeamStrengthPanel: React.FC<TeamStrengthPanelProps> = ({
               variant="outline"
               onClick={onBack}
               icon={<ArrowLeft className="w-3.5 h-3.5" />}
+              className="min-h-[40px]"
             >
               Back to Sales Team Performance
             </Button>
@@ -126,21 +127,21 @@ export const TeamStrengthPanel: React.FC<TeamStrengthPanelProps> = ({
 
       {/* Filters */}
       <div className="px-4 sm:px-6 py-3 bg-surface-subtle/50 border-b border-edge flex flex-col sm:flex-row gap-2.5 sm:items-center justify-between">
-        <div className="relative flex-1 max-w-md">
+        <div className="relative flex-1 w-full max-w-md min-w-0">
           <Search className="w-3.5 h-3.5 text-content-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search sales agent by name, email, or status..."
-            className="w-full pl-8 pr-3 py-1.5 text-xs sm:text-sm bg-surface-card border border-edge rounded-lg text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/30"
+            className="min-h-[40px] w-full pl-8 pr-3 py-2 text-xs sm:text-sm bg-surface-card border border-edge rounded-lg text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/30"
           />
         </div>
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
           aria-label="Filter team members by status"
-          className="px-2.5 py-1.5 text-xs bg-surface-card border border-edge rounded-lg text-content-primary"
+          className="min-h-[40px] w-full sm:w-auto px-2.5 py-2 text-xs bg-surface-card border border-edge rounded-lg text-content-primary"
         >
           <option value="ALL">All Statuses</option>
           <option value="ACTIVE">Active in Team</option>
@@ -160,7 +161,109 @@ export const TeamStrengthPanel: React.FC<TeamStrengthPanelProps> = ({
           </Button>
         </div>
       ) : (
-        <div className="overflow-x-auto custom-scrollbar">
+        <>
+          {/* Mobile Team Strength Cards (< 768px) */}
+          <div className="md:hidden p-4 flex flex-col gap-3 bg-surface-subtle/20">
+            {filteredRows.map((agent) => {
+              const lostTotal = (agent.rejectedCount || 0) + (agent.dealLostCount || 0);
+              const isActiveInTeam = agent.isActive && agent.isTeamActive !== false;
+              return (
+                <div
+                  key={`mobile-strength-${agent.id}`}
+                  className="rounded-xl border border-edge bg-surface-card p-4 shadow-xs space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-sm text-content-primary truncate">{agent.name}</span>
+                        {agent.role === 'TEAM_LEADER' && (
+                          <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+                            TL
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-content-muted font-mono flex items-center gap-1 mt-0.5 truncate">
+                        <Mail className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{agent.email}</span>
+                      </div>
+                    </div>
+                    <span
+                      className={`inline-flex px-2 py-0.5 text-[10px] font-bold rounded-full border whitespace-nowrap shrink-0 ${
+                        isActiveInTeam
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-slate-100 text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      {agent.statusLabel}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1.5 text-xs pt-2 border-t border-edge-subtle">
+                    <button
+                      type="button"
+                      onClick={() => onSelectAgentCategory(agent, 'ACTIVE_LEADS')}
+                      className="min-h-[40px] p-1.5 rounded-lg bg-blue-50 text-center cursor-pointer"
+                    >
+                      <span className="block text-[9px] font-semibold text-content-muted">Active</span>
+                      <span className="font-bold text-brand-primary">{agent.activeLeadsCount}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSelectAgentCategory(agent, 'PENDING_TASKS')}
+                      className="min-h-[40px] p-1.5 rounded-lg bg-amber-50 text-center cursor-pointer"
+                    >
+                      <span className="block text-[9px] font-semibold text-content-muted">Pending</span>
+                      <span className="font-bold text-amber-800">{agent.pendingFollowUpsCount}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSelectAgentCategory(agent, 'COMPLETED_DEALS')}
+                      className="min-h-[40px] p-1.5 rounded-lg bg-emerald-50 text-center cursor-pointer"
+                    >
+                      <span className="block text-[9px] font-semibold text-content-muted">Won</span>
+                      <span className="font-bold text-emerald-700">{agent.completedDealsCount}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSelectAgentCategory(agent, 'REJECTED_LOST')}
+                      className="min-h-[40px] p-1.5 rounded-lg bg-red-50 text-center cursor-pointer"
+                    >
+                      <span className="block text-[9px] font-semibold text-content-muted">Lost</span>
+                      <span className="font-bold text-red-700">{lostTotal}</span>
+                    </button>
+                  </div>
+
+                  {((!isTeamLeader && viewerRole !== 'MANAGER' && agent.role !== 'TEAM_LEADER') || isActiveInTeam) && (
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                      {!isTeamLeader && viewerRole !== 'MANAGER' && agent.role !== 'TEAM_LEADER' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onOpenReassign(agent)}
+                          className="min-h-[36px] flex-1 justify-center text-xs text-brand-primary border-blue-200 hover:bg-blue-50"
+                        >
+                          <UserCheck className="w-3 h-3 mr-1" />
+                          Reassign
+                        </Button>
+                      )}
+                      {isActiveInTeam && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onOpenRemove(agent)}
+                          className="min-h-[36px] flex-1 justify-center text-xs text-red-700 border-red-200 hover:bg-red-50"
+                        >
+                          Remove
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto custom-scrollbar">
           <table className="w-full text-left border-collapse text-xs sm:text-sm">
             <thead>
               <tr className="bg-surface-table-header border-b border-edge text-[11px] font-bold text-content-muted uppercase tracking-wider">
@@ -280,6 +383,7 @@ export const TeamStrengthPanel: React.FC<TeamStrengthPanelProps> = ({
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );

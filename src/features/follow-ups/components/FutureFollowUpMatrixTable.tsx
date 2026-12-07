@@ -264,7 +264,7 @@ export const FutureFollowUpMatrixTable: React.FC<FutureFollowUpMatrixTableProps>
                   }
                   title={`View future follow-ups in ${def.stageLabel} (${numericCount})`}
                   aria-label={`View ${numericCount} future follow-up leads for ${def.stageLabel}`}
-                  className={`inline-flex items-center justify-center min-w-[3rem] px-3 py-1 rounded-lg text-sm font-extrabold border transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500/30 ${
+                  className={`inline-flex items-center justify-center min-w-[3rem] min-h-[40px] sm:min-h-[34px] px-3 py-1.5 rounded-lg text-sm font-extrabold border transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-500/30 ${
                     isSelected
                       ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
                       : numericCount > 0

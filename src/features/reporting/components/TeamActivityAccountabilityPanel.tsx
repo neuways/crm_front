@@ -273,6 +273,7 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
               icon={<RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />}
               onClick={loadReport}
               disabled={isLoading}
+              className="min-h-[40px] sm:min-h-[32px]"
             >
               Refresh
             </Button>
@@ -281,10 +282,10 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
 
         {/* Sub-filters (Custom date + Admin Manager/Role filter) */}
         {(period === 'custom' || viewerRole === 'ADMIN') && (
-          <div className="px-5 sm:px-6 py-3 bg-surface-subtle/60 border-b border-edge flex flex-wrap items-center gap-3 text-xs">
+          <div className="px-4 sm:px-6 py-3 bg-surface-subtle/60 border-b border-edge flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3 text-xs">
             {period === 'custom' && (
-              <div className="flex items-center gap-2">
-                <Calendar className="w-3.5 h-3.5 text-content-muted" />
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <Calendar className="w-3.5 h-3.5 text-content-muted shrink-0" />
                 <input
                   type="date"
                   value={startDate}
@@ -292,7 +293,7 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
                     setStartDate(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="px-2 py-1 bg-white border border-edge rounded text-xs"
+                  className="min-h-[40px] sm:min-h-[32px] flex-1 sm:flex-initial px-2 py-1 bg-white border border-edge rounded text-xs"
                 />
                 <span className="text-content-muted">to</span>
                 <input
@@ -302,22 +303,22 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
                     setEndDate(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="px-2 py-1 bg-white border border-edge rounded text-xs"
+                  className="min-h-[40px] sm:min-h-[32px] flex-1 sm:flex-initial px-2 py-1 bg-white border border-edge rounded text-xs"
                 />
               </div>
             )}
 
             {viewerRole === 'ADMIN' && (
               <>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-semibold text-content-secondary">Role:</span>
+                <div className="flex items-center gap-1.5 w-full sm:w-auto">
+                  <span className="font-semibold text-content-secondary shrink-0">Role:</span>
                   <select
                     value={roleFilter}
                     onChange={(e) => {
                       setRoleFilter(e.target.value as any);
                       setCurrentPage(1);
                     }}
-                    className="px-2.5 py-1 bg-white border border-edge rounded text-xs font-semibold"
+                    className="min-h-[40px] sm:min-h-[32px] flex-1 sm:flex-initial px-2.5 py-1 bg-white border border-edge rounded text-xs font-semibold"
                   >
                     <option value="ALL">All Roles</option>
                     <option value="SALES">Sales Agents Only</option>
@@ -327,15 +328,15 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
                 </div>
 
                 {managers.length > 0 && (
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-semibold text-content-secondary">Team / Manager:</span>
+                  <div className="flex items-center gap-1.5 w-full sm:w-auto">
+                    <span className="font-semibold text-content-secondary shrink-0">Team / Manager:</span>
                     <select
                       value={managerFilter}
                       onChange={(e) => {
                         setManagerFilter(e.target.value);
                         setCurrentPage(1);
                       }}
-                      className="px-2.5 py-1 bg-white border border-edge rounded text-xs font-semibold"
+                      className="min-h-[40px] sm:min-h-[32px] flex-1 sm:flex-initial px-2.5 py-1 bg-white border border-edge rounded text-xs font-semibold"
                     >
                       <option value="ALL">All Organization Teams</option>
                       {managers.map((m) => (
@@ -564,17 +565,17 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
           aria-label={`Activity log for ${drawerEmployee.name}`}
         >
           <div className="bg-surface-card w-full max-w-xl h-full flex flex-col shadow-2xl border-l border-edge animate-in slide-in-from-right duration-200">
-            <div className="p-4 px-5 border-b border-edge flex items-center justify-between bg-slate-50/70">
-              <div>
+            <div className="p-4 px-4 sm:px-5 border-b border-edge flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+              <div className="min-w-0 flex-1">
                 <h3 className="text-base font-bold text-content-primary flex items-center gap-2">
-                  <Users className="w-4 h-4 text-brand-primary" />
-                  <span>{drawerEmployee.name}'s Activity Log</span>
+                  <Users className="w-4 h-4 text-brand-primary shrink-0" />
+                  <span className="truncate">{drawerEmployee.name}'s Activity Log</span>
                 </h3>
-                <p className="text-xs text-content-muted mt-0.5">
+                <p className="text-xs text-content-muted mt-0.5 break-words">
                   {drawerEmployee.role} • {drawerEmployee.totalCallsLogged} calls logged • {drawerEmployee.totalActivitiesCount} events
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <Button
                   size="sm"
                   variant="outline"
@@ -584,13 +585,15 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
                     setDrawerEmployee(null);
                     navigate(`${targetActivitiesRoute}?employeeId=${targetId}&period=${period}`);
                   }}
+                  className="min-h-[40px] sm:min-h-[34px]"
                 >
                   Open Full Page
                 </Button>
                 <button
                   type="button"
                   onClick={() => setDrawerEmployee(null)}
-                  className="p-1 text-content-subtle hover:text-content-primary rounded-md"
+                  aria-label="Close activity log drawer"
+                  className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-content-subtle hover:text-content-primary hover:bg-slate-200/70 rounded-md cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>

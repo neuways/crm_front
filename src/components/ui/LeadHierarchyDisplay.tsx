@@ -93,13 +93,13 @@ export const LeadHierarchyDisplay: React.FC<LeadHierarchyDisplayProps> = ({
 
   return (
     <span
-      className={`inline-flex flex-wrap items-center gap-1 text-[10px] font-semibold ${className}`}
+      className={`flex flex-wrap items-center gap-1.5 min-w-0 max-w-full text-[10px] font-semibold ${className}`}
       title={resolved.formattedTitle}
     >
       {visibleSegments.map((seg, idx) => (
         <span
           key={`${seg.key}-${seg.name}`}
-          className={`inline-flex items-center px-1.5 py-0.2 rounded border ${SEGMENT_BADGE_CLASS[seg.key]}`}
+          className={`inline-flex items-center px-1.5 py-0.5 rounded border max-w-full break-words ${SEGMENT_BADGE_CLASS[seg.key]}`}
           title={`${seg.fullLabel}: ${seg.name}`}
         >
           {seg.shortLabel}: {seg.name}

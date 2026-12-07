@@ -94,11 +94,11 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto"
       role="dialog"
       aria-modal="true"
     >
-      <div className="bg-surface-card border border-edge rounded-card shadow-dropdown max-w-md w-full p-6 animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-surface-card border border-edge rounded-card shadow-dropdown max-w-md w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-150">
         <div className="flex items-center gap-3 mb-4">
           <div className="p-2.5 bg-amber-50 text-status-warning rounded-xl shrink-0 border border-amber-200">
             <KeyRound className="h-5 w-5" />
@@ -189,7 +189,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
               </button>
             </div>
 
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-edge">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-3 border-t border-edge">
               {isMandatory ? (
                 <Button
                   type="button"
@@ -198,17 +198,18 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
                   onClick={handleSkip}
                   disabled={isSubmitting}
                   isLoading={isSkipping}
+                  className="w-full sm:w-auto min-h-[40px]"
                 >
                   Skip for Now
                 </Button>
               ) : (
                 onClose && (
-                  <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
+                  <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isSubmitting} className="w-full sm:w-auto min-h-[40px]">
                     Cancel
                   </Button>
                 )
               )}
-              <Button type="submit" variant="primary" size="sm" isLoading={isSubmitting} disabled={isSkipping}>
+              <Button type="submit" variant="primary" size="sm" isLoading={isSubmitting} disabled={isSkipping} className="w-full sm:w-auto min-h-[40px]">
                 Save New Password
               </Button>
             </div>

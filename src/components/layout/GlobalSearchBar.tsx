@@ -294,7 +294,7 @@ export const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({
       {isOpen && debouncedQuery.length > 0 && (
         <div
           role="listbox"
-          className="absolute top-full left-0 right-0 mt-1.5 bg-surface-card border border-edge rounded-card shadow-dropdown z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100 w-full max-w-[calc(100vw-1.5rem)] sm:min-w-[420px]"
+          className="absolute top-full left-0 right-0 mt-1.5 bg-surface-card border border-edge rounded-card shadow-dropdown z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-100 w-full max-w-[calc(100vw-1.5rem)] lg:min-w-[420px]"
         >
           {/* State 1: Loading */}
           {isLoading && (
@@ -435,7 +435,7 @@ export const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({
               </ul>
 
               {/* Dropdown Footer with Navigation Hints */}
-              <div className="px-3 py-1.5 bg-surface-subtle/60 border-t border-edge flex items-center justify-between text-[10px] text-content-muted">
+              <div className="px-3 py-1.5 bg-surface-subtle/60 border-t border-edge flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] text-content-muted">
                 <span>
                   Use <kbd className="px-1 py-0.2 bg-white border border-edge rounded text-[9px] font-semibold text-content-primary">↑</kbd> <kbd className="px-1 py-0.2 bg-white border border-edge rounded text-[9px] font-semibold text-content-primary">↓</kbd> to navigate
                 </span>

@@ -6,7 +6,7 @@
  * handling (HTTP 409), and explicit demonstration mode isolation.
  */
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   X,
   Plus,
@@ -305,6 +305,35 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
     isRedFlag?: boolean;
     previousEnquiry?: PreviousEnquirySummary;
   } | null>(null);
+
+  const handleResetAndClose = useCallback(() => {
+    setFormData(initialFormState);
+    setSelectedTimingOption(PREFERRED_TIMING_OPTIONS[0]);
+    setManualTimingValue("");
+    setErrors({});
+    setTouched({});
+    setSubmitError(null);
+    setSubmitSuccess(false);
+    setDuplicateConflict(null);
+    setCreatedSummary(null);
+    setAdminAssignOption("ROUND_ROBIN");
+    setAdminSelectedEmployeeId("");
+    setManagerAssignOption("SELF");
+    setManagerSelectedAgentId("");
+    onClose();
+  }, [onClose]);
+
+  // Close modal cleanly when Escape key is pressed (unless submitting)
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !isSubmitting) {
+        handleResetAndClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, isSubmitting, handleResetAndClose]);
 
   if (!isOpen) return null;
 
@@ -736,23 +765,6 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
     executeSubmit(true);
   };
 
-  const handleResetAndClose = () => {
-    setFormData(initialFormState);
-    setSelectedTimingOption(PREFERRED_TIMING_OPTIONS[0]);
-    setManualTimingValue("");
-    setErrors({});
-    setTouched({});
-    setSubmitError(null);
-    setSubmitSuccess(false);
-    setDuplicateConflict(null);
-    setCreatedSummary(null);
-    setAdminAssignOption("ROUND_ROBIN");
-    setAdminSelectedEmployeeId("");
-    setManagerAssignOption("SELF");
-    setManagerSelectedAgentId("");
-    onClose();
-  };
-
   const formatDuplicateBadge = (type: DuplicateType) => {
     switch (type) {
       case "MOBILE_MATCH":
@@ -800,7 +812,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
           <button
             type="button"
             onClick={handleResetAndClose}
-            className="p-1.5 rounded-lg text-content-subtle hover:text-content-primary hover:bg-surface-subtle transition-colors"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center p-1.5 rounded-lg text-content-subtle hover:text-content-primary hover:bg-surface-subtle transition-colors shrink-0"
             aria-label="Close modal"
           >
             <X className="h-5 w-5" />
@@ -1528,7 +1540,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                 </h3>
 
                 {role === "SALES" && (
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs flex items-center justify-between">
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <span className="font-semibold text-content-primary">
                         Automatic Self-Assignment
@@ -1798,13 +1810,14 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
               </div>
 
               {/* Action Buttons */}
-              <div className="pt-4 border-t border-edge flex items-center justify-end gap-2.5 shrink-0">
+              <div className="pt-4 border-t border-edge flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 shrink-0">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={handleResetAndClose}
                   disabled={isSubmitting}
+                  className="w-full sm:w-auto min-h-[40px]"
                 >
                   Cancel
                 </Button>
@@ -1815,7 +1828,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                   size="sm"
                   isLoading={isSubmitting}
                   icon={<Plus className="h-4 w-4" />}
-                  className="shadow-sm shadow-blue-500/20"
+                  className="w-full sm:w-auto min-h-[40px] shadow-sm shadow-blue-500/20"
                 >
                   {isSubmitting ? "Registering Enquiry..." : "Register Enquiry"}
                 </Button>

@@ -94,21 +94,21 @@ export const RemoveTeamAgentModal: React.FC<RemoveTeamAgentModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="remove-team-agent-title"
     >
-      <div className="bg-surface-card border border-edge rounded-2xl shadow-xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        <div className="px-6 py-4 border-b border-edge flex items-center justify-between bg-red-50/60">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-red-100 text-red-700">
+      <div className="bg-surface-card border border-edge rounded-2xl shadow-xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div className="px-4 sm:px-6 py-4 border-b border-edge flex items-start sm:items-center justify-between gap-2.5 bg-red-50/60 shrink-0">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+            <div className="p-2 rounded-lg bg-red-100 text-red-700 shrink-0">
               <UserX className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2
                 id="remove-team-agent-title"
-                className="text-base font-bold text-content-primary"
+                className="text-base font-bold text-content-primary truncate"
               >
                 Confirm Team Removal — {targetAgent.name}
               </h2>
@@ -121,14 +121,14 @@ export const RemoveTeamAgentModal: React.FC<RemoveTeamAgentModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="p-1 rounded-lg text-content-muted hover:text-content-primary hover:bg-slate-100 transition-colors cursor-pointer"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-content-muted hover:text-content-primary hover:bg-slate-100 transition-colors shrink-0 cursor-pointer"
             aria-label="Close modal"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleConfirmRemove} className="p-6 space-y-4">
+        <form onSubmit={handleConfirmRemove} className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1 min-h-0 custom-scrollbar">
           <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1.5">
             <div className="flex items-center gap-2 font-bold">
               <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
@@ -200,13 +200,14 @@ export const RemoveTeamAgentModal: React.FC<RemoveTeamAgentModalProps> = ({
             </div>
           )}
 
-          <div className="pt-2 flex items-center justify-end gap-3 border-t border-edge">
+          <div className="pt-3 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 border-t border-edge">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={onClose}
               disabled={isSubmitting}
+              className="w-full sm:w-auto min-h-[40px]"
             >
               Cancel
             </Button>
@@ -216,6 +217,7 @@ export const RemoveTeamAgentModal: React.FC<RemoveTeamAgentModalProps> = ({
               size="sm"
               isLoading={isSubmitting}
               icon={<UserX className="w-4 h-4" />}
+              className="w-full sm:w-auto min-h-[40px]"
             >
               Confirm Remove from Team
             </Button>

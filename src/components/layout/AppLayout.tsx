@@ -54,7 +54,7 @@ export const AppLayout: React.FC = () => {
       />
 
       {/* Main Content Area (Offset by sidebar width on large screens) */}
-      <div className="flex-1 flex flex-col lg:pl-64 transition-all duration-200">
+      <div className="flex-1 flex flex-col min-w-0 w-full md:pl-64">
         {/* Network & Reconnection Status Banner */}
         <NetworkRecoveryBanner />
 
@@ -66,7 +66,7 @@ export const AppLayout: React.FC = () => {
         />
 
         {/* Content Outlet */}
-        <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full min-w-0 mx-auto">
           <Outlet
             context={{
               currentUser,
@@ -79,7 +79,7 @@ export const AppLayout: React.FC = () => {
       {/* Non-blocking Toast Banner */}
       {toastMessage && (
         <div
-          className="fixed top-4 right-4 z-50 max-w-sm w-full sm:w-auto bg-white border border-emerald-200 rounded-xl shadow-dropdown px-4 py-3 flex items-start gap-2.5 animate-in fade-in slide-in-from-top-2 duration-150"
+          className="fixed top-4 right-3 left-3 sm:left-auto sm:right-4 z-50 sm:max-w-sm sm:w-auto bg-white border border-emerald-200 rounded-xl shadow-dropdown px-4 py-3 flex items-start gap-2.5 animate-in fade-in slide-in-from-top-2 duration-150"
           role="status"
           aria-live="polite"
         >
@@ -101,7 +101,7 @@ export const AppLayout: React.FC = () => {
       {/* Logout Confirmation Modal */}
       {isLogoutModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >

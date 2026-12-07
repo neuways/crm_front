@@ -161,7 +161,7 @@ export const ActivitiesTimelinePage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
         <div>
@@ -191,6 +191,7 @@ export const ActivitiesTimelinePage: React.FC = () => {
             loadActivityFeed();
           }}
           disabled={isLoadingLeads || isLoadingActivities}
+          className="min-h-[40px] w-full sm:w-auto justify-center"
         >
           Refresh
         </Button>
@@ -334,26 +335,26 @@ export const ActivitiesTimelinePage: React.FC = () => {
         </div>
 
         {/* Custom dates & keyword search */}
-        <div className="flex flex-wrap items-center gap-3 pt-1">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-1">
           {period === 'custom' && (
-            <div className="flex items-center gap-2 text-xs">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 text-xs w-full sm:w-auto">
               <input
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="px-2.5 py-1.5 bg-white border border-edge rounded-lg text-xs"
+                className="min-h-[40px] w-full sm:w-auto px-2.5 py-2 bg-white border border-edge rounded-lg text-xs"
               />
-              <span className="text-content-muted">to</span>
+              <span className="hidden sm:inline text-content-muted">to</span>
               <input
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="px-2.5 py-1.5 bg-white border border-edge rounded-lg text-xs"
+                className="min-h-[40px] w-full sm:w-auto px-2.5 py-2 bg-white border border-edge rounded-lg text-xs"
               />
             </div>
           )}
 
-          <div className="relative flex-1 min-w-[220px]">
+          <div className="relative flex-1 w-full sm:min-w-[220px]">
             <Search className="w-3.5 h-3.5 text-content-muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -363,7 +364,7 @@ export const ActivitiesTimelinePage: React.FC = () => {
                 setPage(1);
               }}
               placeholder="Search notes, remarks, or employee name..."
-              className="w-full pl-8 pr-3 py-1.5 bg-surface-subtle border border-edge rounded-lg text-xs text-content-primary focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
+              className="min-h-[40px] w-full pl-8 pr-3 py-2 bg-surface-subtle border border-edge rounded-lg text-xs text-content-primary focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
             />
           </div>
 
@@ -373,6 +374,7 @@ export const ActivitiesTimelinePage: React.FC = () => {
               variant="outline"
               icon={<ArrowRight className="h-3.5 w-3.5" />}
               onClick={() => navigate(`/sales/leads/${selectedLead._id || (selectedLead as any).id}/workflow`)}
+              className="min-h-[40px] w-full sm:w-auto justify-center"
             >
               Open {selectedLead.name} Workflow
             </Button>
@@ -493,16 +495,17 @@ export const ActivitiesTimelinePage: React.FC = () => {
             </div>
 
             {totalPages > 1 && (
-              <div className="flex items-center justify-between pt-3 border-t border-edge text-xs text-content-muted">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-edge text-xs text-content-muted">
                 <span>
                   Page {page} of {totalPages} ({totalCount} total events)
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     size="sm"
                     variant="outline"
                     disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="min-h-[40px]"
                   >
                     Previous
                   </Button>
@@ -511,6 +514,7 @@ export const ActivitiesTimelinePage: React.FC = () => {
                     variant="outline"
                     disabled={page >= totalPages}
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    className="min-h-[40px]"
                   >
                     Next
                   </Button>

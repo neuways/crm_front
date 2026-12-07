@@ -297,19 +297,19 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
     >
-      <div className="bg-surface-card border border-edge rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-surface-card border border-edge rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-edge flex items-center justify-between bg-surface-subtle/50">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-blue-50 text-brand-primary rounded-lg border border-blue-100">
+        <div className="px-4 sm:px-6 py-4 border-b border-edge flex items-start sm:items-center justify-between gap-3 bg-surface-subtle/50 shrink-0">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+            <div className="p-2 bg-blue-50 text-brand-primary rounded-lg border border-blue-100 shrink-0">
               <UserPlus className="w-5 h-5" />
             </div>
-            <div>
-              <h3 className="text-base font-bold text-content-primary">
+            <div className="min-w-0">
+              <h3 className="text-base font-bold text-content-primary truncate">
                 {onboardingAgent
                   ? `Add ${onboardingAgent.name} to Team & Assign Initial Leads`
                   : 'Sales Team Membership & Assignment'}
@@ -325,14 +325,15 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={isSubmittingOnboarding}
-            className="p-1.5 rounded-lg text-content-muted hover:text-content-primary hover:bg-slate-100 transition-colors"
+            aria-label="Close modal"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-content-muted hover:text-content-primary hover:bg-slate-100 transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-6 space-y-4">
+        <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1 min-h-0 custom-scrollbar">
           {error && (
             <div className="flex items-start gap-2.5 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
               <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
@@ -728,7 +729,7 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 border-t border-edge bg-surface-subtle/50 flex justify-between items-center text-xs gap-3">
+        <div className="px-4 sm:px-6 py-3 border-t border-edge bg-surface-subtle/50 flex flex-col sm:flex-row justify-between sm:items-center text-xs gap-2.5 shrink-0">
           {onboardingAgent ? (
             <>
               <Button
@@ -742,10 +743,11 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
                   setError(null);
                 }}
                 disabled={isSubmittingOnboarding}
+                className="min-h-[40px] w-full sm:w-auto justify-center"
               >
                 Back to Roster
               </Button>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 w-full sm:w-auto">
                 <Button
                   type="button"
                   size="sm"
@@ -753,7 +755,7 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
                   icon={<UserCheck className="w-3.5 h-3.5" />}
                   onClick={handleConfirmOnboarding}
                   disabled={isSubmittingOnboarding}
-                  className="shadow-xs"
+                  className="min-h-[40px] w-full sm:w-auto justify-center shadow-xs"
                 >
                   {isSubmittingOnboarding
                     ? 'Adding Agent...'
@@ -769,7 +771,7 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
                 {agents.filter((a) => a.isAssignedToCurrentManager && a.isTeamActive).length} Active in Your Team •{' '}
                 {agents.filter((a) => a.canAssign && !a.managerId).length} Available for Assignment
               </span>
-              <Button size="sm" variant="outline" onClick={onClose}>
+              <Button size="sm" variant="outline" onClick={onClose} className="min-h-[40px] w-full sm:w-auto justify-center">
                 Done
               </Button>
             </>

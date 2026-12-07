@@ -511,15 +511,15 @@ export const CustomerJourneyBreadcrumb: React.FC<CustomerJourneyBreadcrumbProps>
       className="bg-surface-card border border-edge rounded-card shadow-xs overflow-hidden"
     >
       {/* Top Header Strip */}
-      <div className="px-5 py-3.5 bg-slate-50/80 border-b border-edge flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
+      <div className="px-4 sm:px-5 py-3.5 bg-slate-50/80 border-b border-edge flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 min-w-0 max-w-full">
           <TrendingUp className="w-4 h-4 text-brand-primary shrink-0" />
           <h2 className="text-xs font-bold uppercase tracking-wider text-content-primary">
             Customer Journey Progress
           </h2>
           <span
             data-testid="journey-progress-percentage-badge"
-            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${
+            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-extrabold border max-w-full break-words ${
               view.progressPercent >= 100
                 ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
                 : view.progressPercent > 0
@@ -529,33 +529,33 @@ export const CustomerJourneyBreadcrumb: React.FC<CustomerJourneyBreadcrumbProps>
           >
             {view.progressPercent}% Complete
           </span>
-          <span className="text-xs font-semibold text-content-secondary">
+          <span className="text-xs font-semibold text-content-secondary min-w-0 break-words">
             Current: <strong className="text-content-primary">{view.currentStageLabel}</strong>
           </span>
           {view.nextMilestone && (
-            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50/70 text-blue-800 border border-blue-200">
+            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-50/70 text-blue-800 border border-blue-200 max-w-full break-words">
               Next Milestone: {view.nextMilestone.label} ({view.nextMilestone.percentage}%)
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
           {view.hasNegotiationStatus && (
             <span
               data-testid="negotiation-commercial-badge"
-              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-violet-50 text-violet-800 border border-violet-300"
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-violet-50 text-violet-800 border border-violet-300 max-w-full break-words"
               title="Negotiation is tracked as a commercial status without changing Lead Stage"
             >
-              <Handshake className="w-3 h-3 text-violet-600" />
-              Commercial Status: Negotiation Active
+              <Handshake className="w-3 h-3 text-violet-600 shrink-0" />
+              <span>Commercial Status: Negotiation Active</span>
             </span>
           )}
           <span
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 max-w-full break-words"
             title="Completed milestones remain permanently saved and cannot move backward through ordinary follow-ups"
           >
-            <Lock className="w-2.5 h-2.5" />
-            Permanent Forward-Only
+            <Lock className="w-2.5 h-2.5 shrink-0" />
+            <span>Permanent Forward-Only</span>
           </span>
 
           {userRole === 'ADMIN' && view.progressPercent > 0 && (
@@ -565,7 +565,7 @@ export const CustomerJourneyBreadcrumb: React.FC<CustomerJourneyBreadcrumbProps>
               variant="outline"
               onClick={handleOpenAdminCorrection}
               data-testid="admin-journey-correct-btn"
-              className="text-[11px] py-1 px-2.5 border-amber-300 text-amber-800 hover:bg-amber-50 font-semibold"
+              className="text-[11px] py-1 px-2.5 min-h-[40px] sm:min-h-[32px] border-amber-300 text-amber-800 hover:bg-amber-50 font-semibold"
             >
               Admin Correction
             </Button>
@@ -574,14 +574,14 @@ export const CustomerJourneyBreadcrumb: React.FC<CustomerJourneyBreadcrumbProps>
       </div>
 
       {/* Connecting Progress Track + 7 Horizontal Milestones */}
-      <div className="p-5 space-y-4">
+      <div className="p-4 sm:p-5 space-y-4">
         {/* Continuous Horizontal Progress Track */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between text-[11px] font-semibold text-content-muted">
             <span>Customer Milestone Progression</span>
             
           </div>
-          <div className=" bg-slate-100 ">
+          <div className="w-full h-2.5 rounded-full overflow-hidden bg-slate-100">
             <div
               data-testid="journey-progress-bar-fill"
               className={`h-full rounded-full transition-all duration-300 ${
@@ -594,8 +594,8 @@ export const CustomerJourneyBreadcrumb: React.FC<CustomerJourneyBreadcrumbProps>
           </div>
         </div>
 
-        {/* Responsive 7-Step Horizontal Breadcrumb Grid */}
-        <div className="relative">
+        {/* Responsive Vertical/2-Col Mobile Timeline + 7-Step Horizontal Breadcrumb on md+ */}
+        <div className="relative md:overflow-x-auto md:pb-1 custom-scrollbar">
           {/* Desktop Connecting Line Behind Milestone Circles */}
           <div
             aria-hidden="true"
@@ -604,7 +604,7 @@ export const CustomerJourneyBreadcrumb: React.FC<CustomerJourneyBreadcrumbProps>
 
           <ol
             data-testid="journey-milestones-list"
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5 relative z-10"
+            className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-7 lg:grid-cols-7 md:min-w-[700px] lg:min-w-0 gap-2 sm:gap-2.5 relative z-10"
           >
             {view.steps.map((step, idx) => {
               const isCompleted = step.state === 'COMPLETED';
@@ -652,7 +652,7 @@ export const CustomerJourneyBreadcrumb: React.FC<CustomerJourneyBreadcrumbProps>
                   key={step.key}
                   data-testid={`journey-milestone-${step.key}`}
                   data-milestone-state={step.state}
-                  className={`p-2.5 rounded-lg border flex flex-col justify-between gap-2 transition-colors ${cardClasses}`}
+                  className={`min-w-0 p-2.5 rounded-lg border flex flex-col justify-between gap-2 transition-colors ${cardClasses}`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
                     <span
@@ -679,9 +679,9 @@ export const CustomerJourneyBreadcrumb: React.FC<CustomerJourneyBreadcrumbProps>
                     </span>
                   </div>
 
-                  <div className="space-y-1">
-                    <p className="text-xs font-bold leading-snug">{step.label}</p>
-                    <div>{statusPill}</div>
+                  <div className="space-y-1 min-w-0">
+                    <p className="text-xs font-bold leading-snug break-words">{step.label}</p>
+                    <div className="max-w-full">{statusPill}</div>
                   </div>
 
                   {isCompleted && (formattedAt || step.record?.completedByName) && (
@@ -716,19 +716,19 @@ export const CustomerJourneyBreadcrumb: React.FC<CustomerJourneyBreadcrumbProps>
             className="p-3.5 rounded-lg bg-violet-50/80 border border-violet-200 space-y-2.5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <Handshake className="w-4 h-4 text-violet-700 shrink-0" />
-                <span className="text-xs font-bold text-violet-950">
+                <span className="text-xs font-bold text-violet-950 break-words">
                   Commercial Activity Status: Negotiation
                 </span>
               </div>
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-white text-violet-900 border border-violet-200">
+              <span className="inline-flex flex-wrap items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-white text-violet-900 border border-violet-200 max-w-full break-words">
                 Lead Stage Unchanged: <strong>{stageMeta.label}</strong>
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-              <div className="p-2 rounded bg-white border border-violet-100">
+              <div className="p-2 rounded bg-white border border-violet-100 min-w-0 break-words">
                 <span className="block text-[10px] font-bold uppercase text-violet-700">
                   Quoted Amount
                 </span>
@@ -736,7 +736,7 @@ export const CustomerJourneyBreadcrumb: React.FC<CustomerJourneyBreadcrumbProps>
                   {formatInrAmount(lead.negotiation?.quotedPrice)}
                 </span>
               </div>
-              <div className="p-2 rounded bg-white border border-violet-100">
+              <div className="p-2 rounded bg-white border border-violet-100 min-w-0 break-words">
                 <span className="block text-[10px] font-bold uppercase text-violet-700">
                   Offered Amount
                 </span>
@@ -744,7 +744,7 @@ export const CustomerJourneyBreadcrumb: React.FC<CustomerJourneyBreadcrumbProps>
                   {formatInrAmount(lead.negotiation?.customerOfferedPrice)}
                 </span>
               </div>
-              <div className="p-2 rounded bg-white border border-violet-100">
+              <div className="p-2 rounded bg-white border border-violet-100 min-w-0 break-words">
                 <span className="block text-[10px] font-bold uppercase text-violet-700">
                   Final Negotiated Amount
                 </span>
@@ -752,7 +752,7 @@ export const CustomerJourneyBreadcrumb: React.FC<CustomerJourneyBreadcrumbProps>
                   {formatInrAmount(lead.negotiation?.finalNegotiatedAmount)}
                 </span>
               </div>
-              <div className="p-2 rounded bg-white border border-violet-100">
+              <div className="p-2 rounded bg-white border border-violet-100 min-w-0 break-words">
                 <span className="block text-[10px] font-bold uppercase text-violet-700">
                   Payment Terms
                 </span>
@@ -765,12 +765,12 @@ export const CustomerJourneyBreadcrumb: React.FC<CustomerJourneyBreadcrumbProps>
             {(lead.negotiation?.remarks || lead.negotiation?.updatedByName) && (
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-violet-900 pt-1">
                 {lead.negotiation?.remarks && (
-                  <p className="font-medium">
+                  <p className="font-medium min-w-0 break-words">
                     <span className="font-bold">Negotiation Remarks:</span> {lead.negotiation.remarks}
                   </p>
                 )}
                 {lead.negotiation?.updatedByName && (
-                  <span className="text-violet-700 ml-auto">
+                  <span className="text-violet-700 sm:ml-auto break-words">
                     Recorded by {lead.negotiation.updatedByName}
                     {lead.negotiation?.updatedAt
                       ? ` · ${formatMilestoneTimestamp(lead.negotiation.updatedAt)}`
@@ -786,12 +786,12 @@ export const CustomerJourneyBreadcrumb: React.FC<CustomerJourneyBreadcrumbProps>
       {/* Admin-Only Audited Milestone Correction Modal */}
       {isCorrectionOpen && userRole === 'ADMIN' && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
           data-testid="admin-journey-correction-modal"
         >
-          <div className="bg-white border border-edge rounded-card shadow-dropdown max-w-md w-full p-6 space-y-4">
+          <div className="bg-white border border-edge rounded-card shadow-dropdown max-w-md w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 space-y-4">
             <div className="flex items-start gap-3">
               <div className="p-2 bg-amber-50 text-amber-700 rounded-lg shrink-0">
                 <ShieldAlert className="w-5 h-5" />
@@ -849,13 +849,14 @@ export const CustomerJourneyBreadcrumb: React.FC<CustomerJourneyBreadcrumbProps>
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-edge">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2 border-t border-edge">
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
                   onClick={() => setIsCorrectionOpen(false)}
                   disabled={isSubmittingCorrection}
+                  className="w-full sm:w-auto min-h-[40px]"
                 >
                   Cancel
                 </Button>
@@ -864,7 +865,7 @@ export const CustomerJourneyBreadcrumb: React.FC<CustomerJourneyBreadcrumbProps>
                   size="sm"
                   variant="primary"
                   disabled={isSubmittingCorrection || !correctionReason.trim()}
-                  className="bg-amber-600 hover:bg-amber-700 text-white"
+                  className="w-full sm:w-auto min-h-[40px] bg-amber-600 hover:bg-amber-700 text-white"
                   data-testid="admin-correction-submit-btn"
                 >
                   {isSubmittingCorrection ? 'Saving Correction...' : 'Confirm Audited Correction'}

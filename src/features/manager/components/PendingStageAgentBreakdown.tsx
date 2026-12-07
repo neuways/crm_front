@@ -90,7 +90,7 @@ export const PendingStageAgentBreakdown: React.FC<PendingStageAgentBreakdownProp
                 })
               }
               data-testid={`pending-stage-summary-${stage.stageKey}`}
-              className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-1.5 ${
+              className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-1.5 min-w-0 min-h-[40px] ${
                 stage.totalPending > 0
                   ? `${STAGE_BADGE_COLORS[stage.stageKey]} hover:shadow-xs cursor-pointer`
                   : 'bg-white text-content-muted border-edge opacity-70 cursor-default'
@@ -169,7 +169,7 @@ export const PendingStageAgentBreakdown: React.FC<PendingStageAgentBreakdownProp
                         })
                       }
                       data-testid={`stage-agent-count-btn-${row.stageKey}-${row.agentId}`}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-blue-50 text-brand-primary border border-blue-200 hover:bg-brand-primary hover:text-white transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[30px] px-3 py-1 rounded-full text-xs font-extrabold bg-blue-50 text-brand-primary border border-blue-200 hover:bg-brand-primary hover:text-white transition-colors cursor-pointer"
                       title={`View ${row.pendingCount} pending lead${row.pendingCount === 1 ? '' : 's'} for ${row.agentName} in ${row.stageLabel}`}
                     >
                       <span>{row.pendingCount}</span>

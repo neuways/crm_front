@@ -617,7 +617,7 @@ export const WorkloadRecordsDrilldown: React.FC<WorkloadRecordsDrilldownProps> =
       {/* Search & Filter Toolbar */}
       <div className="px-4 sm:px-6 py-3 bg-surface-subtle/50 border-b border-edge flex flex-col gap-2.5">
         <div className="flex flex-col md:flex-row gap-2.5 md:items-center">
-          <div className="relative flex-1 min-w-[200px]">
+          <div className="relative flex-1 w-full md:min-w-[200px]">
             <Search className="w-3.5 h-3.5 text-content-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -625,7 +625,7 @@ export const WorkloadRecordsDrilldown: React.FC<WorkloadRecordsDrilldownProps> =
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder={`Search ${meta.label.toLowerCase()} for ${resolvedAgentName}...`}
               aria-label="Search workload records"
-              className="w-full pl-8 pr-8 py-1.5 text-xs sm:text-sm bg-surface-card border border-edge rounded-lg text-content-primary placeholder:text-content-muted focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary"
+              className="min-h-[40px] w-full pl-8 pr-8 py-2 text-xs sm:text-sm bg-surface-card border border-edge rounded-lg text-content-primary placeholder:text-content-muted focus:outline-none focus:ring-2 focus:ring-brand-primary/30 focus:border-brand-primary"
             />
             {searchInput && (
               <button
@@ -643,7 +643,7 @@ export const WorkloadRecordsDrilldown: React.FC<WorkloadRecordsDrilldownProps> =
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full md:w-auto">
             {scope === 'TEAM' && availableAgents.length > 0 && (
               <select
                 value={teamAgentFilter}
@@ -652,7 +652,7 @@ export const WorkloadRecordsDrilldown: React.FC<WorkloadRecordsDrilldownProps> =
                   setPage(1);
                 }}
                 aria-label="Filter by sales agent"
-                className="px-2.5 py-1.5 text-xs bg-surface-card border border-edge rounded-lg text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/30"
+                className="min-h-[40px] w-full sm:w-auto px-2.5 py-2 text-xs bg-surface-card border border-edge rounded-lg text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/30"
               >
                 <option value="">All Team Agents</option>
                 {availableAgents.map((a) => (
@@ -671,7 +671,7 @@ export const WorkloadRecordsDrilldown: React.FC<WorkloadRecordsDrilldownProps> =
                   setPage(1);
                 }}
                 aria-label="Filter by workflow stage"
-                className="px-2.5 py-1.5 text-xs bg-surface-card border border-edge rounded-lg text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/30"
+                className="min-h-[40px] w-full sm:w-auto px-2.5 py-2 text-xs bg-surface-card border border-edge rounded-lg text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/30"
               >
                 <option value="">All Workflow Stages</option>
                 {WORKFLOW_STAGE_FILTER_OPTIONS.map((opt) => (

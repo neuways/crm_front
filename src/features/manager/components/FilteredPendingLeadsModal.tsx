@@ -85,9 +85,9 @@ export const FilteredPendingLeadsModal: React.FC<FilteredPendingLeadsModalProps>
       aria-modal="true"
       data-testid="filtered-pending-leads-modal"
     >
-      <div className="bg-surface-card border border-edge rounded-card shadow-dropdown max-w-4xl w-full max-h-[85vh] flex flex-col overflow-hidden">
+      <div className="bg-surface-card border border-edge rounded-card shadow-dropdown max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-edge bg-slate-50/80 flex items-center justify-between gap-3">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-edge bg-slate-50/80 flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h3 className="text-base font-bold text-content-primary truncate">
               {filter.stageLabel}
@@ -101,7 +101,7 @@ export const FilteredPendingLeadsModal: React.FC<FilteredPendingLeadsModalProps>
             type="button"
             onClick={onClose}
             aria-label="Close filtered pending leads dialog"
-            className="p-1.5 rounded-lg text-content-muted hover:text-content-primary hover:bg-slate-200/70 transition-colors cursor-pointer"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-content-muted hover:text-content-primary hover:bg-slate-200/70 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -129,7 +129,7 @@ export const FilteredPendingLeadsModal: React.FC<FilteredPendingLeadsModalProps>
               <div
                 key={item.enquiryId}
                 data-testid={`filtered-pending-lead-row-${item.enquiryId}`}
-                className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:bg-surface-subtle/40 transition-colors"
+                className="px-4 sm:px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:bg-surface-subtle/40 transition-colors"
               >
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -172,13 +172,14 @@ export const FilteredPendingLeadsModal: React.FC<FilteredPendingLeadsModalProps>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full lg:w-auto shrink-0">
                   <Button
                     size="sm"
                     variant="primary"
                     icon={<PhoneCall className="h-3.5 w-3.5" />}
                     onClick={() => onUpdateFollowUp(item)}
                     disabled={Boolean(item.isDoNotContact)}
+                    className="min-h-[40px] w-full sm:w-auto justify-center"
                   >
                     Update Follow-up
                   </Button>
@@ -187,6 +188,7 @@ export const FilteredPendingLeadsModal: React.FC<FilteredPendingLeadsModalProps>
                     variant="outline"
                     icon={<ArrowRight className="h-3.5 w-3.5" />}
                     onClick={() => onOpenLead(item.enquiryId)}
+                    className="min-h-[40px] w-full sm:w-auto justify-center"
                   >
                     Open Lead
                   </Button>
@@ -197,16 +199,17 @@ export const FilteredPendingLeadsModal: React.FC<FilteredPendingLeadsModalProps>
         </div>
 
         {/* Footer Pagination */}
-        <div className="px-5 py-3 border-t border-edge bg-slate-50/70 flex items-center justify-between text-xs">
+        <div className="px-4 sm:px-5 py-3 border-t border-edge bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shrink-0">
           <span className="text-content-muted">
             Page <strong>{page}</strong> of <strong>{totalPages}</strong> ({total} total)
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
               variant="outline"
               disabled={isLoading || page <= 1}
               onClick={() => void loadFilteredLeads(page - 1)}
+              className="min-h-[40px]"
             >
               Previous
             </Button>
@@ -215,10 +218,11 @@ export const FilteredPendingLeadsModal: React.FC<FilteredPendingLeadsModalProps>
               variant="outline"
               disabled={isLoading || page >= totalPages}
               onClick={() => void loadFilteredLeads(page + 1)}
+              className="min-h-[40px]"
             >
               Next
             </Button>
-            <Button size="sm" variant="outline" onClick={onClose}>
+            <Button size="sm" variant="outline" onClick={onClose} className="min-h-[40px]">
               Close
             </Button>
           </div>

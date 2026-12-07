@@ -269,7 +269,7 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
 
         {/* Compact Total Hot Leads & Total Poss Leads Summary */}
         <div
-          className="flex flex-wrap items-center gap-2.5 shrink-0"
+          className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 w-full lg:w-auto shrink-0"
           data-testid="qualification-matrix-summary"
         >
           {CATEGORY_CONFIG.map((theme) => {
@@ -278,14 +278,14 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
               <div
                 key={theme.key}
                 data-testid={`matrix-summary-${theme.key.toLowerCase()}`}
-                className={`inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl border ${theme.summaryPillCls}`}
+                className={`min-w-0 min-h-[40px] flex sm:inline-flex items-center justify-between sm:justify-start gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl border ${theme.summaryPillCls}`}
               >
-                <span className="text-xs font-semibold flex items-center gap-1.5">
-                  <span aria-hidden="true">{theme.emoji}</span>
-                  <span>{theme.totalLabel}</span>
+                <span className="text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 min-w-0">
+                  <span aria-hidden="true" className="shrink-0">{theme.emoji}</span>
+                  <span className="truncate">{theme.totalLabel}</span>
                 </span>
                 <span
-                  className={`inline-flex items-center justify-center min-w-[2rem] h-6 px-2 rounded-lg text-xs font-extrabold tabular-nums ${theme.summaryCountCls}`}
+                  className={`inline-flex items-center justify-center min-w-[1.75rem] sm:min-w-[2rem] h-6 px-1.5 sm:px-2 rounded-lg text-xs font-extrabold tabular-nums shrink-0 ${theme.summaryCountCls}`}
                 >
                   {isLoading && !overview && !hasExplicitLeadsProp ? '—' : total}
                 </span>
@@ -471,7 +471,7 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
                 </span>
               </div>
 
-              <div className="p-2.5 grid grid-cols-4 gap-2">
+              <div className="p-2.5 grid grid-cols-4 sm:flex sm:flex-wrap gap-2">
                 {QUALIFICATION_PERCENTAGES.map((pct) => {
                   const count = byCell[theme.key][pct] ?? 0;
                   const isSelected =
@@ -485,7 +485,7 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
                       aria-pressed={isSelected}
                       aria-label={`${theme.label} ${pct}%: ${count} leads`}
                       data-testid={`matrix-mobile-cell-${theme.key.toLowerCase()}-${pct}`}
-                      className={`py-2 px-1.5 rounded-lg border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+                      className={`min-h-[40px] w-full sm:w-auto sm:flex-1 min-w-0 py-2 px-1.5 rounded-lg border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
                         isSelected
                           ? theme.cellSelectedCls
                           : `${theme.cellIdleCls} ${theme.cellHoverCls}`

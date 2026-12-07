@@ -199,7 +199,7 @@ export const AddEmployeePage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden pb-12">
       {/* Top Banner & Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-edge">
         <div>
@@ -231,6 +231,7 @@ export const AddEmployeePage: React.FC = () => {
           size="sm"
           icon={<ArrowLeft className="h-3.5 w-3.5" />}
           onClick={handleFinishAndReturn}
+          className="min-h-[40px] w-full sm:w-auto justify-center"
         >
           Back to Employees
         </Button>
@@ -259,25 +260,25 @@ export const AddEmployeePage: React.FC = () => {
               </div>
             </div>
 
-            <div className="bg-surface-subtle/50 border border-edge rounded-xl p-5 space-y-3.5">
-              <div className="flex items-center justify-between text-xs pb-2.5 border-b border-edge">
+            <div className="bg-surface-subtle/50 border border-edge rounded-xl p-4 sm:p-5 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2.5 border-b border-edge">
                 <span className="text-content-muted font-medium">
                   Full Name
                 </span>
-                <span className="font-semibold text-content-primary text-sm">
+                <span className="font-semibold text-content-primary text-sm break-words">
                   {createdEmployee.name}
                 </span>
               </div>
-              <div className="flex items-center justify-between text-xs pb-2.5 border-b border-edge">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2.5 border-b border-edge">
                 <span className="text-content-muted font-medium">
                   Email Address
                 </span>
-                <span className="font-semibold text-content-primary font-mono">
+                <span className="font-semibold text-content-primary font-mono break-all">
                   {createdEmployee.email}
                 </span>
               </div>
               {createdEmployee.phone && (
-                <div className="flex items-center justify-between text-xs pb-2.5 border-b border-edge">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2.5 border-b border-edge">
                   <span className="text-content-muted font-medium">
                     Mobile Number
                   </span>
@@ -286,18 +287,18 @@ export const AddEmployeePage: React.FC = () => {
                   </span>
                 </div>
               )}
-              <div className="flex items-center justify-between text-xs pb-2.5 border-b border-edge">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2.5 border-b border-edge">
                 <span className="text-content-muted font-medium">Role</span>
                 <span className="font-bold text-brand-primary px-2 py-0.5 bg-blue-50 border border-blue-200 rounded">
                   {createdEmployee.role}
                 </span>
               </div>
               {createdEmployee.managerName && (
-                <div className="flex items-center justify-between text-xs pb-2.5 border-b border-edge">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2.5 border-b border-edge">
                   <span className="text-content-muted font-medium">
                     Assigned Supervisor
                   </span>
-                  <span className="font-semibold text-content-primary">
+                  <span className="font-semibold text-content-primary break-words">
                     {createdEmployee.managerRole === "ADMIN"
                       ? `Direct Admin — ${createdEmployee.managerName}`
                       : createdEmployee.managerName}
@@ -306,11 +307,11 @@ export const AddEmployeePage: React.FC = () => {
               )}
               {createdEmployee.assignedProperties &&
                 createdEmployee.assignedProperties.length > 0 && (
-                  <div className="flex items-center justify-between text-xs pb-2.5 border-b border-edge">
+                  <div className="flex flex-wrap items-start justify-between gap-2 text-xs pb-2.5 border-b border-edge">
                     <span className="text-content-muted font-medium">
                       Assigned Properties
                     </span>
-                    <div className="flex flex-wrap gap-1 justify-end max-w-[65%]">
+                    <div className="flex flex-wrap gap-1 sm:justify-end">
                       {createdEmployee.assignedProperties.map((p) => (
                         <span
                           key={p.id}
@@ -322,11 +323,11 @@ export const AddEmployeePage: React.FC = () => {
                     </div>
                   </div>
                 )}
-              <div className="flex items-center justify-between text-xs pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
                 <span className="text-content-muted font-medium">
                   Temporary Password
                 </span>
-                <span className="font-mono font-bold text-slate-900 bg-white px-2.5 py-1 border border-slate-300 rounded shadow-xs text-sm">
+                <span className="font-mono font-bold text-slate-900 bg-white px-2.5 py-1 border border-slate-300 rounded shadow-xs text-sm break-all">
                   {createdPasswordSnapshot}
                 </span>
               </div>

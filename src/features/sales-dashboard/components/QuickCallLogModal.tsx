@@ -22,14 +22,14 @@ export const QuickCallLogModal: React.FC<QuickCallLogModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label="Log Call / Quick Update"
     >
-      <div className="bg-surface-card border border-edge rounded-card shadow-dropdown max-w-2xl w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-surface-card border border-edge rounded-card shadow-dropdown max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header: Customer Name & Mobile Number */}
-        <div className="p-4 px-5 border-b border-edge flex items-center justify-between bg-slate-50/80">
+        <div className="p-3.5 px-4 sm:p-4 sm:px-5 border-b border-edge flex items-center justify-between gap-2 bg-slate-50/80 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div
               className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold shrink-0 border border-blue-200/70 ${
@@ -68,7 +68,7 @@ export const QuickCallLogModal: React.FC<QuickCallLogModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="text-content-subtle hover:text-content-primary p-1 rounded-md shrink-0 cursor-pointer"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-content-subtle hover:text-content-primary hover:bg-slate-200/60 rounded-md shrink-0 cursor-pointer"
             aria-label="Close quick log modal"
           >
             <X className="w-4 h-4" />

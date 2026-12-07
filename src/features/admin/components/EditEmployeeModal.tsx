@@ -145,16 +145,16 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({
     >
       <div className="bg-surface-card border border-edge rounded-card shadow-dropdown max-w-lg w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150 max-h-[92vh] flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between p-4 sm:p-6 border-b border-edge shrink-0">
-          <div className="flex items-center gap-3">
+        <div className="flex items-start sm:items-center justify-between gap-2.5 p-4 sm:p-6 border-b border-edge shrink-0">
+          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
             <div className="p-2.5 rounded-xl bg-blue-50 text-brand-primary shrink-0">
               <UserCheck className="h-5 w-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2 className="text-base font-bold text-content-primary">
                 Edit Employee Account
               </h2>
-              <span className="text-xs text-content-muted font-mono">
+              <span className="text-xs text-content-muted font-mono block truncate">
                 {employee.email}
               </span>
             </div>
@@ -162,7 +162,8 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-content-subtle hover:text-content-primary hover:bg-surface-subtle shrink-0"
+            aria-label="Close edit employee modal"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-content-subtle hover:text-content-primary hover:bg-surface-subtle shrink-0"
           >
             <X className="h-5 w-5" />
           </button>

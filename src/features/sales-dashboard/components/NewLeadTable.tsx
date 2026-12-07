@@ -257,8 +257,8 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
   return (
     <Card className="mb-6" noPadding>
       {/* Card Header matching Stitch design */}
-      <div className="p-5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-edge">
-        <div className="flex items-center gap-3">
+      <div className="p-4 sm:p-5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 border-b border-edge">
+        <div className="flex items-center gap-2 sm:gap-3 flex-wrap min-w-0">
           <span className="h-2.5 w-2.5 rounded-full bg-brand-primary shrink-0" aria-hidden="true" />
           <h2 className="text-base sm:text-lg font-bold text-content-primary">
             {title}
@@ -280,7 +280,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
         </div>
 
         {/* Card Actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap shrink-0">
           <Button
             size="sm"
             variant={isFilterPanelOpen || hasActiveTableFilters ? 'primary' : 'outline'}
@@ -288,6 +288,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
             onClick={() => setIsFilterPanelOpen((prev) => !prev)}
             aria-expanded={isFilterPanelOpen}
             aria-label="Filter lead table"
+            className="min-h-[40px]"
           >
             Filter
             {activeFiltersCount > 0 && (
@@ -301,6 +302,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
             variant="outline"
             icon={<Download className="h-3.5 w-3.5" />}
             disabled={isExporting}
+            className="min-h-[40px]"
             onClick={() => {
               if (onExport) {
                 onExport({
@@ -326,9 +328,9 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
 
       {/* Expandable Table Filter Panel */}
       {isFilterPanelOpen && (
-        <div className="p-3.5 sm:px-6 bg-surface-subtle border-b border-edge flex flex-wrap items-end gap-3 text-xs animate-in fade-in duration-150">
+        <div className="p-3.5 sm:px-6 bg-surface-subtle border-b border-edge grid grid-cols-1 sm:flex sm:flex-wrap sm:items-end gap-3 text-xs animate-in fade-in duration-150">
           {/* Current Stage */}
-          <div className="flex flex-col gap-1 min-w-[140px]">
+          <div className="flex flex-col gap-1 sm:min-w-[140px] min-w-0">
             <label htmlFor="filter-lead-stage" className="text-[10px] font-bold uppercase tracking-wider text-content-muted">
               Current Stage
             </label>
@@ -340,7 +342,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                 setStageFilter(nextStage);
                 onStageFilterChange?.(nextStage);
               }}
-              className="px-2.5 py-1.5 bg-surface-card border border-edge rounded-lg text-content-primary text-xs focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
+              className="w-full sm:w-auto min-h-[40px] sm:min-h-0 px-2.5 py-1.5 bg-surface-card border border-edge rounded-lg text-content-primary text-xs focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
             >
               <option value="ALL">All Stages</option>
               <option value="FOLLOW_UP">01. Follow-up</option>
@@ -359,7 +361,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
               id="filter-lead-status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-2.5 py-1.5 bg-surface-card border border-edge rounded-lg text-content-primary text-xs focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
+              className="w-full sm:w-auto min-h-[40px] sm:min-h-0 px-2.5 py-1.5 bg-surface-card border border-edge rounded-lg text-content-primary text-xs focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
             >
               <option value="ALL">All Statuses</option>
               <option value="ACTIVE">Active</option>
@@ -376,7 +378,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                 id="filter-lead-agent"
                 value={agentFilter}
                 onChange={(e) => setAgentFilter(e.target.value)}
-                className="px-2.5 py-1.5 bg-surface-card border border-edge rounded-lg text-content-primary text-xs focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
+                className="w-full sm:w-auto min-h-[40px] sm:min-h-0 px-2.5 py-1.5 bg-surface-card border border-edge rounded-lg text-content-primary text-xs focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
               >
                 <option value="ALL">All Agents</option>
                 {hasUnassignedLeads && (
@@ -405,7 +407,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                   setProjectFilter(nextProject);
                   onProjectFilterChange?.(nextProject);
                 }}
-                className="px-2.5 py-1.5 bg-surface-card border border-edge rounded-lg text-content-primary text-xs focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
+                className="w-full sm:w-auto min-h-[40px] sm:min-h-0 px-2.5 py-1.5 bg-surface-card border border-edge rounded-lg text-content-primary text-xs focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
               >
                 <option value="ALL">All Projects</option>
                 {distinctProjects.map((proj) => (
@@ -426,7 +428,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
               id="filter-lead-followup"
               value={followUpFilter}
               onChange={(e) => setFollowUpFilter(e.target.value)}
-              className="px-2.5 py-1.5 bg-surface-card border border-edge rounded-lg text-content-primary text-xs focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
+              className="w-full sm:w-auto min-h-[40px] sm:min-h-0 px-2.5 py-1.5 bg-surface-card border border-edge rounded-lg text-content-primary text-xs focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
             >
               <option value="ALL">All Follow-ups</option>
               <option value="SCHEDULED">Scheduled</option>
@@ -446,7 +448,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
               id="filter-lead-outcome"
               value={outcomeFilter}
               onChange={(e) => setOutcomeFilter(e.target.value)}
-              className="px-2.5 py-1.5 bg-surface-card border border-edge rounded-lg text-content-primary text-xs focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
+              className="w-full sm:w-auto min-h-[40px] sm:min-h-0 px-2.5 py-1.5 bg-surface-card border border-edge rounded-lg text-content-primary text-xs focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
             >
               <option value="ALL">All Outcomes</option>
               <option value="__NONE__">Pending First Call</option>
@@ -633,7 +635,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                           variant="outline"
                           onClick={() => onFollowUpClick(lead)}
                           icon={<CalendarCheck className="h-3.5 w-3.5 text-brand-primary" />}
-                          className="flex-1 min-w-[120px] border-brand-primary/30 text-brand-primary hover:bg-brand-primary/10"
+                          className="flex-1 min-w-[120px] min-h-[40px] border-brand-primary/30 text-brand-primary hover:bg-brand-primary/10"
                         >
                           Follow-up
                         </Button>
@@ -645,7 +647,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                           variant="outline"
                           onClick={() => onAssignLeadClick?.(lead)}
                           icon={<UserCheck className="h-3.5 w-3.5 text-indigo-600" />}
-                          className="flex-1 min-w-[120px] border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100"
+                          className="flex-1 min-w-[120px] min-h-[40px] border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100"
                         >
                           Assign Lead
                         </Button>

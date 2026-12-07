@@ -19,6 +19,28 @@ import { enquiryService } from "../../services/enquiry.service.js";
 import { IEnquiry, IDealDone, PaginationMeta } from "../../types/enquiry.types.js";
 import { LeadHierarchyDisplay } from "../../components/ui/LeadHierarchyDisplay.js";
 
+function getCompletedDealInitials(name: string): string {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((part) => part[0])
+      .join("")
+      .substring(0, 2)
+      .toUpperCase() || "DL"
+  );
+}
+
+function formatCompletedDealDate(deal: IEnquiry, dealInfo: Partial<IDealDone>): string {
+  const sourceDate = dealInfo.confirmedAt || deal.updatedAt || deal.createdAt;
+  return new Date(sourceDate).toLocaleDateString("en-IN", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
 export const CompletedDealsPage: React.FC = () => {
   const navigate = useNavigate();
 
@@ -80,7 +102,7 @@ export const CompletedDealsPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden">
       {/* -------------------------------------------------------------
        * Page Header
        * ------------------------------------------------------------- */}
@@ -109,9 +131,9 @@ export const CompletedDealsPage: React.FC = () => {
         </div>
 
         {/* Header Controls */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 w-full lg:w-auto">
           {/* Search Box */}
-          <form onSubmit={handleSearchSubmit} className="relative">
+          <form onSubmit={handleSearchSubmit} className="relative w-full md:w-80">
             <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-content-subtle">
               <Search className="h-3.5 w-3.5" />
             </div>
@@ -120,29 +142,33 @@ export const CompletedDealsPage: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search customer, project, mobile..."
-              className="pl-8 pr-2.5 py-1.5 bg-surface-card border border-edge rounded-lg text-xs text-content-primary placeholder:text-content-muted hover:bg-surface-subtle transition-colors w-full sm:w-64 focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
+              className="min-h-[40px] w-full pl-8 pr-3 py-2 bg-surface-card border border-edge rounded-lg text-xs text-content-primary placeholder:text-content-muted hover:bg-surface-subtle transition-colors focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
             />
           </form>
 
-          {/* Refresh Action */}
-          <Button
-            size="sm"
-            variant="outline"
-            icon={<RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />}
-            onClick={() => fetchDeals(pagination.page, searchQuery)}
-            disabled={isLoading}
-          >
-            Refresh
-          </Button>
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 w-full sm:w-auto">
+            {/* Refresh Action */}
+            <Button
+              size="sm"
+              variant="outline"
+              icon={<RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />}
+              onClick={() => fetchDeals(pagination.page, searchQuery)}
+              disabled={isLoading}
+              className="min-h-[40px] w-full sm:w-auto justify-center"
+            >
+              Refresh
+            </Button>
 
-          {/* Back to Dashboard */}
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => navigate('/sales/dashboard')}
-          >
-            Sales Dashboard
-          </Button>
+            {/* Back to Dashboard */}
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => navigate('/sales/dashboard')}
+              className="min-h-[40px] w-full sm:w-auto justify-center"
+            >
+              Sales Dashboard
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -165,7 +191,148 @@ export const CompletedDealsPage: React.FC = () => {
        * Deals Table Card
        * ------------------------------------------------------------- */}
       <Card noPadding className="overflow-hidden">
-        <div className="overflow-x-auto custom-scrollbar">
+        {/* Mobile Completed Deal Cards (< 768px) */}
+        <div className="md:hidden p-4 flex flex-col gap-3 bg-surface-subtle/20" data-testid="completed-deals-mobile-cards">
+          {isLoading ? (
+            <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-content-muted">
+              <RefreshCw className="w-5 h-5 animate-spin text-brand-primary" />
+              <span>Loading completed deals from database...</span>
+            </div>
+          ) : deals.length === 0 ? (
+            <div className="py-10 px-4 flex flex-col items-center justify-center gap-2 text-center text-xs text-content-muted">
+              <ShieldCheck className="w-8 h-8 text-slate-400" />
+              <span className="font-semibold text-content-secondary text-sm">
+                No Completed Deals Found
+              </span>
+              <p className="text-[11px] text-content-muted leading-relaxed">
+                {searchQuery
+                  ? `No completed deals match "${searchQuery}". Try clearing the search query.`
+                  : "When a lead successfully finishes all 4 workflow stages and Deal Done is confirmed, it will appear here."}
+              </p>
+            </div>
+          ) : (
+            deals.map((deal) => {
+              const dealInfo: Partial<IDealDone> = deal.dealDone || {};
+              const dealRecordId = deal._id || deal.id;
+              const confirmedDate = formatCompletedDealDate(deal, dealInfo);
+              const initials = getCompletedDealInitials(deal.name || "Deal");
+              const formattedPrice = dealInfo.price
+                ? `₹${Number(dealInfo.price).toLocaleString()}`
+                : "Price Recorded";
+
+              return (
+                <div
+                  key={dealRecordId}
+                  className="rounded-xl border border-edge bg-surface-card p-4 shadow-xs space-y-3"
+                >
+                  {/* Card Header */}
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-9 h-9 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs flex items-center justify-center shrink-0 border border-emerald-200">
+                      {initials}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="text-sm font-bold text-content-primary truncate min-w-0 flex-1">
+                          {deal.name}
+                        </h3>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0">
+                          <CheckCircle2 className="w-3 h-3 shrink-0" />
+                          Confirmed Deal
+                        </span>
+                      </div>
+                      <a
+                        href={`tel:${deal.mobile}`}
+                        className="inline-flex items-center gap-1.5 min-h-[36px] text-xs font-mono font-semibold text-brand-primary hover:underline whitespace-nowrap"
+                      >
+                        <Phone className="w-3.5 h-3.5 shrink-0" />
+                        <span>{deal.mobile}</span>
+                      </a>
+                    </div>
+                  </div>
+
+                  {/* Card Body: 2-Column Structured Grid */}
+                  <div className="grid grid-cols-2 gap-3 text-xs pt-2.5 border-t border-edge-subtle">
+                    <div className="min-w-0">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-content-muted mb-0.5">
+                        Project Name
+                      </span>
+                      <span className="font-semibold text-content-primary flex items-center gap-1 break-words">
+                        <Building className="w-3 h-3 text-content-subtle shrink-0" />
+                        <span className="truncate">
+                          {dealInfo.project || deal.projectName || "Standard Property"}
+                        </span>
+                      </span>
+                    </div>
+
+                    <div className="min-w-0">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-content-muted mb-0.5">
+                        Property Type
+                      </span>
+                      <span className="font-semibold text-content-secondary block truncate">
+                        {dealInfo.propertyType || deal.requirement || "Residential"}
+                      </span>
+                    </div>
+
+                    <div className="min-w-0">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-content-muted mb-0.5">
+                        Final Deal Price
+                      </span>
+                      <span className="text-sm font-extrabold text-emerald-700 block">
+                        {formattedPrice}
+                      </span>
+                    </div>
+
+                    <div className="min-w-0">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-content-muted mb-0.5">
+                        Unit Size
+                      </span>
+                      <span className="font-semibold text-content-primary block truncate">
+                        {dealInfo.size || "Standard"}
+                      </span>
+                    </div>
+
+                    <div className="min-w-0">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-content-muted mb-0.5">
+                        Completion Date
+                      </span>
+                      <span className="font-medium text-content-primary flex items-center gap-1">
+                        <Calendar className="w-3 h-3 text-content-subtle shrink-0" />
+                        <span>{confirmedDate}</span>
+                      </span>
+                    </div>
+
+                    <div className="min-w-0">
+                      <span className="block text-[10px] font-semibold uppercase tracking-wider text-content-muted mb-0.5">
+                        Assigned Team
+                      </span>
+                      <LeadHierarchyDisplay
+                        lead={deal}
+                        variant="stacked"
+                        unassignedText="Unassigned"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Card Footer */}
+                  <div className="pt-1">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      icon={<Eye className="w-3.5 h-3.5" />}
+                      onClick={() => navigate(`/sales/completed-deals/${dealRecordId}`)}
+                      className="w-full min-h-[40px] justify-center hover:bg-blue-50 hover:border-brand-primary hover:text-brand-primary"
+                    >
+                      View Details
+                    </Button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Completed Deals Table (>= 768px preserved unchanged) */}
+        <div className="hidden md:block overflow-x-auto custom-scrollbar">
           <table className="w-full text-left border-collapse text-xs sm:text-sm">
             <thead>
               <tr className="bg-surface-table-header border-b border-edge text-[11px] font-bold text-content-muted uppercase tracking-wider">
@@ -342,13 +509,14 @@ export const CompletedDealsPage: React.FC = () => {
               <span className="font-semibold text-content-primary">{pagination.totalPages}</span> (
               {pagination.total} total deals)
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
                 variant="outline"
                 icon={<ChevronLeft className="w-3.5 h-3.5" />}
                 onClick={() => fetchDeals(pagination.page - 1)}
                 disabled={pagination.page <= 1 || isLoading}
+                className="min-h-[40px]"
               >
                 Previous
               </Button>
@@ -358,6 +526,7 @@ export const CompletedDealsPage: React.FC = () => {
                 icon={<ChevronRight className="w-3.5 h-3.5" />}
                 onClick={() => fetchDeals(pagination.page + 1)}
                 disabled={!pagination.hasMore && pagination.page >= pagination.totalPages}
+                className="min-h-[40px]"
               >
                 Next
               </Button>

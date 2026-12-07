@@ -555,11 +555,11 @@ export const BulkUploadPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
+    <div className="space-y-6 w-full max-w-7xl min-w-0 overflow-x-hidden mx-auto pb-16">
       {/* ========================================================================= */}
       {/* 1. HEADER BANNER & ACTIONS                                                */}
       {/* ========================================================================= */}
-      <div className="bg-surface-card rounded-2xl p-6 border border-edge shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-5">
+      <div className="bg-surface-card rounded-2xl p-4 sm:p-6 border border-edge shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-5">
         <div className="flex items-start sm:items-center gap-3.5">
           <div className="p-3 bg-brand-primary/10 rounded-xl text-brand-primary border border-brand-primary/20 shadow-sm flex-shrink-0">
             <UploadCloud className="w-6 h-6" />
@@ -579,24 +579,24 @@ export const BulkUploadPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-3 self-start md:self-center">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 self-start md:self-center w-full md:w-auto">
           {/* PRIORITY 1: View Sample Template (View Only - Modal Trigger) */}
           <button
             onClick={() => setIsSampleModalOpen(true)}
-            className="flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-brand-primary bg-brand-primary/10 hover:bg-brand-primary/15 border border-brand-primary/25 rounded-xl transition shadow-sm hover:shadow active:scale-[0.98]"
+            className="min-h-[40px] flex-1 md:flex-initial flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-brand-primary bg-brand-primary/10 hover:bg-brand-primary/15 border border-brand-primary/25 rounded-xl transition shadow-sm hover:shadow active:scale-[0.98]"
             title="View accepted sample upload template format and column specifications"
           >
-            <Eye className="w-4 h-4" />
+            <Eye className="w-4 h-4 shrink-0" />
             <span>View Sample Template</span>
           </button>
 
           {step !== 'UPLOAD' && (
             <button
               onClick={handleReset}
-              className="flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-content-secondary hover:text-content-primary hover:bg-surface-hover border border-edge rounded-xl transition"
+              className="min-h-[40px] flex-1 md:flex-initial flex items-center justify-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium text-content-secondary hover:text-content-primary hover:bg-surface-hover border border-edge rounded-xl transition"
               title="Reset current wizard and start a fresh upload"
             >
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw className="w-4 h-4 shrink-0" />
               <span>Start New Upload</span>
             </button>
           )}
@@ -626,8 +626,8 @@ export const BulkUploadPage: React.FC = () => {
       {/* ========================================================================= */}
       {/* APPROVED STITCH FIVE-STEP PROGRESS INDICATOR (FLOATING CARDS STYLE)       */}
       {/* ========================================================================= */}
-      <div className="bg-white dark:bg-surface-card rounded-2xl p-2.5 sm:p-3 md:p-3.5 border border-slate-200/90 dark:border-edge shadow-sm">
-        <div className="flex md:grid md:grid-cols-5 gap-1.5 md:gap-2 lg:gap-2.5 overflow-x-auto md:overflow-visible items-stretch pb-1 md:pb-0">
+      <div className="bg-white dark:bg-surface-card rounded-2xl p-2.5 sm:p-3 lg:p-3.5 border border-slate-200/90 dark:border-edge shadow-sm">
+        <div className="flex lg:grid lg:grid-cols-5 gap-1.5 lg:gap-2.5 overflow-x-auto no-scrollbar lg:overflow-visible items-stretch pb-1 lg:pb-0">
           {STEP_DEFINITIONS.map((s, idx) => {
             const stepOrder: ImportStep[] = ['UPLOAD', 'MAPPING', 'PREVIEW', 'PROCESSING', 'REPORT'];
             const currentIndex = stepOrder.indexOf(step);
@@ -638,7 +638,7 @@ export const BulkUploadPage: React.FC = () => {
             return (
               <div
                 key={s.id}
-                className={`min-w-[170px] sm:min-w-[190px] md:min-w-0 flex-1 rounded-xl p-2 sm:p-2.5 lg:p-3 flex items-center justify-between gap-2 transition-all duration-200 ${
+                className={`min-w-[175px] sm:min-w-[185px] lg:min-w-0 flex-1 rounded-xl p-2 sm:p-2.5 lg:p-3 flex items-center justify-between gap-2 transition-all duration-200 ${
                   isCurrent
                     ? 'bg-blue-50/70 border border-blue-200/90 shadow-sm'
                     : isCompleted
@@ -996,9 +996,9 @@ export const BulkUploadPage: React.FC = () => {
             <table className="w-full text-left text-xs">
               <thead className="bg-surface-muted text-content-primary uppercase tracking-wider font-semibold text-[11px]">
                 <tr>
-                  <th className="py-3 px-4 w-1/4">File Column Header</th>
-                  <th className="py-3 px-4 w-1/3">Sample Values from File</th>
-                  <th className="py-3 px-4 w-1/3">Target CRM Field</th>
+                  <th className="py-3 px-4 w-1/4 min-w-[140px]">File Column Header</th>
+                  <th className="py-3 px-4 w-1/3 min-w-[160px]">Sample Values from File</th>
+                  <th className="py-3 px-4 w-1/3 min-w-[190px]">Target CRM Field</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-edge">
@@ -1536,7 +1536,7 @@ export const BulkUploadPage: React.FC = () => {
           </div>
 
           {/* Report Sub-Tabs: Overview vs Invalid Records */}
-          <div className="flex items-center gap-2 border-b border-edge pt-2">
+          <div className="flex items-center gap-2 border-b border-edge pt-2 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setSummaryViewTab('METRICS')}
@@ -1749,7 +1749,7 @@ export const BulkUploadPage: React.FC = () => {
               </div>
               <button
                 onClick={() => setIsSampleModalOpen(false)}
-                className="p-2 text-content-tertiary hover:text-content-primary hover:bg-surface-hover rounded-xl transition"
+                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center p-2 text-content-tertiary hover:text-content-primary hover:bg-surface-hover rounded-xl transition shrink-0"
                 aria-label="Close sample template modal"
               >
                 <X className="w-5 h-5" />
@@ -1956,13 +1956,13 @@ export const BulkUploadPage: React.FC = () => {
             </div>
 
             {/* Modal Footer (Strictly View-Only: No Download Button) */}
-            <div className="flex items-center justify-between p-4 px-6 border-t border-edge bg-surface-muted/30">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-4 px-4 sm:px-6 border-t border-edge bg-surface-muted/30 shrink-0">
               <span className="text-xs text-content-secondary italic">
                 View-only template preview. Format your Excel or CSV file according to the headers above.
               </span>
               <button
                 onClick={() => setIsSampleModalOpen(false)}
-                className="px-5 py-2 text-xs font-semibold text-content-primary bg-surface-card hover:bg-surface-hover border border-edge rounded-xl transition shadow-sm"
+                className="min-h-[40px] w-full sm:w-auto px-5 py-2 text-xs font-semibold text-content-primary bg-surface-card hover:bg-surface-hover border border-edge rounded-xl transition shadow-sm"
               >
                 Close Template Viewer
               </button>

@@ -131,7 +131,7 @@ export const LeadMobileContactActions: React.FC<LeadMobileContactActionsProps> =
             role="menuitem"
             data-testid="lead-contact-call-action"
             onClick={() => setIsOpen(false)}
-            className="flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold text-content-primary hover:bg-blue-50 hover:text-brand-primary transition-colors cursor-pointer"
+            className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold text-content-primary hover:bg-blue-50 hover:text-brand-primary transition-colors cursor-pointer"
           >
             <span className="w-6 h-6 rounded-md bg-blue-50 text-brand-primary flex items-center justify-center shrink-0">
               <Phone className="w-3.5 h-3.5" />
@@ -146,7 +146,7 @@ export const LeadMobileContactActions: React.FC<LeadMobileContactActionsProps> =
             role="menuitem"
             data-testid="lead-contact-whatsapp-action"
             onClick={() => setIsOpen(false)}
-            className="flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold text-content-primary hover:bg-emerald-50 hover:text-emerald-700 transition-colors cursor-pointer"
+            className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg font-semibold text-content-primary hover:bg-emerald-50 hover:text-emerald-700 transition-colors cursor-pointer"
           >
             <span className="w-6 h-6 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
               <WhatsAppIcon className="w-3.5 h-3.5" />

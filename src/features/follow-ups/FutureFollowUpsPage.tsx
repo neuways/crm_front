@@ -136,7 +136,7 @@ export const FutureFollowUpsPage: React.FC = () => {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -159,6 +159,7 @@ export const FutureFollowUpsPage: React.FC = () => {
           icon={<RefreshCw className="h-3.5 w-3.5" />}
           onClick={() => void loadMatrix()}
           disabled={isLoadingMatrix}
+          className="min-h-[40px] w-full sm:w-auto justify-center"
         >
           Refresh
         </Button>

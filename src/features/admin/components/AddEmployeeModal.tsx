@@ -191,7 +191,7 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
           <button
             type="button"
             onClick={handleClose}
-            className="p-1.5 rounded-lg text-content-subtle hover:text-content-primary hover:bg-surface-subtle transition-colors shrink-0"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-content-subtle hover:text-content-primary hover:bg-surface-subtle transition-colors shrink-0"
             aria-label="Close dialog"
           >
             <X className="h-5 w-5" />
@@ -214,28 +214,28 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
             </div>
 
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
-              <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-200">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2 border-b border-slate-200">
                 <span className="text-content-muted">Full Name</span>
-                <span className="font-semibold text-content-primary">{createdEmployee.name}</span>
+                <span className="font-semibold text-content-primary break-words">{createdEmployee.name}</span>
               </div>
-              <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-200">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2 border-b border-slate-200">
                 <span className="text-content-muted">Email</span>
-                <span className="font-semibold text-content-primary">{createdEmployee.email}</span>
+                <span className="font-semibold text-content-primary font-mono break-all">{createdEmployee.email}</span>
               </div>
               {createdEmployee.phone && (
-                <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-200">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2 border-b border-slate-200">
                   <span className="text-content-muted">Mobile</span>
                   <span className="font-semibold text-content-primary font-mono">{createdEmployee.phone}</span>
                 </div>
               )}
-              <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-200">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2 border-b border-slate-200">
                 <span className="text-content-muted">Role</span>
                 <span className="font-bold text-brand-primary">{createdEmployee.role}</span>
               </div>
               {createdEmployee.managerName && (
-                <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-200">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-2 border-b border-slate-200">
                   <span className="text-content-muted">Supervisor</span>
-                  <span className="font-semibold text-content-primary">
+                  <span className="font-semibold text-content-primary break-words">
                     {createdEmployee.managerRole === 'ADMIN'
                       ? `Direct Admin — ${createdEmployee.managerName}`
                       : createdEmployee.managerName}
@@ -243,9 +243,9 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
                 </div>
               )}
               {createdEmployee.assignedProperties && createdEmployee.assignedProperties.length > 0 && (
-                <div className="flex items-center justify-between text-xs pb-2 border-b border-slate-200">
+                <div className="flex flex-wrap items-start justify-between gap-2 text-xs pb-2 border-b border-slate-200">
                   <span className="text-content-muted">Properties</span>
-                  <div className="flex flex-wrap gap-1 justify-end max-w-[65%]">
+                  <div className="flex flex-wrap gap-1 sm:justify-end">
                     {createdEmployee.assignedProperties.map((p) => (
                       <span key={p.id} className="px-1.5 py-0.5 rounded text-[10px] bg-blue-50 text-brand-primary border border-blue-200">
                         {p.name}
@@ -254,9 +254,9 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
                   </div>
                 </div>
               )}
-              <div className="flex items-center justify-between text-xs pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
                 <span className="text-content-muted">Temporary Password</span>
-                <span className="font-mono font-bold text-slate-900 bg-white px-2 py-1 border border-slate-300 rounded shadow-xs">
+                <span className="font-mono font-bold text-slate-900 bg-white px-2 py-1 border border-slate-300 rounded shadow-xs break-all">
                   {createdPasswordSnapshot}
                 </span>
               </div>
@@ -270,14 +270,14 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-3 pt-3">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 pt-3">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 icon={copied ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />}
                 onClick={handleCopyCredentials}
-                className="w-full sm:w-auto text-xs"
+                className="w-full sm:w-auto min-h-[40px] text-xs"
               >
                 {copied ? 'Credentials Copied!' : 'Copy Credentials'}
               </Button>
@@ -287,7 +287,7 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
                 variant="primary"
                 size="sm"
                 onClick={handleClose}
-                className="w-full sm:w-auto text-xs"
+                className="w-full sm:w-auto min-h-[40px] text-xs"
               >
                 Done
               </Button>

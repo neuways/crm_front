@@ -203,7 +203,7 @@ export const PropertyMappingModal: React.FC<PropertyMappingModalProps> = ({ isOp
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-content-subtle hover:text-content-primary hover:bg-surface-subtle transition-colors"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-content-subtle hover:text-content-primary hover:bg-surface-subtle transition-colors shrink-0"
             aria-label="Close dialog"
           >
             <X className="h-5 w-5" />
@@ -502,11 +502,11 @@ export const PropertyMappingModal: React.FC<PropertyMappingModalProps> = ({ isOp
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-edge bg-surface-subtle/50 flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3 border-t border-edge bg-surface-subtle/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
           <span className="text-[11px] text-content-muted">
             Independent Round Robin sequences are maintained per property.
           </span>
-          <Button variant="outline" size="sm" onClick={onClose}>
+          <Button variant="outline" size="sm" onClick={onClose} className="w-full sm:w-auto min-h-[40px]">
             Close
           </Button>
         </div>

@@ -93,7 +93,7 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
           {onRetry && (
             <Button
               size="sm"
@@ -101,6 +101,7 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
               icon={<RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />}
               onClick={onRetry}
               disabled={isLoading}
+              className="min-h-[40px] w-full sm:w-auto justify-center"
             >
               Refresh
             </Button>
@@ -110,14 +111,14 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
 
       {/* REQ-36: Outcome Filter Pills */}
       {!isLoading && !error && leads.length > 0 && (
-        <div className="px-5 py-3 bg-surface-subtle border-b border-edge flex flex-wrap items-center gap-2 text-xs">
+        <div className="px-4 sm:px-5 py-3 bg-surface-subtle border-b border-edge flex flex-wrap items-center gap-2 text-xs">
           <span className="font-semibold text-content-muted text-[11px] uppercase tracking-wider mr-1">
             Closure Outcome:
           </span>
           <button
             type="button"
             onClick={() => { setOutcomeFilter('ALL'); setCurrentPage(1); }}
-            className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+            className={`min-h-[36px] sm:min-h-[28px] px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
               outcomeFilter === 'ALL'
                 ? 'bg-slate-900 text-white'
                 : 'bg-surface-card border border-edge text-content-secondary hover:bg-surface-hover'
@@ -128,7 +129,7 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
           <button
             type="button"
             onClick={() => { setOutcomeFilter('REJECTED'); setCurrentPage(1); }}
-            className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+            className={`min-h-[36px] sm:min-h-[28px] px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
               outcomeFilter === 'REJECTED'
                 ? 'bg-red-700 text-white'
                 : 'bg-red-50 text-red-700 border border-red-200 hover:bg-red-100'
@@ -139,7 +140,7 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
           <button
             type="button"
             onClick={() => { setOutcomeFilter('DEAL_LOST'); setCurrentPage(1); }}
-            className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+            className={`min-h-[36px] sm:min-h-[28px] px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
               outcomeFilter === 'DEAL_LOST'
                 ? 'bg-amber-600 text-white'
                 : 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
@@ -150,7 +151,7 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
           <button
             type="button"
             onClick={() => { setOutcomeFilter('BOOKED_OUTER_SIDE'); setCurrentPage(1); }}
-            className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+            className={`min-h-[36px] sm:min-h-[28px] px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
               outcomeFilter === 'BOOKED_OUTER_SIDE'
                 ? 'bg-yellow-600 text-white'
                 : 'bg-yellow-50 text-yellow-800 border border-yellow-200 hover:bg-yellow-100'
@@ -162,7 +163,7 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
             <button
               type="button"
               onClick={() => { setOutcomeFilter('JUNK'); setCurrentPage(1); }}
-              className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+              className={`min-h-[36px] sm:min-h-[28px] px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                 outcomeFilter === 'JUNK'
                   ? 'bg-slate-800 text-white'
                   : 'bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200'
@@ -175,7 +176,7 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
             <button
               type="button"
               onClick={() => { setOutcomeFilter('LEGACY'); setCurrentPage(1); }}
-              className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+              className={`min-h-[36px] sm:min-h-[28px] px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                 outcomeFilter === 'LEGACY'
                   ? 'bg-slate-700 text-white'
                   : 'bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200'
@@ -201,7 +202,124 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
         />
       ) : (
         <>
-          <div className="overflow-x-auto custom-scrollbar">
+          {/* Mobile Closed / Rejected Lead Cards (< 768px) */}
+          <div className="md:hidden p-4 flex flex-col gap-3 bg-surface-subtle/20">
+            {filteredLeads.length === 0 ? (
+              <div className="py-8 text-center text-xs text-content-muted">
+                No closed leads match the selected &quot;{outcomeFilter}&quot; filter.
+              </div>
+            ) : (
+              filteredLeads
+                .slice((safeCurrentPage - 1) * pageSize, safeCurrentPage * pageSize)
+                .map((lead) => {
+                  const isDealLost = lead.rejection?.closureType === 'DEAL_LOST';
+                  const isBookedOuter = lead.rejection?.closureType === 'BOOKED_OUTER_SIDE';
+                  const isJunk = lead.rejection?.closureType === 'JUNK';
+                  const reason = lead.rejection?.reason || 'Closed';
+                  const remarks = lead.rejection?.remarks || '—';
+                  const dateStr = lead.rejection?.rejectedAt
+                    ? new Date(lead.rejection.rejectedAt).toLocaleString('en-IN')
+                    : new Date(lead.updatedAt).toLocaleString('en-IN');
+                  const assignedName =
+                    typeof lead.assignedTo === 'object' && lead.assignedTo
+                      ? lead.assignedTo.name
+                      : lead.assignedToName || 'Unassigned';
+                  const names = (lead.name || 'Prospect').split(' ');
+                  const initials = ((names[0]?.[0] || 'N') + (names[1]?.[0] || '')).toUpperCase();
+
+                  return (
+                    <div
+                      key={lead.id || lead._id}
+                      className="rounded-xl border border-edge bg-surface-card p-4 shadow-xs space-y-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <div
+                            className={`h-8 w-8 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 ${
+                              isDealLost
+                                ? 'bg-amber-100 text-amber-800'
+                                : isBookedOuter
+                                ? 'bg-yellow-100 text-yellow-800'
+                                : 'bg-red-100 text-red-700'
+                            }`}
+                          >
+                            {initials}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="font-bold text-sm text-content-primary truncate">
+                              {lead.name}
+                            </div>
+                            {lead.projectName && (
+                              <div className="text-[11px] text-content-muted truncate">
+                                {lead.projectName}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border whitespace-nowrap shrink-0 ${
+                            isDealLost
+                              ? 'bg-amber-50 text-amber-800 border-amber-200'
+                              : isBookedOuter
+                              ? 'bg-yellow-50 text-yellow-900 border-yellow-300'
+                              : isJunk
+                              ? 'bg-slate-100 text-slate-700 border-slate-300'
+                              : 'bg-red-50 text-red-700 border-red-200'
+                          }`}
+                        >
+                          {isDealLost ? 'Deal Lost' : isBookedOuter ? 'Outer Booked' : isJunk ? 'Junk' : 'Rejected'}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5 text-xs pt-2.5 border-t border-edge-subtle">
+                        <div className="min-w-0">
+                          <span className="block text-[10px] font-semibold uppercase tracking-wider text-content-muted mb-0.5">
+                            Reason
+                          </span>
+                          <span className="font-semibold text-content-primary break-words">
+                            {reason}
+                          </span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-[10px] font-semibold uppercase tracking-wider text-content-muted mb-0.5">
+                            Assigned To
+                          </span>
+                          <span className="font-semibold text-brand-primary block truncate">
+                            {assignedName}
+                          </span>
+                        </div>
+                        <div className="min-w-0 col-span-2">
+                          <span className="block text-[10px] font-semibold uppercase tracking-wider text-content-muted mb-0.5">
+                            Closed At
+                          </span>
+                          <span className="text-[11px] text-content-secondary">{dateStr}</span>
+                        </div>
+                        {remarks !== '—' && (
+                          <div className="min-w-0 col-span-2">
+                            <span className="block text-[10px] font-semibold uppercase tracking-wider text-content-muted mb-0.5">
+                              Remarks
+                            </span>
+                            <p className="text-xs text-content-secondary break-words">{remarks}</p>
+                          </div>
+                        )}
+                      </div>
+
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        icon={<ArrowRight className="h-3.5 w-3.5" />}
+                        onClick={() => onViewDetails(lead)}
+                        className="w-full min-h-[40px] justify-center"
+                      >
+                        View Details
+                      </Button>
+                    </div>
+                  );
+                })
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto custom-scrollbar">
             <table className="w-full text-left border-collapse text-xs sm:text-sm">
               <thead>
                 <tr className="bg-surface-table-header border-b border-edge text-[11px] font-bold text-content-muted uppercase tracking-wider">
@@ -415,7 +533,7 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
           </div>
 
           {/* Table Footer: Pagination */}
-          <div className="p-4 px-6 border-t border-edge flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-content-muted">
+          <div className="p-4 px-4 sm:px-6 border-t border-edge flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-content-muted">
             <div>
               Showing <span className="font-semibold text-content-primary">{startIdx}</span> to{' '}
               <span className="font-semibold text-content-primary">{endIdx}</span> of{' '}
@@ -424,13 +542,13 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
             </div>
 
             {totalPages > 1 && (
-              <div className="flex items-center gap-1 self-end sm:self-auto">
+              <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-auto">
                 <Button
                   size="sm"
                   variant="outline"
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                   disabled={safeCurrentPage === 1}
-                  className="px-2 py-1"
+                  className="min-h-[36px] min-w-[36px] px-2 py-1"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
                 </Button>
@@ -439,7 +557,7 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
                     key={p}
                     type="button"
                     onClick={() => setCurrentPage(p)}
-                    className={`px-2.5 py-1 rounded text-xs font-semibold ${
+                    className={`min-h-[36px] min-w-[36px] px-2.5 py-1 rounded text-xs font-semibold ${
                       safeCurrentPage === p
                         ? 'bg-brand-primary text-white'
                         : 'text-content-muted hover:bg-slate-100'
@@ -453,7 +571,7 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
                   variant="outline"
                   onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                   disabled={safeCurrentPage === totalPages}
-                  className="px-2 py-1"
+                  className="min-h-[36px] min-w-[36px] px-2 py-1"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
                 </Button>

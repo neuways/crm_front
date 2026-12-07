@@ -18,7 +18,7 @@ export const PeriodSelector: React.FC<PeriodSelectorProps> = ({
 
   return (
     <div
-      className="inline-flex items-center p-1 bg-surface-subtle border border-edge rounded-lg text-xs font-medium"
+      className="inline-flex w-full sm:w-auto items-center p-1 bg-surface-subtle border border-edge rounded-lg text-xs font-medium"
       role="group"
       aria-label="Select dashboard time period"
     >
@@ -29,7 +29,7 @@ export const PeriodSelector: React.FC<PeriodSelectorProps> = ({
             key={opt.id}
             type="button"
             onClick={() => onPeriodChange(opt.id)}
-            className={`px-3 py-1.5 rounded-md transition-all duration-150 font-medium ${
+            className={`flex-1 sm:flex-initial min-h-[40px] sm:min-h-[34px] px-2.5 sm:px-3 py-1.5 rounded-md transition-all duration-150 font-medium whitespace-nowrap ${
               isActive
                 ? 'bg-surface-card text-brand-primary font-semibold shadow-sm'
                 : 'text-content-secondary hover:text-content-primary hover:bg-slate-200/50'

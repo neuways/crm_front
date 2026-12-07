@@ -44,3 +44,18 @@
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: var(--color-text-subtle);
 }
+
+/* Hide horizontal scrollbar cleanly on mobile pill filter rows */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Guard viewport width against unintended horizontal scroll without breaking sticky headers */
+html,
+body {
+  overflow-x: clip;
+}

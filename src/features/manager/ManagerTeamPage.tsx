@@ -225,7 +225,7 @@ export const ManagerTeamPage: React.FC = () => {
   const totalCompletedDeals = team.reduce((acc, curr) => acc + (curr.completedDealsCount || 0), 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden">
       {/* -----------------------------------------------------------------
        * Page Header
        * ----------------------------------------------------------------- */}
@@ -242,7 +242,7 @@ export const ManagerTeamPage: React.FC = () => {
           
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
           <Button
             size="sm"
             variant="outline"
@@ -252,6 +252,7 @@ export const ManagerTeamPage: React.FC = () => {
               setRefreshToken((prev) => prev + 1);
             }}
             disabled={isLoading}
+            className="min-h-[40px] w-full sm:w-auto justify-center"
           >
             Refresh
           </Button>
@@ -260,7 +261,7 @@ export const ManagerTeamPage: React.FC = () => {
             variant="outline"
             icon={<UserPlus className="h-4 w-4 text-brand-primary" />}
             onClick={() => setIsAssignAgentModalOpen(true)}
-            className="border-blue-200 text-brand-primary hover:bg-blue-50"
+            className="min-h-[40px] w-full sm:w-auto justify-center border-blue-200 text-brand-primary hover:bg-blue-50"
           >
             Assign Sales Agent
           </Button>
@@ -271,7 +272,7 @@ export const ManagerTeamPage: React.FC = () => {
             onClick={() =>
               navigate(isTeamLeader ? '/team-leader/leads?tab=unassigned' : '/manager/leads?tab=unassigned')
             }
-            className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+            className="min-h-[40px] w-full sm:w-auto justify-center border-emerald-200 text-emerald-700 hover:bg-emerald-50"
           >
             Assign Leads
           </Button>
@@ -280,7 +281,7 @@ export const ManagerTeamPage: React.FC = () => {
             variant="primary"
             icon={<Filter className="h-4 w-4" />}
             onClick={() => navigate(isTeamLeader ? '/team-leader/leads' : '/manager/leads')}
-            className="shadow-sm shadow-blue-500/20"
+            className="min-h-[40px] w-full sm:w-auto justify-center shadow-sm shadow-blue-500/20"
           >
             View Team Leads
           </Button>
@@ -428,9 +429,9 @@ export const ManagerTeamPage: React.FC = () => {
           </Button>
         </div>
       ) : (
-        <Card noPadding>
-          <div className="p-5 sm:px-6 flex items-center justify-between border-b border-edge">
-            <div className="flex items-center gap-3">
+        <Card noPadding className="overflow-hidden">
+          <div className="p-4 sm:px-6 flex flex-wrap items-center justify-between gap-2 border-b border-edge">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <span className="h-2.5 w-2.5 rounded-full bg-brand-primary shrink-0" aria-hidden="true" />
               <h2 className="text-base sm:text-lg font-bold text-content-primary">
                 Sales Agents
@@ -442,7 +443,149 @@ export const ManagerTeamPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto custom-scrollbar">
+          {/* Mobile Sales Agent Cards (< 768px) */}
+          <div className="md:hidden p-4 flex flex-col gap-3 bg-surface-subtle/20">
+            {team.map((agent) => {
+              const names = agent.name.split(' ');
+              const initials = ((names[0]?.[0] || 'S') + (names[1]?.[0] || '')).toUpperCase();
+              const followUpCount = agent.stageWorkload?.followUp ?? 0;
+              const meetingCount = agent.stageWorkload?.meetingPlan ?? 0;
+              const siteVisitCount = agent.stageWorkload?.siteVisitPlan ?? 0;
+              const rejectedLostCount = (agent.rejectedCount || 0) + (agent.dealLostCount || 0);
+
+              return (
+                <div
+                  key={`mobile-team-${agent.id}`}
+                  className="rounded-xl border border-edge bg-surface-card p-4 shadow-xs space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <div className="h-9 w-9 rounded-full bg-blue-100 text-brand-primary font-bold text-xs flex items-center justify-center shrink-0">
+                        {initials}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-sm text-content-primary truncate">
+                            {agent.name}
+                          </span>
+                          {agent.role === 'TEAM_LEADER' && (
+                            <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+                              TL
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-content-muted block truncate font-mono">
+                          {agent.email}
+                        </span>
+                        {!isTeamLeader && agent.managerName && agent.role !== 'TEAM_LEADER' && (
+                          <span className="text-[10px] text-content-muted block truncate">
+                            Reports to {agent.managerName}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0">
+                      Active
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-xs pt-2 border-t border-edge-subtle">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectAgentCategory(agent, 'ACTIVE_LEADS')}
+                      className="min-h-[40px] p-2 rounded-lg bg-blue-50/70 border border-blue-100 text-left cursor-pointer"
+                    >
+                      <span className="block text-[10px] font-semibold text-content-muted">Active</span>
+                      <span className="text-sm font-extrabold text-brand-primary">{agent.activeLeadsCount}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectAgentCategory(agent, 'PENDING_TASKS')}
+                      className="min-h-[40px] p-2 rounded-lg bg-amber-50/70 border border-amber-200 text-left cursor-pointer"
+                    >
+                      <span className="block text-[10px] font-semibold text-content-muted">Pending</span>
+                      <span className="text-sm font-extrabold text-amber-800">{agent.pendingFollowUpsCount}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectAgentCategory(agent, 'FUTURE_TASKS')}
+                      className="min-h-[40px] p-2 rounded-lg bg-slate-50 border border-edge text-left cursor-pointer"
+                    >
+                      <span className="block text-[10px] font-semibold text-content-muted">Future</span>
+                      <span className="text-sm font-extrabold text-slate-700">{agent.futureFollowUpsCount}</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectAgentCategory(agent, 'FOLLOW_UP_STAGE')}
+                      className="min-h-[36px] px-2 py-1 rounded bg-surface-subtle border border-edge font-semibold text-slate-700 cursor-pointer"
+                    >
+                      F-up: {followUpCount}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectAgentCategory(agent, 'MEETING_STAGE')}
+                      className="min-h-[36px] px-2 py-1 rounded bg-surface-subtle border border-edge font-semibold text-purple-700 cursor-pointer"
+                    >
+                      Mtg: {meetingCount}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectAgentCategory(agent, 'SITE_VISIT_STAGE')}
+                      className="min-h-[36px] px-2 py-1 rounded bg-surface-subtle border border-edge font-semibold text-amber-800 cursor-pointer"
+                    >
+                      Visit: {siteVisitCount}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-edge-subtle">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectAgentCategory(agent, 'COMPLETED_DEALS')}
+                        className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-50 text-emerald-700 border border-emerald-100 cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-3 h-3" />
+                        {agent.completedDealsCount} Won
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectAgentCategory(agent, 'REJECTED_LOST')}
+                        className="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1 rounded bg-red-50 text-red-700 border border-red-100 cursor-pointer"
+                      >
+                        <XCircle className="w-3 h-3" />
+                        {rejectedLostCount} Lost
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleOpenRemoveModal(agent)}
+                        className="min-h-[36px] px-2.5 text-xs text-red-700 hover:bg-red-50 border-red-200 cursor-pointer"
+                      >
+                        <UserX className="w-3 h-3 mr-1" />
+                        Remove
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => handleSelectAgentCategory(agent, 'ACTIVE_LEADS')}
+                        className="min-h-[36px] min-w-[36px] px-2 text-xs cursor-pointer"
+                        aria-label={`Inspect active leads for ${agent.name}`}
+                      >
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto custom-scrollbar">
             <table className="w-full text-left border-collapse text-xs sm:text-sm">
               <thead>
                 <tr className="bg-surface-table-header border-b border-edge text-[11px] font-bold text-content-muted uppercase tracking-wider">

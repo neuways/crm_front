@@ -150,7 +150,7 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-surface-page flex flex-col justify-center py-12 sm:px-6 lg:px-8 font-sans">
+    <div className="min-h-screen bg-surface-page flex flex-col justify-center py-8 sm:py-12 px-4 sm:px-6 lg:px-8 font-sans">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         {/* Brand Header */}
         <div className="flex flex-col items-center text-center">
@@ -211,7 +211,7 @@ export const LoginPage: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="agent@neuways.com"
-                  className="block w-full pl-9 pr-3 py-2 bg-surface-subtle/50 focus:bg-surface-card border border-edge rounded-lg text-sm text-content-primary placeholder:text-content-subtle focus:outline-none focus:ring-2 focus:ring-brand-primary focus:border-brand-primary transition-colors"
+                  className="min-h-[40px] block w-full pl-9 pr-3 py-2 bg-surface-subtle/50 focus:bg-surface-card border border-edge rounded-lg text-sm text-content-primary placeholder:text-content-subtle focus:outline-none focus:ring-2 focus:ring-brand-primary focus:border-brand-primary transition-colors"
                 />
               </div>
             </div>
@@ -237,7 +237,7 @@ export const LoginPage: React.FC = () => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="block w-full pl-9 pr-10 py-2 bg-surface-subtle/50 focus:bg-surface-card border border-edge rounded-lg text-sm text-content-primary placeholder:text-content-subtle focus:outline-none focus:ring-2 focus:ring-brand-primary focus:border-brand-primary transition-colors"
+                  className="min-h-[40px] block w-full pl-9 pr-10 py-2 bg-surface-subtle/50 focus:bg-surface-card border border-edge rounded-lg text-sm text-content-primary placeholder:text-content-subtle focus:outline-none focus:ring-2 focus:ring-brand-primary focus:border-brand-primary transition-colors"
                 />
                 <button
                   type="button"
@@ -257,7 +257,7 @@ export const LoginPage: React.FC = () => {
                 variant="primary"
                 size="md"
                 isLoading={isLoading}
-                className="w-full shadow-sm shadow-blue-500/25"
+                className="min-h-[44px] w-full shadow-sm shadow-blue-500/25"
               >
                 Sign In
               </Button>
@@ -280,7 +280,7 @@ export const LoginPage: React.FC = () => {
               type="button"
               onClick={handleGoogleSignInClick}
               disabled={isLoading || isGoogleLoading}
-              className="w-full flex items-center justify-center gap-3 px-4 py-2.5 bg-surface-card hover:bg-surface-subtle active:bg-slate-100 border border-edge rounded-lg text-sm font-semibold text-content-primary shadow-xs transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+              className="min-h-[44px] w-full flex items-center justify-center gap-3 px-4 py-2.5 bg-surface-card hover:bg-surface-subtle active:bg-slate-100 border border-edge rounded-lg text-sm font-semibold text-content-primary shadow-xs transition-colors disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
             >
               <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
                 <path

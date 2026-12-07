@@ -662,16 +662,16 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                       setDurationSeconds(undefined);
                     }
                   }}
-                  className={`py-1.5 px-2.5 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  className={`min-h-[40px] min-w-0 py-2 px-1 sm:px-2.5 rounded-lg border text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 sm:gap-1.5 transition-colors cursor-pointer ${
                     purpose === ch
                       ? 'bg-brand-primary text-white border-brand-primary'
                       : 'bg-surface-card text-content-secondary border-edge hover:bg-surface-subtle'
                   }`}
                 >
-                  {ch === 'CALL' && <PhoneCall className="w-3.5 h-3.5" />}
-                  {ch === 'WHATSAPP' && <MessageSquare className="w-3.5 h-3.5" />}
-                  {ch === 'EMAIL' && <Mail className="w-3.5 h-3.5" />}
-                  <span>{ch === 'CALL' ? 'Call' : ch === 'WHATSAPP' ? 'WhatsApp' : 'Email'}</span>
+                  {ch === 'CALL' && <PhoneCall className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />}
+                  {ch === 'WHATSAPP' && <MessageSquare className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />}
+                  {ch === 'EMAIL' && <Mail className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />}
+                  <span className="whitespace-nowrap">{ch === 'CALL' ? 'Call' : ch === 'WHATSAPP' ? 'WhatsApp' : 'Email'}</span>
                 </button>
               ))}
             </div>
@@ -751,7 +751,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     title={completedTooltip}
                     aria-pressed={isSelected}
                     onClick={() => handleOutcomeSelect(code)}
-                    className={`px-2.5 py-2 rounded-lg border text-left text-xs font-semibold flex items-center gap-2 transition-all ${
+                    className={`min-h-[40px] px-2 sm:px-2.5 py-2 rounded-lg border text-left text-[11px] sm:text-xs font-semibold flex items-center gap-1.5 sm:gap-2 transition-all min-w-0 ${
                       isCompletedLocked
                         ? 'bg-slate-50 text-content-secondary border-edge cursor-not-allowed select-none'
                         : isSelected
@@ -762,7 +762,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     }`}
                   >
                     <span className={`w-2 h-2 rounded-full shrink-0 ${meta.dotCls}`} />
-                    <span className="truncate">{meta.popupLabel}</span>
+                    <span className="min-w-0 flex-1 whitespace-normal break-words leading-snug">{meta.popupLabel}</span>
                     {isCompletedLocked ? (
                       <span
                         data-testid={`outcome-locked-tag-${code}`}
@@ -800,7 +800,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
           {/* 3A. Conditional Commercial Fields: Negotiation */}
           {isNegotiationOutcome && (
             <div className="p-3.5 rounded-lg bg-violet-50/70 border border-violet-200 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-violet-950 flex items-center gap-1.5">
                   <Handshake className="w-4 h-4 text-violet-600" />
                   Negotiation Commercial Details
@@ -821,7 +821,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     value={quotedPrice}
                     onChange={(e) => setQuotedPrice(e.target.value)}
                     placeholder="e.g. 8500000"
-                    className="w-full p-1.5 bg-white border border-violet-200 rounded text-xs text-content-primary"
+                    className="w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-violet-200 rounded text-xs text-content-primary"
                   />
                 </div>
                 <div>
@@ -835,7 +835,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     value={customerOfferedPrice}
                     onChange={(e) => setCustomerOfferedPrice(e.target.value)}
                     placeholder="e.g. 8000000"
-                    className="w-full p-1.5 bg-white border border-violet-200 rounded text-xs text-content-primary"
+                    className="w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-violet-200 rounded text-xs text-content-primary"
                   />
                 </div>
                 <div>
@@ -849,7 +849,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     value={finalNegotiatedAmount}
                     onChange={(e) => setFinalNegotiatedAmount(e.target.value)}
                     placeholder="e.g. 8200000"
-                    className="w-full p-1.5 bg-white border border-violet-200 rounded text-xs text-content-primary"
+                    className="w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-violet-200 rounded text-xs text-content-primary"
                   />
                 </div>
               </div>
@@ -862,7 +862,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                   value={paymentTerms}
                   onChange={(e) => setPaymentTerms(e.target.value)}
                   placeholder="e.g. 20:80 CLP, 10% booking within 7 days"
-                  className="w-full p-1.5 bg-white border border-violet-200 rounded text-xs text-content-primary"
+                  className="w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-violet-200 rounded text-xs text-content-primary"
                 />
               </div>
               <div>
@@ -883,7 +883,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
           {/* 3B. Conditional Closure Reason */}
           {isClosureOutcome && (
             <div className="p-3.5 rounded-lg bg-red-50/70 border border-red-200 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-red-950 flex items-center gap-1.5">
                   <AlertTriangle className="w-4 h-4 text-red-600" />
                   {FOLLOW_UP_OUTCOME_META[outcome]?.popupLabel} Reason
@@ -896,7 +896,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                 value={closureReason}
                 onChange={(e) => setClosureReason(e.target.value)}
                 required
-                className="w-full p-2 bg-white border border-red-200 rounded-lg text-xs text-content-primary font-medium"
+                className="w-full min-h-[40px] sm:min-h-0 p-2 bg-white border border-red-200 rounded-lg text-xs text-content-primary font-medium"
               >
                 <option value="">Select reason...</option>
                 {getReasonsForOutcome(outcome).map((r) => (
@@ -911,7 +911,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
           {/* 3C. Conditional Confirmation Fields: Deal Done */}
           {isDealDoneOutcome && (
             <div className="p-3.5 rounded-lg bg-emerald-50/80 border border-emerald-200 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
                   <Award className="w-4 h-4 text-emerald-600" />
                   Deal Done Confirmation
@@ -930,7 +930,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     value={dealProject}
                     onChange={(e) => setDealProject(e.target.value)}
                     placeholder="e.g. Saya South X"
-                    className="w-full p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
+                    className="w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
                   />
                 </div>
                 <div>
@@ -942,7 +942,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     value={dealPropertyType}
                     onChange={(e) => setDealPropertyType(e.target.value)}
                     placeholder="e.g. Residential 3BHK / Retail"
-                    className="w-full p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
+                    className="w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
                   />
                 </div>
                 <div>
@@ -956,7 +956,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     value={dealPrice}
                     onChange={(e) => setDealPrice(e.target.value)}
                     placeholder="e.g. 8200000"
-                    className="w-full p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
+                    className="w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
                   />
                 </div>
                 <div>
@@ -968,7 +968,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     value={dealSize}
                     onChange={(e) => setDealSize(e.target.value)}
                     placeholder="e.g. 1650 sq.ft"
-                    className="w-full p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
+                    className="w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
                   />
                 </div>
               </div>
@@ -978,7 +978,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
           {/* 3D. Conditional Meeting Planned Details */}
           {isMeetingPlannedOutcome && (
             <div className="p-3.5 rounded-lg bg-emerald-50/60 border border-emerald-200 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
                   <Calendar className="w-4 h-4 text-emerald-600" />
                   Meeting Schedule Details *
@@ -988,7 +988,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-semibold text-emerald-900 mb-1">
                     Meeting Date *
                   </label>
@@ -997,10 +997,10 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     value={meetingDate}
                     onChange={(e) => setMeetingDate(e.target.value)}
                     required
-                    className="w-full p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
+                    className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-semibold text-emerald-900 mb-1">
                     Meeting Time *
                   </label>
@@ -1009,17 +1009,17 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     value={meetingTime}
                     onChange={(e) => setMeetingTime(e.target.value)}
                     required
-                    className="w-full p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
+                    className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-semibold text-emerald-900 mb-1">
                     Preferred Meeting Type
                   </label>
                   <select
                     value={meetingType}
                     onChange={(e) => setMeetingType(e.target.value)}
-                    className="w-full p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
+                    className="w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
                   >
                     <option value="Office Meeting">Office Meeting</option>
                     <option value="Client Location">Client Location</option>
@@ -1027,7 +1027,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     <option value="Cafe / External">Cafe / External</option>
                   </select>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-semibold text-emerald-900 mb-1">
                     Meeting Location *
                   </label>
@@ -1037,7 +1037,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     onChange={(e) => setMeetingLocation(e.target.value)}
                     required
                     placeholder="e.g. Corporate Office / Zoom / Client Office"
-                    className="w-full p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
+                    className="w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
                   />
                 </div>
               </div>
@@ -1047,7 +1047,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
           {/* 3E. Conditional Site Visit Planned Details */}
           {isSiteVisitPlannedOutcome && (
             <div className="p-3.5 rounded-lg bg-indigo-50/70 border border-indigo-200 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
                   <MapPin className="w-4 h-4 text-indigo-600" />
                   Site Visit Schedule Details *
@@ -1057,7 +1057,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-semibold text-indigo-900 mb-1">
                     Visit Date *
                   </label>
@@ -1066,10 +1066,10 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     value={visitDate}
                     onChange={(e) => setVisitDate(e.target.value)}
                     required
-                    className="w-full p-1.5 bg-white border border-indigo-200 rounded text-xs text-content-primary"
+                    className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-indigo-200 rounded text-xs text-content-primary"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-semibold text-indigo-900 mb-1">
                     Visit Time *
                   </label>
@@ -1078,7 +1078,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     value={visitTime}
                     onChange={(e) => setVisitTime(e.target.value)}
                     required
-                    className="w-full p-1.5 bg-white border border-indigo-200 rounded text-xs text-content-primary"
+                    className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-indigo-200 rounded text-xs text-content-primary"
                   />
                 </div>
               </div>
@@ -1096,7 +1096,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                         setVisitArrangement(arr);
                         if (arr === 'SELF') setVisitManagerId('');
                       }}
-                      className={`py-1.5 px-2.5 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                      className={`min-h-[40px] py-2 px-2.5 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                         visitArrangement === arr
                           ? 'bg-brand-primary text-white border-brand-primary shadow-xs'
                           : 'bg-white text-content-secondary border-indigo-200 hover:bg-indigo-50/50'
@@ -1118,7 +1118,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     value={visitManagerId}
                     onChange={(e) => setVisitManagerId(e.target.value)}
                     required
-                    className="w-full p-1.5 bg-white border border-indigo-200 rounded text-xs text-content-primary"
+                    className="w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-indigo-200 rounded text-xs text-content-primary"
                   >
                     <option value="">-- Select Manager --</option>
                     {managers.map((mgr) => (
@@ -1140,7 +1140,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                   onChange={(e) => setVisitLocation(e.target.value)}
                   required
                   placeholder="e.g. Project Site Address, Tower 2, Whitefield"
-                  className="w-full p-1.5 bg-white border border-indigo-200 rounded text-xs text-content-primary"
+                  className="w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-indigo-200 rounded text-xs text-content-primary"
                 />
               </div>
             </div>
@@ -1161,7 +1161,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     onClick={() =>
                       setDurationSeconds((prev) => (prev === preset.seconds ? undefined : preset.seconds))
                     }
-                    className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer transition-colors ${
+                    className={`min-h-[40px] sm:min-h-[32px] px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer transition-colors ${
                       durationSeconds === preset.seconds
                         ? 'bg-blue-50 text-brand-primary border-blue-300'
                         : 'bg-white text-content-secondary border-edge hover:bg-surface-subtle'
@@ -1190,7 +1190,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                 </span>
               </span>
             </label>
-            <p className="text-[11px] text-brand-primary font-medium pl-6">
+            <p className="text-[11px] text-brand-primary font-medium pl-6 break-words">
               Lead Stage remains unchanged unless updated in lead workflow.
               {lead.currentStage ? ` (Current: ${lead.currentStage})` : ''}
             </p>
@@ -1203,9 +1203,9 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                 isCallbackRequired ? 'bg-amber-50/70 border-amber-300' : 'bg-surface-subtle/50 border-edge'
               }`}
             >
-              <div className="flex items-center justify-between text-xs font-bold text-content-primary">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-content-primary">
                 <span className="flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-brand-primary" />
+                  <Calendar className="w-3.5 h-3.5 text-brand-primary shrink-0" />
                   {isCallbackRequired
                     ? 'Next Follow-up Date & Time (Required) *'
                     : 'Next Follow-up Date & Time (Optional)'}
@@ -1214,14 +1214,14 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                   <button
                     type="button"
                     onClick={() => setNextFollowUpDate('')}
-                    className="text-[11px] font-semibold text-content-muted hover:text-status-danger cursor-pointer"
+                    className="min-h-[32px] px-1 text-[11px] font-semibold text-content-muted hover:text-status-danger cursor-pointer"
                   >
                     Clear
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0">
                   <label className="block text-[11px] font-semibold text-content-secondary mb-1">
                     Next Follow-up Date
                   </label>
@@ -1232,10 +1232,10 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                       setNextFollowUpDate(e.target.value);
                     }}
                     required={isCallbackRequired}
-                    className="w-full p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
+                    className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-[34px] p-2 sm:p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[11px] font-semibold text-content-secondary mb-1">
                     Next Follow-up Time
                   </label>
@@ -1244,7 +1244,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     value={nextFollowUpTime}
                     onChange={(e) => setNextFollowUpTime(e.target.value)}
                     required={isCallbackRequired}
-                    className="w-full p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
+                    className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-[34px] p-2 sm:p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
                   />
                 </div>
               </div>
@@ -1289,12 +1289,19 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
       <div
         className={
           inlineMode
-            ? 'pt-3 border-t border-edge flex items-center justify-end gap-2'
-            : 'px-5 py-3.5 bg-white border-t border-edge flex items-center justify-end gap-2 shrink-0'
+            ? 'pt-3 border-t border-edge flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2'
+            : 'px-4 sm:px-5 py-3.5 bg-white border-t border-edge flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 shrink-0'
         }
       >
         {onCancel && (
-          <Button type="button" size="sm" variant="outline" onClick={onCancel} disabled={isSubmitting}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={onCancel}
+            disabled={isSubmitting}
+            className="w-full sm:w-auto min-h-[40px] justify-center"
+          >
             Cancel
           </Button>
         )}
@@ -1309,6 +1316,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
             stageState.lockedOutcomes.has(outcome)
           }
           icon={isSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+          className="w-full sm:w-auto min-h-[40px] justify-center"
         >
           {isSubmitting
             ? 'Saving...'

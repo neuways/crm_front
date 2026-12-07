@@ -156,7 +156,7 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 w-full max-w-full min-w-0 overflow-x-hidden">
       {/* Standalone Header (hidden if embedded) */}
       {!isEmbedded && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
@@ -188,7 +188,7 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
               variant="outline"
               onClick={() => fetchDuplicates(page)}
               disabled={isLoading}
-              className="flex items-center gap-1.5"
+              className="min-h-[40px] flex items-center gap-1.5"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -198,7 +198,7 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
       )}
 
       {/* Filter and Search Bar */}
-      <div className="bg-surface-card border border-edge rounded-xl p-3.5 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div className="bg-surface-card border border-edge rounded-xl p-3.5 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="relative w-full sm:w-80">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-content-muted" />
           <input
@@ -206,21 +206,21 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
             placeholder="Search by name, phone, email, project..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-xs bg-surface-subtle border border-edge rounded-lg focus:outline-none focus:border-brand-primary text-content-primary"
+            className="min-h-[40px] w-full pl-9 pr-3 py-2 text-xs bg-surface-subtle border border-edge rounded-lg focus:outline-none focus:border-brand-primary text-content-primary"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
           {/* Source Filter */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-content-muted">Source:</span>
+          <div className="flex items-center gap-1.5 flex-1 sm:flex-initial">
+            <span className="text-[11px] font-semibold text-content-muted shrink-0">Source:</span>
             <select
               value={sourceFilter}
               onChange={(e) => {
                 setSourceFilter(e.target.value as any);
                 setPage(1);
               }}
-              className="text-xs bg-surface-subtle border border-edge rounded-lg px-2.5 py-1.5 text-content-primary focus:outline-none focus:border-brand-primary"
+              className="min-h-[40px] w-full sm:w-auto text-xs bg-surface-subtle border border-edge rounded-lg px-2.5 py-2 text-content-primary focus:outline-none focus:border-brand-primary"
             >
               <option value="ALL">All Sources</option>
               <option value="MANUAL">Manual Entry</option>
@@ -229,15 +229,15 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
           </div>
 
           {/* Match Reason Filter */}
-          <div className="flex items-center gap-1.5">
-            <Filter className="w-3.5 h-3.5 text-content-muted" />
+          <div className="flex items-center gap-1.5 flex-1 sm:flex-initial">
+            <Filter className="w-3.5 h-3.5 text-content-muted shrink-0" />
             <select
               value={matchReason}
               onChange={(e) => {
                 setMatchReason(e.target.value);
                 setPage(1);
               }}
-              className="text-xs bg-surface-subtle border border-edge rounded-lg px-2.5 py-1.5 text-content-primary focus:outline-none focus:border-brand-primary"
+              className="min-h-[40px] w-full sm:w-auto text-xs bg-surface-subtle border border-edge rounded-lg px-2.5 py-2 text-content-primary focus:outline-none focus:border-brand-primary"
             >
               <option value="ALL">All Match Types</option>
               <option value="MOBILE">Mobile Match Only</option>
@@ -251,7 +251,7 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
             variant="outline"
             onClick={() => fetchDuplicates(page)}
             disabled={isLoading}
-            className="hidden sm:inline-flex items-center gap-1"
+            className="hidden sm:inline-flex min-h-[40px] items-center gap-1"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
           </Button>
@@ -290,7 +290,109 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
             </div>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            {/* Mobile Duplicate Cards (< 768px) */}
+            <div className="md:hidden p-4 flex flex-col gap-3 bg-surface-subtle/20">
+              {records.map((item) => {
+                const isBulk = item.source === 'Bulk Upload' || Boolean(item.importId);
+                const canReopen = item.previousEnquiry.isDealDone || item.previousEnquiry.isRejected;
+
+                return (
+                  <div
+                    key={`mobile-dup-${item.id}`}
+                    className="rounded-xl border border-edge bg-surface-card p-4 shadow-xs space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold text-sm text-content-primary truncate">
+                          {item.attemptedLead.name}
+                        </div>
+                        <div className="text-xs font-mono text-content-secondary">
+                          {item.attemptedLead.mobile}
+                        </div>
+                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${
+                          item.matchReason === 'BOTH'
+                            ? 'bg-purple-50 text-purple-700 border-purple-200'
+                            : item.matchReason === 'EMAIL'
+                            ? 'bg-sky-50 text-sky-700 border-sky-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                        }`}
+                      >
+                        <ShieldAlert className="w-3 h-3" />
+                        <span>{item.matchReason === 'BOTH' ? 'Mobile & Email' : `${item.matchReason} Match`}</span>
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      {renderReviewStatusBadge(item)}
+                      {isBulk && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <FileSpreadsheet className="w-3 h-3" />
+                          Bulk
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5 text-xs pt-2 border-t border-edge-subtle">
+                      <div className="min-w-0">
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-content-muted">
+                          Existing Lead
+                        </span>
+                        <span className="font-bold text-content-primary block truncate">
+                          {item.previousEnquiry.name}
+                        </span>
+                        <span className="text-[11px] text-content-muted block truncate">
+                          {item.previousEnquiry.projectName || 'No Project Specified'}
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-content-muted">
+                          Owner
+                        </span>
+                        {item.previousEnquiry.assignedTo ? (
+                          <LeadHierarchyDisplay
+                            lead={item.previousEnquiry}
+                            variant="stacked"
+                            unassignedText="Unassigned"
+                          />
+                        ) : (
+                          <span className="text-content-muted italic">Unassigned</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {(item.previousEnquiry.id || canReopen) && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {item.previousEnquiry.id && (
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/sales/leads/${item.previousEnquiry.id}/workflow`)}
+                            className="min-h-[40px] flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-brand-primary hover:bg-surface-subtle border border-edge rounded-lg transition-colors cursor-pointer"
+                          >
+                            <span>View Lead</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </button>
+                        )}
+                        {canReopen && item.previousEnquiry.id && (
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/sales/leads/${item.previousEnquiry.id}/workflow?action=reopen`)}
+                            className="min-h-[40px] flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Reopen</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-surface-subtle border-b border-edge text-[11px] font-bold uppercase tracking-wider text-content-secondary">
                 <tr>
@@ -455,6 +557,7 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
               </tbody>
             </table>
           </div>
+          </>
         )}
 
         {/* Pagination Footer */}
@@ -463,12 +566,13 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
             <span>
               Page <strong className="text-content-primary">{page}</strong> of <strong className="text-content-primary">{totalPages}</strong>
             </span>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <Button
                 size="sm"
                 variant="outline"
                 disabled={page <= 1 || isLoading}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="min-h-[40px]"
               >
                 <ChevronLeft className="w-4 h-4" />
                 <span>Previous</span>
@@ -478,6 +582,7 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
                 variant="outline"
                 disabled={page >= totalPages || isLoading}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="min-h-[40px]"
               >
                 <span>Next</span>
                 <ChevronRight className="w-4 h-4" />

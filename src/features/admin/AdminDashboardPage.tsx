@@ -254,7 +254,7 @@ export const AdminDashboardPage: React.FC = () => {
   const stageDealDone = summary?.stageBreakdown?.dealDone ?? completedDealCount;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden">
       {/* Top Banner & Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-edge">
         <div>
@@ -274,12 +274,13 @@ export const AdminDashboardPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-2.5 sm:flex-wrap w-full sm:w-auto">
           <Button
             variant="outline"
             size="sm"
             icon={<Building className="h-3.5 w-3.5 text-brand-primary" />}
             onClick={() => setIsPropertyMappingModalOpen(true)}
+            className="min-h-[40px] w-full sm:w-auto justify-center"
           >
             Property Mappings
           </Button>
@@ -297,6 +298,7 @@ export const AdminDashboardPage: React.FC = () => {
               void refreshQualification();
             }}
             disabled={isLoading}
+            className="min-h-[40px] w-full sm:w-auto justify-center"
           >
             Refresh
           </Button>
@@ -307,7 +309,7 @@ export const AdminDashboardPage: React.FC = () => {
             icon={<FileSpreadsheet className="h-4 w-4 text-emerald-600" />}
             onClick={() => navigate("/bulk-upload")}
             title="Bulk Data Upload (Excel / CSV)"
-            className="hover:border-emerald-500 hover:text-emerald-700 font-medium"
+            className="min-h-[40px] w-full sm:w-auto justify-center hover:border-emerald-500 hover:text-emerald-700 font-medium"
           >
             <span>Bulk Data Upload</span>
             <span className="hidden sm:inline-block text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
@@ -320,7 +322,7 @@ export const AdminDashboardPage: React.FC = () => {
             size="sm"
             icon={<Plus className="h-4 w-4" />}
             onClick={() => setIsNewEnquiryModalOpen(true)}
-            className="shadow-sm shadow-blue-500/20"
+            className="min-h-[40px] w-full sm:w-auto justify-center shadow-sm shadow-blue-500/20"
           >
             New Lead Enquiry
           </Button>
@@ -678,11 +680,11 @@ export const AdminDashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate("/leads?tab=active&outcome=NEGOTIATION")}
-            className="p-3.5 rounded-xl bg-violet-50/70 border border-violet-200 hover:border-violet-400 text-left transition-all cursor-pointer"
+            className="p-3.5 rounded-xl bg-violet-50/70 border border-violet-200 hover:border-violet-400 text-left transition-all cursor-pointer min-w-0 min-h-[40px]"
           >
-            <div className="flex items-center justify-between text-xs font-bold text-violet-800">
+            <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-violet-800">
               <span>In Negotiation</span>
-              <Handshake className="w-4 h-4 text-violet-600" />
+              <Handshake className="w-4 h-4 text-violet-600 shrink-0" />
             </div>
             <div className="text-2xl font-extrabold text-violet-950 mt-1">{negotiationCount}</div>
             <p className="text-[11px] text-violet-700 mt-0.5">Org-wide active commercial negotiations</p>
@@ -691,11 +693,11 @@ export const AdminDashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate("/leads?tab=rejected&closureType=DEAL_LOST")}
-            className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 hover:border-amber-400 text-left transition-all cursor-pointer"
+            className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 hover:border-amber-400 text-left transition-all cursor-pointer min-w-0 min-h-[40px]"
           >
-            <div className="flex items-center justify-between text-xs font-bold text-amber-800">
+            <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-amber-800">
               <span>Deal Lost</span>
-              <AlertTriangle className="w-4 h-4 text-amber-600" />
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             </div>
             <div className="text-2xl font-extrabold text-amber-950 mt-1">{dealLostCount}</div>
             <p className="text-[11px] text-amber-700 mt-0.5">Lost late-stage opportunities</p>
@@ -704,11 +706,11 @@ export const AdminDashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate("/leads?tab=rejected&closureType=BOOKED_OUTER_SIDE")}
-            className="p-3.5 rounded-xl bg-yellow-50/80 border border-yellow-300 hover:border-yellow-500 text-left transition-all cursor-pointer"
+            className="p-3.5 rounded-xl bg-yellow-50/80 border border-yellow-300 hover:border-yellow-500 text-left transition-all cursor-pointer min-w-0 min-h-[40px]"
           >
-            <div className="flex items-center justify-between text-xs font-bold text-yellow-900">
+            <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-yellow-900">
               <span>Booked in Outer Side</span>
-              <XCircle className="w-4 h-4 text-yellow-700" />
+              <XCircle className="w-4 h-4 text-yellow-700 shrink-0" />
             </div>
             <div className="text-2xl font-extrabold text-yellow-950 mt-1">{bookedOuterSideCount}</div>
             <p className="text-[11px] text-yellow-800 mt-0.5">Booked outside company inventory</p>
@@ -717,11 +719,11 @@ export const AdminDashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate("/follow-ups/pending")}
-            className="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200 hover:border-rose-400 text-left transition-all cursor-pointer"
+            className="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200 hover:border-rose-400 text-left transition-all cursor-pointer min-w-0 min-h-[40px]"
           >
-            <div className="flex items-center justify-between text-xs font-bold text-rose-800">
+            <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-rose-800">
               <span>Overdue Follow-ups</span>
-              <Clock className="w-4 h-4 text-rose-600" />
+              <Clock className="w-4 h-4 text-rose-600 shrink-0" />
             </div>
             <div className="text-2xl font-extrabold text-rose-950 mt-1">{overdueFollowUpCount}</div>
             <p className="text-[11px] text-rose-700 mt-0.5">Overdue scheduled follow-ups</p>

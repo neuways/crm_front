@@ -1679,6 +1679,52 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     (activeTab === 'UNASSIGNED' && isLoadingUnassigned) ||
     (activeTab === 'REJECTED' && isLoadingRejected);
 
+  const renderDateRangeInputs = (opts: {
+    ariaPrefix: string;
+    dateField: 'createdAt' | 'updatedAt';
+    onDateFieldChange: (next: 'createdAt' | 'updatedAt') => void;
+    startDate: string;
+    onStartDateChange: (next: string) => void;
+    endDate: string;
+    onEndDateChange: (next: string) => void;
+  }) => (
+    <div
+      data-testid={`${opts.ariaPrefix.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-date-filters`}
+      className="w-full sm:w-auto flex flex-col sm:flex-row sm:items-center gap-2 min-w-0"
+    >
+      <div className="w-full sm:w-auto">
+        <select
+          aria-label={`${opts.ariaPrefix} date field`}
+          value={opts.dateField}
+          onChange={(e) => opts.onDateFieldChange(e.target.value as 'createdAt' | 'updatedAt')}
+          className="w-full sm:w-auto min-h-[40px] px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
+        >
+          <option value="createdAt">Upload Date</option>
+          <option value="updatedAt">Update Date</option>
+        </select>
+      </div>
+
+      <div className="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto min-w-0">
+        <input
+          type="date"
+          aria-label={`${opts.ariaPrefix} from date`}
+          title="From date"
+          value={opts.startDate}
+          onChange={(e) => opts.onStartDateChange(e.target.value)}
+          className="w-full min-w-0 min-h-[40px] px-2.5 sm:px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
+        />
+        <input
+          type="date"
+          aria-label={`${opts.ariaPrefix} to date`}
+          title="To date"
+          value={opts.endDate}
+          onChange={(e) => opts.onEndDateChange(e.target.value)}
+          className="w-full min-w-0 min-h-[40px] px-2.5 sm:px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
+        />
+      </div>
+    </div>
+  );
+
   const renderSortAndDateControls = (ariaPrefix: string) => (
     <>
       <select
@@ -1689,61 +1735,43 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
           setAssignedPage(1);
           setUnassignedPage(1);
         }}
-        className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
+        className="w-full sm:w-auto min-h-[40px] px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
       >
         <option value="UPLOAD_ORDER">Sort: Upload Order</option>
         <option value="RECENTLY_UPDATED">Sort: Recently Updated</option>
       </select>
 
-      <select
-        aria-label={`${ariaPrefix} date field`}
-        value={dateFieldFilter}
-        onChange={(e) => {
-          setDateFieldFilter(e.target.value as 'createdAt' | 'updatedAt');
+      {renderDateRangeInputs({
+        ariaPrefix,
+        dateField: dateFieldFilter,
+        onDateFieldChange: (nextField) => {
+          setDateFieldFilter(nextField);
           if (startDateFilter || endDateFilter) {
             setAssignedPage(1);
             setUnassignedPage(1);
           }
-        }}
-        className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
-      >
-        <option value="createdAt">Upload Date</option>
-        <option value="updatedAt">Update Date</option>
-      </select>
-
-      <input
-        type="date"
-        aria-label={`${ariaPrefix} from date`}
-        title="From date"
-        value={startDateFilter}
-        onChange={(e) => {
-          setStartDateFilter(e.target.value);
+        },
+        startDate: startDateFilter,
+        onStartDateChange: (nextDate) => {
+          setStartDateFilter(nextDate);
           setAssignedPage(1);
           setUnassignedPage(1);
-        }}
-        className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
-      />
-
-      <input
-        type="date"
-        aria-label={`${ariaPrefix} to date`}
-        title="To date"
-        value={endDateFilter}
-        onChange={(e) => {
-          setEndDateFilter(e.target.value);
+        },
+        endDate: endDateFilter,
+        onEndDateChange: (nextDate) => {
+          setEndDateFilter(nextDate);
           setAssignedPage(1);
           setUnassignedPage(1);
-        }}
-        className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
-      />
+        },
+      })}
     </>
   );
 
   return (
-    <div className="space-y-6">
+    <div className="w-full max-w-full min-w-0 overflow-x-hidden space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
-        <div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 min-w-0">
+        <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-brand-primary uppercase mb-1">
             <span>Neuways CRM</span>
             <span className="text-slate-300">/</span>
@@ -1752,7 +1780,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
           <h1 className="text-2xl sm:text-3xl font-extrabold text-content-primary tracking-tight">
             Leads &amp; Enquiries
           </h1>
-          <p className="text-xs sm:text-sm text-content-muted mt-1 max-w-2xl leading-relaxed">
+          <p className="text-xs sm:text-sm text-content-muted mt-1 max-w-2xl leading-relaxed break-words">
             {currentUser.role === 'ADMIN'
               ? 'Organization-wide lead pipeline, unassigned pool, duplicate matches and rejected enquiries directory.'
               : currentUser.role === 'MANAGER' || currentUser.role === 'TEAM_LEADER'
@@ -1762,13 +1790,14 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
         </div>
 
         {/* Action Controls */}
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 sm:gap-2.5 sm:flex-wrap w-full sm:w-auto shrink-0">
           <Button
             size="sm"
             variant="outline"
             icon={<RefreshCw className={`h-3.5 w-3.5 ${isGlobalLoading ? 'animate-spin' : ''}`} />}
             onClick={handleRefreshAll}
             disabled={isGlobalLoading}
+            className="min-h-[40px] w-full sm:w-auto justify-center"
           >
             Refresh
           </Button>
@@ -1778,9 +1807,10 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
             icon={<FileSpreadsheet className="h-4 w-4 text-emerald-600" />}
             onClick={() => navigate('/bulk-upload')}
             title="Bulk Data Upload (Excel / CSV)"
-            className="hover:border-emerald-500 hover:text-emerald-700 font-medium"
+            className="hover:border-emerald-500 hover:text-emerald-700 font-medium min-h-[40px] w-full sm:w-auto justify-center"
           >
-            <span>Bulk Data Upload</span>
+            <span className="sm:hidden">Bulk Upload</span>
+            <span className="hidden sm:inline">Bulk Data Upload</span>
             <span className="hidden sm:inline-block text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
               Excel / CSV
             </span>
@@ -1790,7 +1820,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
             variant="primary"
             icon={<Plus className="h-4 w-4" />}
             onClick={() => setIsNewEnquiryModalOpen(true)}
-            className="shadow-sm shadow-blue-500/20"
+            className="col-span-2 sm:col-span-1 w-full sm:w-auto min-h-[40px] shadow-sm shadow-blue-500/20 justify-center"
           >
             New Lead Enquiry
           </Button>
@@ -1798,7 +1828,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
       </div>
 
       {/* Pipeline View Tabs (Manager's Leads [Manager only], Assigned Leads, Unassigned Leads, Duplicates, Rejected) */}
-      <div className="flex items-center gap-2 border-b border-edge pb-2 overflow-x-auto scrollbar-none min-w-0">
+      <div className="flex items-center gap-2 border-b border-edge pb-2 overflow-x-auto no-scrollbar min-w-0">
         {/* 0. Manager's Leads Tab (Manager Only - positioned before Assigned Leads) */}
         {isManagerRole && (
           <button
@@ -1912,14 +1942,14 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
 
       {/* Main Tab Views */}
       {activeTab === 'MANAGER_LEADS' && isManagerRole && (
-        <div className="space-y-4">
-          <div className="bg-surface-card border border-edge rounded-2xl p-3.5 sm:px-5 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 text-content-secondary font-medium">
+        <div className="space-y-4 min-w-0">
+          <div className="bg-surface-card border border-edge rounded-2xl p-3.5 sm:px-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs min-w-0">
+            <div className="flex items-center gap-2 text-content-secondary font-medium min-w-0">
               <Briefcase className="w-4 h-4 text-brand-primary shrink-0" />
-              <span>Leads currently assigned to {currentUser.name}</span>
+              <span className="truncate">Leads currently assigned to {currentUser.name}</span>
             </div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="relative flex items-center">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 w-full lg:w-auto min-w-0">
+              <div className="relative flex items-center w-full sm:w-auto min-w-0">
                 <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-content-subtle">
                   <Search className="h-3.5 w-3.5" />
                 </div>
@@ -1929,7 +1959,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
                   value={managerLeadsSearch}
                   onChange={(e) => setManagerLeadsSearch(e.target.value)}
                   placeholder="Search name, mobile, project..."
-                  className="pl-8 pr-7 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary placeholder:text-content-muted focus:outline-none focus:border-brand-primary w-48 sm:w-56"
+                  className="pl-8 pr-7 py-1.5 min-h-[40px] bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary placeholder:text-content-muted focus:outline-none focus:border-brand-primary w-full sm:w-56 min-w-0"
                 />
                 {managerLeadsSearch && (
                   <button
@@ -1950,50 +1980,32 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
                   setManagerLeadsSortMode(e.target.value as 'UPLOAD_ORDER' | 'RECENTLY_UPDATED');
                   setManagerLeadsPage(1);
                 }}
-                className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
+                className="w-full sm:w-auto min-h-[40px] px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
               >
                 <option value="UPLOAD_ORDER">Sort: Upload Order</option>
                 <option value="RECENTLY_UPDATED">Sort: Recently Updated</option>
               </select>
 
-              <select
-                aria-label="Manager's Leads date field"
-                value={managerLeadsDateFieldFilter}
-                onChange={(e) => {
-                  setManagerLeadsDateFieldFilter(e.target.value as 'createdAt' | 'updatedAt');
+              {renderDateRangeInputs({
+                ariaPrefix: "Manager's Leads",
+                dateField: managerLeadsDateFieldFilter,
+                onDateFieldChange: (nextField) => {
+                  setManagerLeadsDateFieldFilter(nextField);
                   if (managerLeadsStartDateFilter || managerLeadsEndDateFilter) {
                     setManagerLeadsPage(1);
                   }
-                }}
-                className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
-              >
-                <option value="createdAt">Upload Date</option>
-                <option value="updatedAt">Update Date</option>
-              </select>
-
-              <input
-                type="date"
-                aria-label="Manager's Leads from date"
-                title="From date"
-                value={managerLeadsStartDateFilter}
-                onChange={(e) => {
-                  setManagerLeadsStartDateFilter(e.target.value);
+                },
+                startDate: managerLeadsStartDateFilter,
+                onStartDateChange: (nextDate) => {
+                  setManagerLeadsStartDateFilter(nextDate);
                   setManagerLeadsPage(1);
-                }}
-                className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
-              />
-
-              <input
-                type="date"
-                aria-label="Manager's Leads to date"
-                title="To date"
-                value={managerLeadsEndDateFilter}
-                onChange={(e) => {
-                  setManagerLeadsEndDateFilter(e.target.value);
+                },
+                endDate: managerLeadsEndDateFilter,
+                onEndDateChange: (nextDate) => {
+                  setManagerLeadsEndDateFilter(nextDate);
                   setManagerLeadsPage(1);
-                }}
-                className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
-              />
+                },
+              })}
             </div>
           </div>
 
@@ -2048,18 +2060,18 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
       )}
 
       {activeTab === 'ACTIVE' && (
-        <div className="space-y-4">
+        <div className="space-y-4 min-w-0">
           {canAccessUnassigned && (
-            <div className="bg-surface-card border border-edge rounded-2xl p-3.5 sm:px-5 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex items-center gap-2 text-content-secondary font-medium">
+            <div className="bg-surface-card border border-edge rounded-2xl p-3.5 sm:px-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs min-w-0">
+              <div className="flex items-center gap-2 text-content-secondary font-medium min-w-0">
                 <Users className="w-4 h-4 text-brand-primary shrink-0" />
-                <span>
+                <span className="truncate">
                   {currentUser.role === 'ADMIN'
                     ? 'Organization Assigned Pipeline'
                     : `${currentUser.name}'s Team Assigned Pipeline`}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 w-full lg:w-auto min-w-0">
                 {currentUser.role === 'ADMIN' && (
                   <select
                     aria-label="Filter by Manager"
@@ -2069,7 +2081,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
                       setAssignedAgentFilter('ALL');
                       setAssignedPage(1);
                     }}
-                    className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
+                    className="w-full sm:w-auto min-h-[40px] px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
                   >
                     <option value="ALL">All Managers</option>
                     {managers.map((mgr) => (
@@ -2087,7 +2099,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
                     setAssignedAgentFilter(e.target.value);
                     setAssignedPage(1);
                   }}
-                  className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
+                  className="w-full sm:w-auto min-h-[40px] px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
                 >
                   <option value="ALL">
                     {currentUser.role === 'ADMIN' ? 'All Sales Agents' : 'All Team Agents'}
@@ -2146,8 +2158,8 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
       )}
 
       {activeTab === 'UNASSIGNED' && canAccessUnassigned && (
-        <div className="space-y-4">
-          <div className="bg-surface-card border border-edge rounded-2xl p-3.5 sm:px-5 shadow-xs flex flex-wrap items-center justify-end gap-2.5 text-xs">
+        <div className="space-y-4 min-w-0">
+          <div className="bg-surface-card border border-edge rounded-2xl p-3.5 sm:px-5 shadow-xs flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-end gap-2.5 text-xs min-w-0">
             {renderSortAndDateControls('Unassigned leads')}
           </div>
 

@@ -550,26 +550,26 @@ export const LeadWorkflowPage: React.FC = () => {
   const inlineFollowUpLead = mapEnquiryToNewLeadItem(lead, 0);
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden pb-12">
       {/* -----------------------------------------------------------------------
        * Top Action Header & Breadcrumb
        * --------------------------------------------------------------------- */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-edge">
-        <div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 pb-2 border-b border-edge">
+        <div className="min-w-0">
           <button
             type="button"
             onClick={() => navigate(dashboardRoute)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-primary hover:text-brand-hover mb-2 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[40px] text-xs font-semibold text-brand-primary hover:text-brand-hover mb-1 transition-colors cursor-pointer"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            {dashboardBackLabel}
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+            <span>{dashboardBackLabel}</span>
           </button>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-content-primary tracking-tight">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5 min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-content-primary tracking-tight break-words min-w-0 max-w-full">
               {lead.name}
             </h1>
             <span
-              className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${
+              className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider max-w-full break-words ${
                 isRejectedLead
                   ? 'bg-red-50 text-red-700 border border-red-200'
                   : lead.status === 'ACTIVE'
@@ -580,7 +580,7 @@ export const LeadWorkflowPage: React.FC = () => {
               {isRejectedLead ? 'REJECTED / LOST' : lead.status}
             </span>
             <span
-              className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
+              className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border max-w-full break-words ${
                 getWorkflowStageMeta(lead.currentStage).cls
               }`}
             >
@@ -588,9 +588,9 @@ export const LeadWorkflowPage: React.FC = () => {
             </span>
             {step1OutcomeMeta && (
               <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${step1OutcomeMeta.badgeCls}`}
+                className={`inline-flex flex-wrap items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border max-w-full break-words ${step1OutcomeMeta.badgeCls}`}
               >
-                <span className={`w-2 h-2 rounded-full ${step1OutcomeMeta.dotCls}`} />
+                <span className={`w-2 h-2 rounded-full shrink-0 ${step1OutcomeMeta.dotCls}`} />
                 <span>{step1OutcomeMeta.label}</span>
                 {nextScheduleBadgeText && (
                   <span className="font-semibold opacity-85">• {nextScheduleBadgeText}</span>
@@ -600,22 +600,23 @@ export const LeadWorkflowPage: React.FC = () => {
             {lead.isDoNotContact && (
               <span
                 data-testid="dnc-title-badge"
-                className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800 border border-red-300 flex items-center gap-1"
+                className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800 border border-red-300 inline-flex items-center gap-1 max-w-full break-words"
               >
-                <ShieldAlert className="w-3 h-3 text-red-600" />
+                <ShieldAlert className="w-3 h-3 text-red-600 shrink-0" />
                 DO NOT CONTACT (DNC)
               </span>
             )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2 w-full sm:w-auto">
           <Button
             size="sm"
             variant="outline"
             icon={<RefreshCw className="w-3.5 h-3.5" />}
             onClick={() => loadLeadData(false)}
             disabled={isSaving}
+            className="min-h-[40px] w-full sm:w-auto justify-center whitespace-normal text-center leading-tight"
           >
             Refresh Data
           </Button>
@@ -632,7 +633,7 @@ export const LeadWorkflowPage: React.FC = () => {
                 setDncReason(DNC_ACTIVATION_REASONS[0]);
                 setIsDncDialogOpen(true);
               }}
-              className="text-purple-700 border-purple-200 hover:bg-purple-50 font-semibold"
+              className="min-h-[40px] w-full sm:w-auto justify-center whitespace-normal text-center leading-tight text-purple-700 border-purple-200 hover:bg-purple-50 font-semibold"
               aria-label="Do Not Contact - Enable DNC"
               data-testid="mark-dnc-btn"
             >
@@ -650,7 +651,7 @@ export const LeadWorkflowPage: React.FC = () => {
                   setRevokeDncReason(DNC_REVOCATION_REASONS[0]);
                   setIsRevokeDncDialogOpen(true);
                 }}
-                className="text-emerald-700 border-emerald-200 hover:bg-emerald-50 font-semibold"
+                className="min-h-[40px] w-full sm:w-auto justify-center whitespace-normal text-center leading-tight text-emerald-700 border-emerald-200 hover:bg-emerald-50 font-semibold"
                 aria-label="Revoke Do Not Contact"
                 data-testid="revoke-dnc-btn"
               >
@@ -660,7 +661,7 @@ export const LeadWorkflowPage: React.FC = () => {
           )}
 
           {lead.status === 'ACTIVE' && !isRejectedLead && (
-            <div className="flex items-center gap-2" title="Mark Rejected / Lost Actions">
+            <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-2" title="Mark Rejected / Lost Actions">
               <Button
                 size="sm"
                 variant="outline"
@@ -670,7 +671,7 @@ export const LeadWorkflowPage: React.FC = () => {
                   setIsRejectionConfirmed(false);
                   setIsRejectDialogOpen(true);
                 }}
-                className="text-red-700 border-red-200 hover:bg-red-50 font-semibold"
+                className="min-h-[40px] w-full sm:w-auto justify-center whitespace-normal text-center leading-tight text-red-700 border-red-200 hover:bg-red-50 font-semibold"
                 aria-label="Mark Rejected / Lost - Reject Lead"
               >
                 Mark as Rejected
@@ -684,7 +685,7 @@ export const LeadWorkflowPage: React.FC = () => {
                   setIsDealLostConfirmed(false);
                   setIsDealLostDialogOpen(true);
                 }}
-                className="text-amber-700 border-amber-200 hover:bg-amber-50 font-semibold"
+                className="min-h-[40px] w-full sm:w-auto justify-center whitespace-normal text-center leading-tight text-amber-700 border-amber-200 hover:bg-amber-50 font-semibold"
                 aria-label="Mark Rejected / Lost - Deal Lost"
               >
                 Mark as Deal Lost
@@ -698,7 +699,7 @@ export const LeadWorkflowPage: React.FC = () => {
               variant="outline"
               icon={<Trash2 className="w-3.5 h-3.5 text-red-600" />}
               onClick={() => setIsDeleteDialogOpen(true)}
-              className="text-red-700 border-red-200 hover:bg-red-50 font-semibold"
+              className="col-span-2 sm:col-span-1 min-h-[40px] w-full sm:w-auto justify-center whitespace-normal text-center leading-tight text-red-700 border-red-200 hover:bg-red-50 font-semibold"
             >
               Delete Lead
             </Button>
@@ -729,23 +730,23 @@ export const LeadWorkflowPage: React.FC = () => {
       {lead.isDoNotContact && (
         <div
           data-testid="dnc-active-banner"
-          className="p-5 rounded-xl space-y-3 border bg-red-50 border-red-300 text-red-900 shadow-xs animate-in fade-in"
+          className="p-4 sm:p-5 rounded-xl space-y-3 border bg-red-50 border-red-300 text-red-900 shadow-xs animate-in fade-in min-w-0"
         >
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2">
-              <span className="p-1.5 rounded-lg bg-red-100 text-red-700">
+            <div className="flex items-start sm:items-center gap-2 min-w-0">
+              <span className="p-1.5 rounded-lg bg-red-100 text-red-700 shrink-0">
                 <ShieldAlert className="w-5 h-5" />
               </span>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-red-900">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-bold text-red-900 break-words">
                     DO NOT CONTACT (DNC) RESTRICTION ACTIVE
                   </h3>
                   <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-red-200 text-red-800 border border-red-300">
                     DNC RESTRICTED
                   </span>
                 </div>
-                <p className="text-xs text-red-700 mt-0.5">
+                <p className="text-xs text-red-700 mt-0.5 break-words">
                   All customer communication channels (Call, WhatsApp, Email, Meeting, Site Visit) and follow-up reminders are strictly prohibited.
                 </p>
               </div>
@@ -761,7 +762,7 @@ export const LeadWorkflowPage: React.FC = () => {
                   setRevokeDncReason(DNC_REVOCATION_REASONS[0]);
                   setIsRevokeDncDialogOpen(true);
                 }}
-                className="text-emerald-700 border-emerald-300 hover:bg-emerald-100 font-semibold bg-white"
+                className="min-h-[40px] w-full sm:w-auto justify-center text-emerald-700 border-emerald-300 hover:bg-emerald-100 font-semibold bg-white"
                 data-testid="revoke-dnc-banner-btn"
               >
                 Revoke DNC
@@ -770,20 +771,20 @@ export const LeadWorkflowPage: React.FC = () => {
           </div>
           {dncDetails && (
             <div className="mt-2 pt-2 border-t border-red-200 text-xs grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-              <div>
+              <div className="min-w-0 break-words">
                 <span className="font-semibold text-red-800">Reason: </span>
                 <span className="text-red-900">
                   {dncDetails.reason ? (DNC_ACTIVATION_REASON_LABELS[dncDetails.reason as DncActivationReason] || dncDetails.reason) : 'Customer Requested'}
                 </span>
               </div>
               {dncDetails.activatedByName && (
-                <div>
+                <div className="min-w-0 break-words">
                   <span className="font-semibold text-red-800">Activated By: </span>
                   <span className="text-red-900">{dncDetails.activatedByName}</span>
                 </div>
               )}
               {dncDetails.remarks && (
-                <div className="sm:col-span-2 md:col-span-3">
+                <div className="sm:col-span-2 md:col-span-3 min-w-0 break-words">
                   <span className="font-semibold text-red-800">Remarks: </span>
                   <span className="text-red-900">{dncDetails.remarks}</span>
                 </div>
@@ -823,17 +824,17 @@ export const LeadWorkflowPage: React.FC = () => {
         const reasonLabel = isLost ? 'Deal Lost Reason' : 'Rejection Reason';
 
         return (
-          <div className={`p-5 rounded-xl space-y-3 border ${cardBg}`}>
+          <div className={`p-4 sm:p-5 rounded-xl space-y-3 border min-w-0 ${cardBg}`}>
             <div className="flex items-center justify-between flex-wrap gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={`p-1.5 rounded-lg ${iconBg}`}>
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <span className={`p-1.5 rounded-lg shrink-0 ${iconBg}`}>
                   {isLost ? <AlertTriangle className="w-5 h-5" /> : <XCircle className="w-5 h-5" />}
                 </span>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-slate-900 break-words">
                     {titleText}
                   </h3>
-                  <p className="text-xs text-slate-600">
+                  <p className="text-xs text-slate-600 break-words">
                     {isLost
                       ? 'This deal has concluded without closing and has been archived from active sales operations.'
                       : 'This lead has been archived from the active sales pipeline and cannot advance through the deal workflow.'}
@@ -890,11 +891,11 @@ export const LeadWorkflowPage: React.FC = () => {
             </div>
 
             {lead.rejection?.remarks && (
-              <div className="pt-2 text-xs border-t border-slate-200/60">
+              <div className="pt-2 text-xs border-t border-slate-200/60 min-w-0">
                 <span className="font-semibold text-slate-700 uppercase text-[10px] block mb-0.5">
                   Remarks / Context:
                 </span>
-                <p className="text-slate-900 bg-white/80 p-2.5 rounded-lg border border-slate-200 leading-relaxed font-medium">
+                <p className="text-slate-900 bg-white/80 p-2.5 rounded-lg border border-slate-200 leading-relaxed font-medium whitespace-pre-wrap break-words">
                   {lead.rejection.remarks}
                 </p>
               </div>
@@ -907,41 +908,41 @@ export const LeadWorkflowPage: React.FC = () => {
        * Section 2: Complete Original Enquiry Card (Displaying All Saved Fields)
        * --------------------------------------------------------------------- */}
       <div className="bg-surface-card border border-edge rounded-card shadow-xs overflow-hidden">
-        <div className="px-5 py-3.5 bg-slate-50/80 border-b border-edge flex items-center justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            <Building className="w-4 h-4 text-brand-primary" />
+        <div className="px-4 sm:px-5 py-3.5 bg-slate-50/80 border-b border-edge flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <Building className="w-4 h-4 text-brand-primary shrink-0" />
             <h2 className="text-xs font-bold uppercase tracking-wider text-content-primary">
               Enquiry Profile 
             </h2>
           </div>
-          <span className="text-[11px] text-content-muted">
+          <span className="text-[11px] text-content-muted min-w-0 break-words">
             Created: {new Date(lead.createdAt).toLocaleString('en-IN')}
           </span>
         </div>
 
-        <div className="p-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+        <div className="p-4 sm:p-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 text-xs">
             {/* 1. Customer Name */}
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
                  Name
               </span>
-              <p className="font-bold text-content-primary text-sm flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-slate-400" />
-                {lead.name}
+              <p className="font-bold text-content-primary text-sm flex items-start sm:items-center gap-1.5 min-w-0 break-words">
+                <User className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5 sm:mt-0" />
+                <span className="min-w-0 break-words">{lead.name}</span>
               </p>
             </div>
 
             {/* 2. Full Mobile Number (Unmasked for Authorized Employee) */}
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
                 Phone Number
               </span>
-              <p className="font-bold text-content-primary text-sm flex items-center gap-1.5">
-                <PhoneCall className="w-3.5 h-3.5 text-emerald-600" />
+              <p className="font-bold text-content-primary text-sm flex items-center gap-1.5 min-w-0">
+                <PhoneCall className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                 <a
                   href={`tel:${lead.mobile}`}
-                  className="text-brand-primary hover:underline font-mono"
+                  className="inline-flex items-center min-h-[36px] sm:min-h-0 text-brand-primary hover:underline font-mono break-all"
                   title="Call prospect"
                 >
                   {lead.mobile}
@@ -950,14 +951,14 @@ export const LeadWorkflowPage: React.FC = () => {
             </div>
 
             {/* 3. Email Address */}
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
                 Email Address
               </span>
-              <p className="font-medium text-content-primary truncate flex items-center gap-1.5">
-                <Mail className="w-3.5 h-3.5 text-slate-400" />
+              <p className="font-medium text-content-primary flex items-start sm:items-center gap-1.5 min-w-0">
+                <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5 sm:mt-0" />
                 {lead.email ? (
-                  <a href={`mailto:${lead.email}`} className="text-brand-primary hover:underline">
+                  <a href={`mailto:${lead.email}`} className="inline-flex items-center min-h-[36px] sm:min-h-0 text-brand-primary hover:underline break-all min-w-0">
                     {lead.email}
                   </a>
                 ) : (
@@ -967,24 +968,24 @@ export const LeadWorkflowPage: React.FC = () => {
             </div>
 
             {/* 4. Customer Preferred Contact Method (PROMINENT & LOCKED) */}
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px] flex items-center gap-1">
                 Customer Preference
-                <Lock className="w-3 h-3 text-slate-400" />
+                <Lock className="w-3 h-3 text-slate-400 shrink-0" />
               </span>
               <div>
                 {lead.preferredContactMethod ? (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-blue-50 text-brand-primary border border-blue-200">
+                  <span className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-blue-50 text-brand-primary border border-blue-200 max-w-full break-words">
                     {lead.preferredContactMethod === 'WHATSAPP' && (
-                      <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
+                      <MessageSquare className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                     )}
                     {lead.preferredContactMethod === 'EMAIL' && (
-                      <Mail className="w-3.5 h-3.5 text-indigo-600" />
+                      <Mail className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                     )}
                     {lead.preferredContactMethod === 'CALL' && (
-                      <PhoneCall className="w-3.5 h-3.5 text-blue-600" />
+                      <PhoneCall className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                     )}
-                    {lead.preferredContactMethod}
+                    <span>{lead.preferredContactMethod}</span>
                     <span className="text-[10px] text-slate-500 font-normal ml-0.5">(Original)</span>
                   </span>
                 ) : (
@@ -994,34 +995,34 @@ export const LeadWorkflowPage: React.FC = () => {
             </div>
 
             {/* 5. Project Name */}
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
                 Interested Project
               </span>
-              <p className="font-semibold text-content-primary">
+              <p className="font-semibold text-content-primary break-words">
                 {lead.projectName || <span className="text-content-muted italic">Not provided</span>}
               </p>
             </div>
 
             {/* 6. Requirement / Property Type */}
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
                 Requirement / Spec
               </span>
-              <p className="font-semibold text-content-primary">
+              <p className="font-semibold text-content-primary break-words">
                 {lead.requirement || <span className="text-content-muted italic">Not provided</span>}
               </p>
             </div>
 
             {/* 7. Budget Range */}
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
                 Indicated Budget
               </span>
-              <p className="font-semibold text-content-primary flex items-center gap-1">
-                <IndianRupee className="w-3.5 h-3.5 text-slate-400" />
+              <p className="font-semibold text-content-primary flex items-center gap-1 min-w-0 break-words">
+                <IndianRupee className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 {lead.budgetMin || lead.budgetMax ? (
-                  <span>
+                  <span className="min-w-0 break-words">
                     {formatCurrency(lead.budgetMin)} - {formatCurrency(lead.budgetMax)}
                   </span>
                 ) : (
@@ -1031,35 +1032,41 @@ export const LeadWorkflowPage: React.FC = () => {
             </div>
 
             {/* 8. Preferred Timing */}
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
                 Preferred Contact Timing
               </span>
-              <p className="font-medium text-content-primary flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-slate-400" />
-                {lead.preferredContactTiming || (
+              <p className="font-medium text-content-primary flex items-center gap-1 min-w-0 break-words">
+                <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                {lead.preferredContactTiming ? (
+                  <span className="min-w-0 break-words">{lead.preferredContactTiming}</span>
+                ) : (
                   <span className="text-content-muted italic">Not provided</span>
                 )}
               </p>
             </div>
 
             {/* 9. Enquiry Source */}
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
                 Lead Source
               </span>
-              <p className="font-medium text-content-primary flex items-center gap-1">
-                <Tag className="w-3.5 h-3.5 text-slate-400" />
-                {lead.source || <span className="text-content-muted italic">Not provided</span>}
+              <p className="font-medium text-content-primary flex items-center gap-1 min-w-0 break-words">
+                <Tag className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                {lead.source ? (
+                  <span className="min-w-0 break-words">{lead.source}</span>
+                ) : (
+                  <span className="text-content-muted italic">Not provided</span>
+                )}
               </p>
             </div>
 
             {/* 10. Assigned Owner & Reporting Hierarchy */}
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
                 {resolveLeadHierarchyDisplay(lead).primaryOwnerLabel || 'Assigned Owner'}
               </span>
-              <div className="font-semibold flex items-start gap-1.5">
+              <div className="font-semibold flex items-start gap-1.5 min-w-0">
                 <Briefcase className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
                 {lead.assignedTo || lead.assignedToName ? (
                   <LeadHierarchyDisplay lead={lead} variant="badges" />
@@ -1072,7 +1079,7 @@ export const LeadWorkflowPage: React.FC = () => {
             </div>
 
             {/* 11. Remark */}
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
                   Remark
@@ -1086,9 +1093,9 @@ export const LeadWorkflowPage: React.FC = () => {
                       setRemarkEditError(null);
                       setIsEditingRemark(true);
                     }}
-                    className="inline-flex items-center gap-1 text-[10px] font-semibold text-brand-primary hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 min-h-[36px] px-2 -my-1 sm:min-h-0 sm:px-0 sm:my-0 text-[11px] sm:text-[10px] font-semibold text-brand-primary hover:underline cursor-pointer shrink-0"
                   >
-                    <Pencil className="w-3 h-3" />
+                    <Pencil className="w-3 h-3 shrink-0" />
                     <span>Edit</span>
                   </button>
                 )}
@@ -1114,6 +1121,7 @@ export const LeadWorkflowPage: React.FC = () => {
                       onClick={handleSaveRemarkEdit}
                       isLoading={isSavingRemark}
                       data-testid="save-lead-remark-btn"
+                      className="min-h-[40px] sm:min-h-0 flex-1 sm:flex-initial justify-center"
                     >
                       Save
                     </Button>
@@ -1127,6 +1135,7 @@ export const LeadWorkflowPage: React.FC = () => {
                         setRemarkDraft(lead.remark || '');
                         setRemarkEditError(null);
                       }}
+                      className="min-h-[40px] sm:min-h-0 flex-1 sm:flex-initial justify-center"
                     >
                       Cancel
                     </Button>
@@ -1147,24 +1156,28 @@ export const LeadWorkflowPage: React.FC = () => {
             </div>
 
             {/* 12. Preferred Location */}
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
                 Preferred Location
               </span>
-              <p className="font-medium text-content-primary flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                {lead.preferredLocation || <span className="text-content-muted italic">Not provided</span>}
+              <p className="font-medium text-content-primary flex items-center gap-1 min-w-0 break-words">
+                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                {lead.preferredLocation ? (
+                  <span className="min-w-0 break-words">{lead.preferredLocation}</span>
+                ) : (
+                  <span className="text-content-muted italic">Not provided</span>
+                )}
               </p>
             </div>
           </div>
 
           {/* Description / Additional Notes */}
           {lead.description && (
-            <div className="mt-4 pt-3 border-t border-edge text-xs">
+            <div className="mt-4 pt-3 border-t border-edge text-xs min-w-0">
               <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px] block mb-1">
                 Client Description / Remarks Submitted:
               </span>
-              <p className="text-content-secondary leading-relaxed bg-surface-subtle p-2.5 rounded-lg border border-edge">
+              <p className="text-content-secondary leading-relaxed bg-surface-subtle p-2.5 rounded-lg border border-edge whitespace-pre-wrap break-words">
                 {lead.description}
               </p>
             </div>
@@ -1190,26 +1203,26 @@ export const LeadWorkflowPage: React.FC = () => {
         data-testid="inline-followup-next-action"
         className="bg-surface-card border border-edge rounded-card shadow-xs overflow-hidden"
       >
-        <div className="px-5 py-3.5 bg-slate-50/80 border-b border-edge flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <PhoneCall className="w-4 h-4 text-brand-primary" />
+        <div className="px-4 sm:px-5 py-3.5 bg-slate-50/80 border-b border-edge flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
+            <PhoneCall className="w-4 h-4 text-brand-primary shrink-0" />
             <h2 className="text-xs font-bold uppercase tracking-wider text-content-primary">
               Follow-up &amp; Next Action
             </h2>
             {step1OutcomeMeta && (
               <span
-                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${step1OutcomeMeta.badgeCls}`}
+                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border max-w-full break-words ${step1OutcomeMeta.badgeCls}`}
               >
-                <span className={`w-1.5 h-1.5 rounded-full ${step1OutcomeMeta.dotCls}`} />
-                {step1OutcomeMeta.label}
+                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${step1OutcomeMeta.dotCls}`} />
+                <span>{step1OutcomeMeta.label}</span>
               </span>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] min-w-0 max-w-full">
             {nextScheduleBadgeText ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-brand-primary border border-blue-200 font-semibold">
-                <Calendar className="w-3 h-3" />
-                Next: {nextScheduleBadgeText}
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-brand-primary border border-blue-200 font-semibold max-w-full break-words">
+                <Calendar className="w-3 h-3 shrink-0" />
+                <span>Next: {nextScheduleBadgeText}</span>
               </span>
             ) : (
               <span className="text-content-muted font-medium">No upcoming follow-up scheduled</span>
@@ -1217,28 +1230,28 @@ export const LeadWorkflowPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="p-4 sm:p-5 space-y-4">
           {/* Active Outcome / Meeting / Site Visit Quick Snapshot */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="p-3 rounded-lg bg-surface-subtle border border-edge">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3 text-xs">
+            <div className="p-3 rounded-lg bg-surface-subtle border border-edge min-w-0 break-words">
               <span className="text-[10px] font-bold uppercase tracking-wider text-content-muted block mb-1">
                 Current Interaction Outcome
               </span>
-              <span className="font-bold text-content-primary">
+              <span className="font-bold text-content-primary block break-words">
                 {step1OutcomeMeta?.label || 'Not Yet Logged'}
               </span>
             </div>
 
-            <div className="p-3 rounded-lg bg-surface-subtle border border-edge">
+            <div className="p-3 rounded-lg bg-surface-subtle border border-edge min-w-0 break-words">
               <span className="text-[10px] font-bold uppercase tracking-wider text-content-muted block mb-1">
                 Active Scheduled Follow-up
               </span>
-              <span className="font-bold text-content-primary">
+              <span className="font-bold text-content-primary block break-words">
                 {nextScheduleBadgeText || 'Not scheduled'}
               </span>
             </div>
 
-            <div className="p-3 rounded-lg bg-surface-subtle border border-edge">
+            <div className="p-3 rounded-lg bg-surface-subtle border border-edge min-w-0 break-words">
               <span className="text-[10px] font-bold uppercase tracking-wider text-content-muted block mb-1">
                 Scheduled Milestone
               </span>
@@ -1328,11 +1341,11 @@ export const LeadWorkflowPage: React.FC = () => {
        * --------------------------------------------------------------------- */}
       {isRejectDialogOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white border border-edge rounded-card shadow-dropdown max-w-lg w-full p-6 animate-in fade-in zoom-in-95 duration-150 space-y-4">
+          <div className="bg-white border border-edge rounded-card shadow-dropdown max-w-lg w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-150 space-y-4">
             <div className="flex items-start gap-3">
               <div className="p-2 bg-red-100 text-red-700 rounded-lg shrink-0">
                 <XCircle className="w-5 h-5" />
@@ -1416,7 +1429,7 @@ export const LeadWorkflowPage: React.FC = () => {
               </label>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
               <Button
                 size="sm"
                 variant="outline"
@@ -1425,6 +1438,7 @@ export const LeadWorkflowPage: React.FC = () => {
                   setRejectError(null);
                 }}
                 disabled={isSaving}
+                className="w-full sm:w-auto min-h-[40px]"
               >
                 Cancel
               </Button>
@@ -1438,7 +1452,7 @@ export const LeadWorkflowPage: React.FC = () => {
                   !rejectionRemarks.trim() ||
                   !isRejectionConfirmed
                 }
-                className="bg-red-600 hover:bg-red-700 text-white"
+                className="w-full sm:w-auto min-h-[40px] bg-red-600 hover:bg-red-700 text-white"
               >
                 {isSaving ? 'Submitting...' : 'Confirm Rejection'}
               </Button>
@@ -1452,11 +1466,11 @@ export const LeadWorkflowPage: React.FC = () => {
        * --------------------------------------------------------------------- */}
       {isDealLostDialogOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white border border-edge rounded-card shadow-dropdown max-w-md w-full p-6 animate-in fade-in zoom-in-95 duration-150 space-y-4">
+          <div className="bg-white border border-edge rounded-card shadow-dropdown max-w-md w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-150 space-y-4">
             <div className="flex items-start gap-3">
               <div className="p-2 bg-amber-50 text-amber-600 rounded-lg shrink-0">
                 <AlertTriangle className="w-5 h-5" />
@@ -1540,7 +1554,7 @@ export const LeadWorkflowPage: React.FC = () => {
               </label>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
               <Button
                 size="sm"
                 variant="outline"
@@ -1549,6 +1563,7 @@ export const LeadWorkflowPage: React.FC = () => {
                   setDealLostError(null);
                 }}
                 disabled={isSaving}
+                className="w-full sm:w-auto min-h-[40px]"
               >
                 Cancel
               </Button>
@@ -1562,7 +1577,7 @@ export const LeadWorkflowPage: React.FC = () => {
                   !dealLostRemarks.trim() ||
                   !isDealLostConfirmed
                 }
-                className="bg-amber-600 hover:bg-amber-700 text-white"
+                className="w-full sm:w-auto min-h-[40px] bg-amber-600 hover:bg-amber-700 text-white"
               >
                 {isSaving ? 'Submitting...' : 'Confirm Deal Lost'}
               </Button>
@@ -1574,11 +1589,11 @@ export const LeadWorkflowPage: React.FC = () => {
       {/* Admin Delete Lead Confirmation Dialog */}
       {isDeleteDialogOpen && lead && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-surface-card border border-edge rounded-card shadow-dropdown max-w-sm w-full p-6 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-surface-card border border-edge rounded-card shadow-dropdown max-w-sm w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center gap-3 mb-3">
               <div className="p-2.5 rounded-xl shrink-0 bg-red-50 text-status-danger">
                 <Trash2 className="h-5 w-5" />
@@ -1597,12 +1612,13 @@ export const LeadWorkflowPage: React.FC = () => {
               Are you sure you want to permanently delete lead <strong className="text-content-primary">{lead.name}</strong>? All associated follow-up tasks and activity records will be deleted. This action cannot be undone.
             </p>
 
-            <div className="flex items-center justify-end gap-2.5">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5">
               <Button
                 size="sm"
                 variant="outline"
                 onClick={() => setIsDeleteDialogOpen(false)}
                 disabled={isDeletingLead}
+                className="w-full sm:w-auto min-h-[40px]"
               >
                 Cancel
               </Button>
@@ -1611,6 +1627,7 @@ export const LeadWorkflowPage: React.FC = () => {
                 variant="danger"
                 isLoading={isDeletingLead}
                 onClick={handleDeleteLead}
+                className="w-full sm:w-auto min-h-[40px]"
               >
                 Confirm Delete
               </Button>
@@ -1624,12 +1641,12 @@ export const LeadWorkflowPage: React.FC = () => {
        * --------------------------------------------------------------------- */}
       {isDncDialogOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
           data-testid="enable-dnc-modal"
         >
-          <div className="bg-white border border-edge rounded-card shadow-dropdown max-w-md w-full p-6 animate-in fade-in zoom-in-95 duration-150 space-y-4">
+          <div className="bg-white border border-edge rounded-card shadow-dropdown max-w-md w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-150 space-y-4">
             <div className="flex items-start gap-3">
               <div className="p-2 bg-red-100 text-red-600 rounded-lg shrink-0">
                 <ShieldAlert className="w-5 h-5" />
@@ -1682,7 +1699,7 @@ export const LeadWorkflowPage: React.FC = () => {
               />
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
               <Button
                 size="sm"
                 variant="outline"
@@ -1691,6 +1708,7 @@ export const LeadWorkflowPage: React.FC = () => {
                   setDncError(null);
                 }}
                 disabled={isSaving}
+                className="w-full sm:w-auto min-h-[40px]"
               >
                 Cancel
               </Button>
@@ -1699,7 +1717,7 @@ export const LeadWorkflowPage: React.FC = () => {
                 variant="primary"
                 onClick={handleEnableDnc}
                 disabled={isSaving || !dncReason || !dncRemarks.trim()}
-                className="bg-red-600 hover:bg-red-700 text-white"
+                className="w-full sm:w-auto min-h-[40px] bg-red-600 hover:bg-red-700 text-white"
                 data-testid="confirm-enable-dnc-btn"
               >
                 {isSaving ? 'Submitting...' : 'Confirm Do Not Contact'}
@@ -1714,12 +1732,12 @@ export const LeadWorkflowPage: React.FC = () => {
        * --------------------------------------------------------------------- */}
       {isRevokeDncDialogOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs overflow-y-auto"
           role="dialog"
           aria-modal="true"
           data-testid="revoke-dnc-modal"
         >
-          <div className="bg-white border border-edge rounded-card shadow-dropdown max-w-md w-full p-6 animate-in fade-in zoom-in-95 duration-150 space-y-4">
+          <div className="bg-white border border-edge rounded-card shadow-dropdown max-w-md w-full max-h-[92vh] overflow-y-auto p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-150 space-y-4">
             <div className="flex items-start gap-3">
               <div className="p-2 bg-emerald-100 text-emerald-600 rounded-lg shrink-0">
                 <ShieldAlert className="w-5 h-5" />
@@ -1772,7 +1790,7 @@ export const LeadWorkflowPage: React.FC = () => {
               />
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-2">
               <Button
                 size="sm"
                 variant="outline"
@@ -1781,6 +1799,7 @@ export const LeadWorkflowPage: React.FC = () => {
                   setRevokeDncError(null);
                 }}
                 disabled={isSaving}
+                className="w-full sm:w-auto min-h-[40px]"
               >
                 Cancel
               </Button>
@@ -1789,7 +1808,7 @@ export const LeadWorkflowPage: React.FC = () => {
                 variant="primary"
                 onClick={handleRevokeDnc}
                 disabled={isSaving || !revokeDncReason || !revokeDncRemarks.trim()}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                className="w-full sm:w-auto min-h-[40px] bg-emerald-600 hover:bg-emerald-700 text-white"
                 data-testid="confirm-revoke-dnc-btn"
               >
                 {isSaving ? 'Submitting...' : 'Confirm Revocation'}

@@ -44,6 +44,7 @@ export interface SalesFollowUpManagerProps {
   viewerRole?: 'SALES' | 'MANAGER' | 'TEAM_LEADER' | 'ADMIN';
   classificationMode?: 'default' | 'manager_activity' | 'activity';
   useLegacyFourStageView?: boolean;
+  mobileStagePills?: boolean;
   onReassignClick?: (item: SalesFollowUpItem) => void;
   onRefresh: () => void;
 }
@@ -262,6 +263,7 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
   viewerRole = 'SALES',
   classificationMode = 'default',
   useLegacyFourStageView = false,
+  mobileStagePills = false,
   onReassignClick,
   onRefresh,
 }) => {
@@ -474,7 +476,7 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
         return (
           <Card key={cfg.key} noPadding className={`bg-white ${cfg.headerBorderCls}`}>
             {/* Card Header */}
-            <div className="p-4 sm:p-5 sm:px-6 border-b border-edge flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="p-4 sm:p-5 sm:px-6 border-b border-edge flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
               <div className="flex items-start sm:items-center gap-3 min-w-0">
                 <div className={`p-1.5 rounded-md shrink-0 ${cfg.iconBgCls}`}>
                   <Icon className="h-4 w-4" />
@@ -536,13 +538,14 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0 pl-8 sm:pl-0">
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
                 <Button
                   size="sm"
                   variant="outline"
                   icon={<RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />}
                   onClick={onRefresh}
                   disabled={isLoading}
+                  className="min-h-[40px]"
                 >
                   Sync
                 </Button>
@@ -554,7 +557,7 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
               <div
                 role="region"
                 aria-label={`${cfg.title} Stage Summary`}
-                className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 divide-x divide-edge-subtle border-b border-edge-subtle bg-surface-subtle/20"
+                className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-edge-subtle border-b border-edge-subtle bg-surface-subtle/20"
               >
                 {STAGE_COLUMNS.map((col) => {
                   const count = stageCounts[col.field] ?? 0;
@@ -573,7 +576,7 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                         aria-label={`${cfg.title} - ${col.label}: ${count}`}
                         disabled={!isClickable}
                         onClick={() => handleOpenStageList(cfg.key, count, col.key)}
-                        className={`inline-flex items-center justify-center min-w-[3rem] px-3 py-1 rounded-lg text-sm font-extrabold border transition-all ${
+                        className={`inline-flex items-center justify-center min-w-[3rem] min-h-[40px] sm:min-h-[34px] px-3 py-1 rounded-lg text-sm font-extrabold border transition-all ${
                           isClickable
                             ? cfg.stageBtnActiveCls
                             : 'bg-slate-50 text-content-muted border-edge cursor-not-allowed'
@@ -590,12 +593,44 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
               <div
                 role="region"
                 aria-label={`${cfg.title} Stage Summary`}
-                className="p-3 sm:p-4 border-b border-edge-subtle bg-surface-subtle/25"
+                className="p-3 sm:p-4 border-b border-edge-subtle bg-surface-subtle/25 min-w-0"
               >
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+                <div
+                  className={
+                    mobileStagePills
+                      ? 'flex overflow-x-auto no-scrollbar gap-2 pb-1 whitespace-nowrap sm:grid sm:grid-cols-4 lg:grid-cols-7 sm:gap-2.5 sm:pb-0 sm:overflow-visible sm:whitespace-normal'
+                      : 'grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5'
+                  }
+                >
                   {SEVEN_STAGE_COLUMNS.map((col, idx) => {
                     const count = sevenStageCounts[col.field] ?? 0;
                     const isLastMobileFull = idx === SEVEN_STAGE_COLUMNS.length - 1;
+                    if (mobileStagePills) {
+                      return (
+                        <button
+                          key={`${cfg.key}-${col.key}`}
+                          type="button"
+                          data-testid={`followup-count-${cfg.key.toLowerCase()}-${col.key.toLowerCase()}`}
+                          aria-label={`${cfg.title} - ${col.label}: ${count}`}
+                          onClick={() => handleOpenSevenStageList(cfg.key, count, col.key)}
+                          title={`View ${cfg.title.toLowerCase()} in ${col.label} (${count})`}
+                          className="shrink-0 whitespace-nowrap inline-flex sm:flex flex-row sm:flex-col items-center justify-between gap-2 rounded-full sm:rounded-xl border border-edge-subtle bg-white px-3.5 py-2 sm:px-2.5 sm:py-3 min-h-[40px] sm:text-center cursor-pointer transition-all hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40"
+                        >
+                          <span className="text-[11px] font-bold text-content-muted uppercase tracking-wider leading-tight whitespace-nowrap sm:whitespace-normal sm:min-h-[2rem] flex items-center justify-center">
+                            {col.label}
+                          </span>
+                          <span
+                            className={`inline-flex items-center justify-center min-w-[1.75rem] sm:min-w-[3rem] px-2 sm:px-3 py-0.5 sm:py-1 rounded-full sm:rounded-lg text-xs sm:text-sm font-extrabold border transition-all ${
+                              count > 0
+                                ? cfg.stageBtnActiveCls
+                                : 'bg-slate-50 text-content-muted border-edge hover:bg-slate-100 hover:border-slate-300 hover:text-content-primary'
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    }
                     return (
                       <div
                         key={`${cfg.key}-${col.key}`}
@@ -612,7 +647,7 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                           aria-label={`${cfg.title} - ${col.label}: ${count}`}
                           onClick={() => handleOpenSevenStageList(cfg.key, count, col.key)}
                           title={`View ${cfg.title.toLowerCase()} in ${col.label} (${count})`}
-                          className={`inline-flex items-center justify-center min-w-[3rem] px-3 py-1 rounded-lg text-sm font-extrabold border transition-all cursor-pointer ${
+                          className={`inline-flex items-center justify-center min-w-[3rem] min-h-[40px] sm:min-h-[34px] px-3 py-1 rounded-lg text-sm font-extrabold border transition-all cursor-pointer ${
                             count > 0
                               ? cfg.stageBtnActiveCls
                               : 'bg-slate-50 text-content-muted border-edge hover:bg-slate-100 hover:border-slate-300 hover:text-content-primary'
@@ -687,7 +722,7 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                 type="button"
                 onClick={handleCloseModal}
                 aria-label="Close filtered leads modal"
-                className="p-2 rounded-lg text-content-muted hover:text-content-primary hover:bg-surface-subtle transition-colors cursor-pointer"
+                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-content-muted hover:text-content-primary hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>

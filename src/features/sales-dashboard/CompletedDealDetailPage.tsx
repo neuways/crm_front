@@ -84,11 +84,11 @@ export const CompletedDealDetailPage: React.FC = () => {
         <p className="text-xs text-content-muted leading-relaxed">
           {error || "The requested deal record could not be found or you are not authorized to view it."}
         </p>
-        <div className="pt-2 flex justify-center gap-3">
-          <Button variant="outline" size="sm" onClick={() => navigate("/sales/completed-deals")}>
+        <div className="pt-2 flex flex-wrap justify-center gap-3">
+          <Button variant="outline" size="sm" className="min-h-[40px]" onClick={() => navigate("/sales/completed-deals")}>
             Back to Completed Deals
           </Button>
-          <Button variant="primary" size="sm" onClick={loadDealDetails}>
+          <Button variant="primary" size="sm" className="min-h-[40px]" onClick={loadDealDetails}>
             Try Again
           </Button>
         </div>
@@ -112,26 +112,26 @@ export const CompletedDealDetailPage: React.FC = () => {
       });
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="space-y-5 sm:space-y-6 w-full max-w-7xl min-w-0 overflow-x-hidden mx-auto pb-12">
       {/* -------------------------------------------------------------
        * Top Breadcrumbs & Back Navigation
        * ------------------------------------------------------------- */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-edge">
-        <div>
+        <div className="min-w-0">
           <button
             type="button"
             onClick={() => navigate("/sales/completed-deals")}
-            className="flex items-center gap-1.5 text-xs font-semibold text-content-muted hover:text-brand-primary mb-2 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 min-h-[40px] -ml-1 px-1 text-xs font-semibold text-content-muted hover:text-brand-primary mb-1 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to Completed Deals</span>
           </button>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-content-primary tracking-tight">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-content-primary tracking-tight break-words">
               {deal.name}
             </h1>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-full border border-emerald-200">
-              <CheckCircle2 className="w-3.5 h-3.5" />
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-full border border-emerald-200 whitespace-nowrap">
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               Finalized & Confirmed
             </span>
           </div>
@@ -140,12 +140,13 @@ export const CompletedDealDetailPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
           <Button
             size="sm"
             variant="outline"
             icon={<RefreshCw className="w-3.5 h-3.5" />}
             onClick={loadDealDetails}
+            className="min-h-[40px] w-full sm:w-auto justify-center"
           >
             Refresh
           </Button>
@@ -153,6 +154,7 @@ export const CompletedDealDetailPage: React.FC = () => {
             size="sm"
             variant="secondary"
             onClick={() => navigate("/sales/dashboard")}
+            className="min-h-[40px] w-full sm:w-auto justify-center"
           >
             Sales Dashboard
           </Button>
@@ -164,20 +166,20 @@ export const CompletedDealDetailPage: React.FC = () => {
        * ------------------------------------------------------------- */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Deal Specs Card */}
-        <div className="lg:col-span-2 bg-gradient-to-br from-emerald-50/70 via-white to-surface-card border border-emerald-200 rounded-card p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-emerald-100 pb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 bg-emerald-100 text-emerald-800 rounded-lg">
+        <div className="lg:col-span-2 bg-gradient-to-br from-emerald-50/70 via-white to-surface-card border border-emerald-200 rounded-card p-4 sm:p-6 shadow-xs space-y-4 min-w-0">
+          <div className="flex flex-wrap items-start sm:items-center justify-between gap-3 border-b border-emerald-100 pb-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="p-2 bg-emerald-100 text-emerald-800 rounded-lg shrink-0">
                 <IndianRupee className="w-5 h-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-base font-bold text-slate-900">Finalized Transaction Terms</h2>
                 <span className="text-[11px] text-emerald-700 font-semibold">
                   Legally Confirmed Property Deal
                 </span>
               </div>
             </div>
-            <div className="text-right">
+            <div className="text-left sm:text-right shrink-0">
               <span className="text-[10px] uppercase font-bold text-slate-400 block">
                 Final Deal Value
               </span>
@@ -187,7 +189,7 @@ export const CompletedDealDetailPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-1">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 pt-1">
             <div className="p-3 bg-white/80 border border-emerald-100 rounded-xl">
               <span className="text-[11px] font-semibold text-slate-500 block mb-0.5">Project</span>
               <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
@@ -246,7 +248,7 @@ export const CompletedDealDetailPage: React.FC = () => {
               ? "Admin"
               : "Sales Agent";
           return (
-            <div className="bg-surface-card border border-edge rounded-card p-6 shadow-xs space-y-4">
+            <div className="bg-surface-card border border-edge rounded-card p-4 sm:p-6 shadow-xs space-y-4 min-w-0">
               <div className="flex items-center gap-2.5 pb-3 border-b border-edge">
                 <div className="p-2 bg-blue-50 text-brand-primary rounded-lg">
                   <User className="w-5 h-5" />
@@ -284,7 +286,7 @@ export const CompletedDealDetailPage: React.FC = () => {
                 )}
                 <div>
                   <span className="text-[11px] font-semibold text-content-muted block">Email Address</span>
-                  <span className="text-xs font-mono text-content-secondary">
+                  <span className="text-xs font-mono text-content-secondary break-all">
                     {agent?.email || "No email on record"}
                   </span>
                 </div>
@@ -306,8 +308,8 @@ export const CompletedDealDetailPage: React.FC = () => {
       {/* -------------------------------------------------------------
        * Complete Original Customer Enquiry Card
        * ------------------------------------------------------------- */}
-      <div className="bg-surface-card border border-edge rounded-card p-6 shadow-xs space-y-4">
-        <div className="flex items-center justify-between border-b border-edge pb-3">
+      <div className="bg-surface-card border border-edge rounded-card p-4 sm:p-6 shadow-xs space-y-4 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-edge pb-3">
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-slate-100 text-slate-700 rounded-lg">
               <Layers className="w-5 h-5" />
@@ -338,18 +340,21 @@ export const CompletedDealDetailPage: React.FC = () => {
             <span className="text-content-muted block text-[11px] font-semibold mb-0.5">
               Full Mobile Contact
             </span>
-            <span className="font-mono font-bold text-content-primary text-sm flex items-center gap-1.5">
-              <Phone className="w-3.5 h-3.5 text-brand-primary" />
+            <a
+              href={`tel:${deal.mobile}`}
+              className="font-mono font-bold text-brand-primary hover:underline text-sm inline-flex items-center gap-1.5"
+            >
+              <Phone className="w-3.5 h-3.5 text-brand-primary shrink-0" />
               {deal.mobile}
-            </span>
+            </a>
           </div>
 
           <div>
             <span className="text-content-muted block text-[11px] font-semibold mb-0.5">
               Email Address
             </span>
-            <span className="font-mono text-content-primary flex items-center gap-1.5">
-              <Mail className="w-3.5 h-3.5 text-content-muted" />
+            <span className="font-mono text-content-primary flex items-center gap-1.5 break-all">
+              <Mail className="w-3.5 h-3.5 text-content-muted shrink-0" />
               {deal.email || "Not provided"}
             </span>
           </div>
@@ -522,9 +527,9 @@ export const CompletedDealDetailPage: React.FC = () => {
       {/* -------------------------------------------------------------
        * Chronological Audit & Activity Timeline
        * ------------------------------------------------------------- */}
-      <div className="bg-surface-card border border-edge rounded-card p-6 shadow-xs space-y-4">
+      <div className="bg-surface-card border border-edge rounded-card p-4 sm:p-6 shadow-xs space-y-4 min-w-0">
         <div className="flex items-center gap-2.5 pb-3 border-b border-edge">
-          <div className="p-2 bg-blue-50 text-brand-primary rounded-lg">
+          <div className="p-2 bg-blue-50 text-brand-primary rounded-lg shrink-0">
             <History className="w-5 h-5" />
           </div>
           <div>
@@ -548,8 +553,8 @@ export const CompletedDealDetailPage: React.FC = () => {
                 key={act._id || act.id}
                 className="p-3.5 bg-surface-subtle/50 border border-edge rounded-xl text-xs space-y-1 hover:bg-surface-subtle transition-colors"
               >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <span className="font-bold text-content-primary">
                       {act.performedByName || act.createdByName || "System Employee"}
                     </span>

@@ -83,9 +83,9 @@ export const FutureFollowUpLeadsModal: React.FC<FutureFollowUpLeadsModalProps> =
       data-testid="future-followup-leads-modal"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-3 sm:p-6"
     >
-      <div className="bg-white rounded-2xl border border-edge shadow-2xl w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="bg-white rounded-2xl border border-edge shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 sm:px-6 border-b border-edge flex items-center justify-between gap-3 bg-white">
+        <div className="px-4 sm:px-6 py-4 border-b border-edge flex items-start sm:items-center justify-between gap-3 bg-white shrink-0">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200">
@@ -121,7 +121,7 @@ export const FutureFollowUpLeadsModal: React.FC<FutureFollowUpLeadsModalProps> =
             type="button"
             onClick={onClose}
             aria-label="Close future follow-ups modal"
-            className="p-2 rounded-lg text-content-muted hover:text-content-primary hover:bg-surface-subtle transition-colors cursor-pointer"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-content-muted hover:text-content-primary hover:bg-surface-subtle transition-colors cursor-pointer shrink-0"
           >
             <X className="h-5 w-5" />
           </button>
@@ -154,7 +154,114 @@ export const FutureFollowUpLeadsModal: React.FC<FutureFollowUpLeadsModalProps> =
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto custom-scrollbar">
+            <>
+              {/* Mobile Cards (< 768px) */}
+              <div className="md:hidden p-4 flex flex-col gap-3 bg-surface-subtle/20">
+                {items.map((item) => {
+                  const stageMeta = getWorkflowStageMeta(item.currentStage);
+                  const outcomeMeta = getFollowUpOutcomeMeta(item.lastFollowUpOutcome);
+                  const scheduleLabel =
+                    formatFollowUpScheduleLabel(item.followUpDate, item.followUpTime) ||
+                    item.followUpDate;
+
+                  return (
+                    <div
+                      key={`future-modal-mobile-${item.enquiryId}-${item.taskId || 'plan'}`}
+                      className="rounded-xl border border-edge bg-surface-card p-4 shadow-xs space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-bold text-content-primary truncate">
+                            {item.customerName}
+                          </div>
+                          <a
+                            href={`tel:${item.mobile}`}
+                            className="inline-flex items-center min-h-[36px] font-mono text-xs font-semibold text-brand-primary hover:underline"
+                          >
+                            {item.mobile || 'N/A'}
+                          </a>
+                        </div>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0">
+                          {item.futureNextActivityLabel || selection.activityLabel}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${stageMeta.cls}`}>
+                          {stageMeta.label}
+                        </span>
+                        {outcomeMeta && (
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${outcomeMeta.badgeCls}`}>
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${outcomeMeta.dotCls}`} />
+                            {outcomeMeta.popupLabel || outcomeMeta.label}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5 text-xs pt-2 border-t border-edge-subtle">
+                        <div className="min-w-0">
+                          <span className="block text-[10px] font-semibold uppercase tracking-wider text-content-muted">
+                            Project
+                          </span>
+                          <span className="font-semibold text-content-secondary block truncate">
+                            {item.projectName || 'General Enquiry'}
+                          </span>
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-[10px] font-semibold uppercase tracking-wider text-content-muted">
+                            Scheduled
+                          </span>
+                          <span className="font-semibold text-content-primary block truncate">
+                            {scheduleLabel}
+                          </span>
+                        </div>
+                        <div className="col-span-2 min-w-0">
+                          <span className="block text-[10px] font-semibold uppercase tracking-wider text-content-muted mb-0.5">
+                            Assigned
+                          </span>
+                          <LeadHierarchyDisplay
+                            lead={item}
+                            variant="badges"
+                            unassignedText={item.assignedAgentName || 'Assigned Agent'}
+                          />
+                        </div>
+                      </div>
+
+                      {item.previousRemark && (
+                        <p className="text-xs text-content-muted bg-surface-subtle p-2 rounded-lg border border-edge-subtle break-words">
+                          {item.previousRemark}
+                        </p>
+                      )}
+
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          icon={<PhoneCall className="h-3.5 w-3.5" />}
+                          onClick={() => onUpdateFollowUp(item)}
+                          className="min-h-[40px] w-full justify-center"
+                        >
+                          Update Follow-up
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          icon={<ArrowRight className="h-3.5 w-3.5" />}
+                          onClick={() => {
+                            onClose();
+                            navigate(getWorkflowPath(item.enquiryId));
+                          }}
+                          className="min-h-[40px] w-full justify-center"
+                        >
+                          Open Lead
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto custom-scrollbar">
               <table className="w-full text-left border-collapse text-xs sm:text-sm">
                 <thead>
                   <tr className="bg-surface-table-header border-b border-edge text-[11px] font-bold text-content-muted uppercase tracking-wider">
@@ -310,6 +417,7 @@ export const FutureFollowUpLeadsModal: React.FC<FutureFollowUpLeadsModalProps> =
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       </div>

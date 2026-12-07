@@ -284,7 +284,7 @@ export const NotificationsPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
         <div>
@@ -302,7 +302,7 @@ export const NotificationsPage: React.FC = () => {
         </div>
 
         {/* Global Actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           {activeTab !== 'SECURITY_ALERTS' && unreadCount > 0 && (
             <Button
               size="sm"
@@ -316,6 +316,7 @@ export const NotificationsPage: React.FC = () => {
               }
               onClick={handleMarkAllAsRead}
               disabled={isMarkingAll || isLoading}
+              className="min-h-[40px] flex-1 sm:flex-initial justify-center"
             >
               Mark all as read
             </Button>
@@ -327,6 +328,7 @@ export const NotificationsPage: React.FC = () => {
             icon={<RefreshCw className={`h-3.5 w-3.5 ${isLoading || isAlertsLoading ? 'animate-spin' : ''}`} />}
             onClick={handleRefresh}
             disabled={isLoading || isAlertsLoading}
+            className="min-h-[40px] flex-1 sm:flex-initial justify-center"
           >
             Refresh
           </Button>
@@ -334,7 +336,7 @@ export const NotificationsPage: React.FC = () => {
       </div>
 
       {/* Filter Tabs */}
-      <div className="border-b border-edge overflow-x-auto scrollbar-none">
+      <div className="border-b border-edge overflow-x-auto no-scrollbar">
         <nav className="flex space-x-4 sm:space-x-6 min-w-max">
           <button
             type="button"
@@ -817,7 +819,7 @@ export const NotificationsPage: React.FC = () => {
                         </div>
 
                         {/* Action Row */}
-                        <div className="pt-2 flex items-center justify-between border-t border-edge">
+                        <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-edge">
                           <span className="text-[11px] text-content-muted">
                             Complete lead record stored in CRM database.
                           </span>
@@ -829,6 +831,7 @@ export const NotificationsPage: React.FC = () => {
                               e.stopPropagation();
                               handleItemClick(item);
                             }}
+                            className="min-h-[40px] w-full sm:w-auto justify-center"
                           >
                             View Full Lead Details
                           </Button>
@@ -894,7 +897,7 @@ export const NotificationsPage: React.FC = () => {
                         </div>
 
                         {/* Action Row */}
-                        <div className="pt-2 flex items-center justify-between border-t border-amber-200/60">
+                        <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-amber-200/60">
                           <span className="text-[11px] text-amber-900/70">
                             A duplicate enquiry was prevented from creating a duplicate lead.
                           </span>
@@ -906,6 +909,7 @@ export const NotificationsPage: React.FC = () => {
                               e.stopPropagation();
                               handleItemClick(item);
                             }}
+                            className="min-h-[40px] w-full sm:w-auto justify-center"
                           >
                             View Existing Lead
                           </Button>
@@ -920,16 +924,17 @@ export const NotificationsPage: React.FC = () => {
 
           {/* Pagination Controls */}
           {totalPages > 1 && (
-            <div className="px-5 py-3 border-t border-edge flex items-center justify-between bg-surface-subtle/30 text-xs text-content-muted">
+            <div className="px-4 sm:px-5 py-3 border-t border-edge flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-surface-subtle/30 text-xs text-content-muted">
               <span>
                 Page {page} of {totalPages}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={page <= 1 || isLoading}
                   onClick={() => fetchNotifications(page - 1, activeTab === 'UNREAD')}
+                  className="min-h-[40px]"
                 >
                   Previous
                 </Button>
@@ -938,6 +943,7 @@ export const NotificationsPage: React.FC = () => {
                   variant="outline"
                   disabled={page >= totalPages || isLoading}
                   onClick={() => fetchNotifications(page + 1, activeTab === 'UNREAD')}
+                  className="min-h-[40px]"
                 >
                   Next
                 </Button>
