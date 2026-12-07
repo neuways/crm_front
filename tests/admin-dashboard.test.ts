@@ -27,6 +27,12 @@ import { test } from "node:test";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router-dom";
+import { SalesFollowUpManager } from "../src/features/sales-dashboard/components/SalesFollowUpManager.js";
+import { TeamActivityAccountabilityPanel } from "../src/features/reporting/components/TeamActivityAccountabilityPanel.js";
+import { EmployeeWorkSummary, SalesFollowUpScheduleData } from "../src/types/enquiry.types.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -177,50 +183,49 @@ test("Clickable Dashboard KPI Cards & URL Query Filter Sync", () => {
   const managerContent = fs.readFileSync(path.join(__dirname, "../src/features/manager/ManagerDashboardPage.tsx"), "utf-8");
   for (const route of [
     "/manager/team",
-    "/leads?tab=active",
-    "/leads?tab=unassigned",
+    "/manager/leads",
     "/follow-ups/pending",
-    "/follow-ups/future",
     "/completed-deals",
-    "/leads?tab=rejected",
+    "/leads?tab=active&outcome=NEGOTIATION",
+    "/leads?tab=rejected&closureType=DEAL_LOST",
+    "/leads?tab=rejected&closureType=BOOKED_OUTER_SIDE",
     "/leads?tab=active&stage=FOLLOW_UP",
     "/leads?tab=active&stage=MEETING_PLAN",
     "/leads?tab=active&stage=SITE_VISIT_PLAN",
   ]) {
-    assert.ok(managerContent.includes(route), `ManagerDashboardPage wires card route: ${route}`);
+    assert.ok(managerContent.includes(route), `ManagerDashboardPage wires preserved route: ${route}`);
   }
+  assert.ok(!managerContent.includes("/leads?tab=unassigned"), "ManagerDashboardPage removed Unassigned Leads KPI card route");
 
-  const salesKpiContent = fs.readFileSync(
-    path.join(__dirname, "../src/features/sales-dashboard/components/SalesKpiCards.tsx"),
-    "utf-8"
-  );
-  assert.ok(salesKpiContent.includes("/leads?tab=active"), "SalesKpiCards wires leads route");
-  assert.ok(salesKpiContent.includes("/follow-ups/pending"), "SalesKpiCards wires pending follow-ups route");
-  assert.ok(salesKpiContent.includes("/follow-ups/future"), "SalesKpiCards wires future follow-ups route");
+  const salesKpiPath = path.join(__dirname, "../src/features/sales-dashboard/components/SalesKpiCards.tsx");
+  const scorecardPath = path.join(__dirname, "../src/features/sales-dashboard/components/MyDailyActivityScorecard.tsx");
+  assert.ok(!fs.existsSync(salesKpiPath), "SalesKpiCards.tsx removed from Sales Dashboard");
+  assert.ok(!fs.existsSync(scorecardPath), "MyDailyActivityScorecard.tsx removed from Sales Dashboard");
 
   const salesPageContent = fs.readFileSync(
     path.join(__dirname, "../src/features/sales-dashboard/SalesDashboardPage.tsx"),
     "utf-8"
   );
-  assert.ok(salesPageContent.includes("Meetings / Site Visits"), "SalesDashboardPage renders Meetings / Site Visits card");
-  assert.ok(salesPageContent.includes("/leads?tab=active&stage=MEETING_PLAN"), "SalesDashboardPage wires stage route");
-  assert.ok(salesPageContent.includes("/completed-deals"), "SalesDashboardPage wires completed deals route");
-  assert.ok(salesPageContent.includes("/leads?tab=rejected"), "SalesDashboardPage wires rejected leads route");
+  assert.ok(!salesPageContent.includes("Meetings / Site Visits"), "SalesDashboardPage removed Meetings / Site Visits card");
+  assert.ok(!salesPageContent.includes("Closed & Finalized"), "SalesDashboardPage removed Closed & Finalized card");
+  assert.ok(!salesPageContent.includes("Closed & Disqualified"), "SalesDashboardPage removed Closed & Disqualified card");
+  assert.ok(!salesPageContent.includes("SalesKpiCards"), "SalesDashboardPage removed SalesKpiCards");
+  assert.ok(!salesPageContent.includes("MyDailyActivityScorecard"), "SalesDashboardPage removed MyDailyActivityScorecard");
+  assert.ok(salesPageContent.includes("SalesFollowUpManager"), "SalesDashboardPage mounts simplified SalesFollowUpManager");
+  assert.ok(salesPageContent.includes("includeSummary: false"), "SalesDashboardPage skips unnecessary summary endpoint");
+  assert.ok(salesPageContent.includes("includeFollowUpSchedule: true"), "SalesDashboardPage fetches simplified follow-up schedule");
 
-  const scorecardContent = fs.readFileSync(
-    path.join(__dirname, "../src/features/sales-dashboard/components/MyDailyActivityScorecard.tsx"),
+  const managerUiContent = fs.readFileSync(
+    path.join(__dirname, "../src/features/sales-dashboard/components/SalesFollowUpManager.tsx"),
     "utf-8"
   );
-  for (const route of [
-    "/activities?period=today",
-    "/activities?period=today&outcome=CONNECTED",
-    "/activities?period=today&outcome=CALL_BACK_REQUESTED",
-    "/leads?tab=active&stage=MEETING_PLAN",
-    "/completed-deals",
-    "/follow-ups/pending",
-  ]) {
-    assert.ok(scorecardContent.includes(route), `MyDailyActivityScorecard wires tile route: ${route}`);
+  for (const label of ["Pending Follow-ups", "Today's Follow-ups", "Future Follow-ups"]) {
+    assert.ok(managerUiContent.includes(label), `SalesFollowUpManager renders category: ${label}`);
   }
+  assert.ok(
+    managerUiContent.includes("/sales/leads/${item.enquiryId}/workflow"),
+    "SalesFollowUpManager wires direct workflow navigation route"
+  );
 
   const empContent = fs.readFileSync(path.join(__dirname, "../src/features/admin/EmployeeManagementPage.tsx"), "utf-8");
   assert.ok(empContent.includes("useSearchParams"), "EmployeeManagementPage uses useSearchParams");
@@ -236,4 +241,228 @@ test("Clickable Dashboard KPI Cards & URL Query Filter Sync", () => {
     "utf-8"
   );
   assert.ok(leadTableContent.includes("initialStageFilter?: string"), "NewLeadTable accepts initialStageFilter");
+});
+
+test("Admin Dashboard Layout: Lead Qualification appears directly below Future Leads (SalesFollowUpManager) and above Team Work & Call Accountability", () => {
+  const adminContent = fs.readFileSync(
+    path.join(__dirname, "../src/features/admin/AdminDashboardPage.tsx"),
+    "utf-8"
+  );
+
+  const followUpMgrPos = adminContent.indexOf("<SalesFollowUpManager");
+  const qualificationPos = adminContent.indexOf("<LeadQualificationTable");
+  const accountabilityPos = adminContent.indexOf("<TeamActivityAccountabilityPanel");
+
+  assert.ok(followUpMgrPos !== -1, "AdminDashboardPage renders SalesFollowUpManager");
+  assert.ok(qualificationPos !== -1, "AdminDashboardPage renders LeadQualificationTable");
+  assert.ok(accountabilityPos !== -1, "AdminDashboardPage renders TeamActivityAccountabilityPanel");
+  assert.ok(
+    followUpMgrPos < qualificationPos && qualificationPos < accountabilityPos,
+    "Lead Qualification must be positioned directly below SalesFollowUpManager (Future Leads) and before TeamActivityAccountabilityPanel"
+  );
+  assert.strictEqual(
+    adminContent.indexOf("<LeadQualificationTable", qualificationPos + 1),
+    -1,
+    "LeadQualificationTable must appear only once in AdminDashboardPage"
+  );
+});
+
+test("Admin Dashboard Follow-up Sections: Displays all 7 lead journey stages across Pending, Today's, and Future Leads", () => {
+  const adminContent = fs.readFileSync(
+    path.join(__dirname, "../src/features/admin/AdminDashboardPage.tsx"),
+    "utf-8"
+  );
+  assert.ok(
+    adminContent.includes('classificationMode: "manager_activity"') &&
+      adminContent.includes('classificationMode="manager_activity"'),
+    "AdminDashboardPage wires classificationMode manager_activity to getFollowUpSchedule and SalesFollowUpManager"
+  );
+  assert.ok(
+    adminContent.includes("sevenStageCounts"),
+    "AdminDashboardPage initializes sevenStageCounts in DEFAULT_ADMIN_SCHEDULE"
+  );
+
+  const schedule: SalesFollowUpScheduleData = {
+    businessTimezone: "Asia/Kolkata",
+    evaluatedAt: "2026-12-07T05:00:00.000Z",
+    counts: { pending: 7, today: 14, future: 7 },
+    sevenStageCounts: {
+      pending: {
+        connected: 1,
+        detailsShared: 1,
+        meetingPlanned: 1,
+        meetingDone: 1,
+        siteVisitPlanned: 1,
+        siteVisitDone: 1,
+        dealDone: 1,
+      },
+      today: {
+        connected: 2,
+        detailsShared: 2,
+        meetingPlanned: 2,
+        meetingDone: 2,
+        siteVisitPlanned: 2,
+        siteVisitDone: 2,
+        dealDone: 2,
+      },
+      future: {
+        connected: 1,
+        detailsShared: 1,
+        meetingPlanned: 1,
+        meetingDone: 1,
+        siteVisitPlanned: 1,
+        siteVisitDone: 1,
+        dealDone: 1,
+      },
+    },
+    pending: [],
+    today: [],
+    future: [],
+  };
+
+  const html = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      null,
+      React.createElement(SalesFollowUpManager, {
+        schedule,
+        viewerRole: "ADMIN",
+        classificationMode: "manager_activity",
+        isLoading: false,
+        onRefresh: () => {},
+      })
+    )
+  );
+
+  const stageKeys = [
+    "connected",
+    "details_shared",
+    "meeting_scheduled",
+    "meeting_done",
+    "site_visit_planned",
+    "site_visit_completed",
+    "deal_done",
+  ];
+  for (const bucket of ["pending", "today", "future"]) {
+    for (const key of stageKeys) {
+      assert.ok(
+        html.includes(`data-testid="followup-count-${bucket}-${key}"`),
+        `Admin SalesFollowUpManager renders ${bucket} stage ${key}`
+      );
+    }
+  }
+  for (const label of [
+    "Connected",
+    "Details Shared",
+    "Meeting Planned",
+    "Meeting Done",
+    "Site Visit Planned",
+    "Site Visit Done",
+    "Deal Done",
+  ]) {
+    assert.ok(html.includes(`>${label}<`), `Admin SalesFollowUpManager displays stage label ${label}`);
+  }
+});
+
+test("Admin Dashboard Team Work & Call Accountability: Initially displays max 5-6 employees with pagination while preserving ranking and summary metrics", () => {
+  const buildEmployee = (idx: number): EmployeeWorkSummary => ({
+    employeeId: `emp-${idx}`,
+    name: `Agent ${String(idx).padStart(2, "0")}`,
+    email: `agent${idx}@neuways.com`,
+    role: "SALES",
+    isActive: true,
+    managerId: null,
+    managerName: null,
+    totalCallsLogged: 20 - idx,
+    connectedCount: 5,
+    noAnswerBusyCount: 2,
+    switchedOffCount: 1,
+    callbackRequestedCount: 1,
+    meetingAgreedCount: 1,
+    notInterestedCount: 0,
+    meetingsScheduledCount: 1,
+    meetingsCompletedCount: 1,
+    meetingsCount: 2,
+    siteVisitsCompletedCount: 1,
+    dealsClosedCount: 1,
+    totalDealValue: 500000,
+    pendingOverdueCount: 0,
+    pendingTodayCount: 1,
+    totalActivitiesCount: 25 - idx,
+    lastActiveAt: "2026-12-07T04:00:00.000Z",
+    activityStatus: "ACTIVE_TODAY",
+  });
+
+  const twelveEmployees = Array.from({ length: 12 }, (_, i) => buildEmployee(i + 1));
+
+  const html = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      null,
+      React.createElement(TeamActivityAccountabilityPanel, {
+        viewerRole: "ADMIN",
+        initialReportData: {
+          employees: twelveEmployees,
+          managers: [],
+          summary: {
+            totalCallsLogged: 162,
+            connectedCount: 60,
+            unansweredCount: 36,
+            callbackRequestedCount: 12,
+            meetingsCount: 24,
+            siteVisitsCompletedCount: 12,
+            dealsClosedCount: 12,
+            totalDealValue: 6000000,
+            pendingOverdueCount: 0,
+            activeEmployeesCount: 12,
+            lowActivityEmployeesCount: 0,
+            inactiveEmployeesCount: 0,
+          },
+        },
+      })
+    )
+  );
+
+  // Extract rendered employee rows in tbody
+  const tbodyMatch = /<tbody[^>]*>([\s\S]*?)<\/tbody>/.exec(html);
+  assert.ok(tbodyMatch, "Accountability table tbody must render");
+  const rowMatches = tbodyMatch![1].match(/<tr\b/g) || [];
+  assert.ok(
+    rowMatches.length >= 1 && rowMatches.length <= 6,
+    `Must initially render max 5-6 employees (rendered ${rowMatches.length})`
+  );
+  assert.strictEqual(rowMatches.length, 5, "Initial display limits to 5 employees per page");
+
+  // Top 5 ranked employees appear; employee 6+ does not appear on page 1
+  for (let i = 1; i <= 5; i++) {
+    assert.ok(html.includes(`Agent ${String(i).padStart(2, "0")}`), `Page 1 includes Agent 0${i}`);
+  }
+  for (let i = 6; i <= 12; i++) {
+    assert.ok(!html.includes(`Agent ${String(i).padStart(2, "0")}`), `Page 1 excludes Agent ${i}`);
+  }
+
+  // Summary metrics across all 12 employees remain intact
+  assert.ok(html.includes("12 Active / 0 Idle"), "Header summary reflects all 12 employees");
+  assert.ok(html.includes("162"), "Summary KPI totalCallsLogged reflects all 12 employees");
+  assert.ok(html.includes('data-testid="team-accountability-pagination"'), "Renders pagination footer");
+  assert.ok(html.includes("12</strong> employees"), "Pagination shows total 12 employees");
+
+  // Small list (3 employees) renders all 3 without pagination footer
+  const smallHtml = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      null,
+      React.createElement(TeamActivityAccountabilityPanel, {
+        viewerRole: "ADMIN",
+        initialReportData: {
+          employees: twelveEmployees.slice(0, 3),
+          managers: [],
+          summary: null,
+        },
+      })
+    )
+  );
+  const smallRows = /<tbody[^>]*>([\s\S]*?)<\/tbody>/.exec(smallHtml)![1].match(/<tr\b/g) || [];
+  assert.strictEqual(smallRows.length, 3, "When <= 5 employees exist, renders all of them");
+  assert.ok(!smallHtml.includes('data-testid="team-accountability-pagination"'), "No pagination needed for <= 5 employees");
 });

@@ -26,6 +26,7 @@ export interface AssignAgentModalProps {
   onClose: () => void;
   onSuccess: () => void;
   currentManagerId?: string;
+  viewerRole?: 'MANAGER' | 'TEAM_LEADER';
 }
 
 const getLeadId = (lead: IEnquiry): string => (lead.id || (lead as any)._id || '').toString();
@@ -35,8 +36,13 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
   onClose,
   onSuccess,
   currentManagerId,
+  viewerRole = 'MANAGER',
 }) => {
+  const isTeamLeader = viewerRole === 'TEAM_LEADER';
   const [agents, setAgents] = useState<EligibleAgentSummary[]>([]);
+  const [teamLeaders, setTeamLeaders] = useState<EligibleAgentSummary[]>([]);
+  const [activeRosterTab, setActiveRosterTab] = useState<'AGENTS' | 'TEAM_LEADERS'>('AGENTS');
+  const [selectedSupervisorId, setSelectedSupervisorId] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
@@ -58,6 +64,7 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
       const res = await enquiryService.getTeamRoster();
       if (res.success && res.data) {
         setAgents(res.data.agents || []);
+        setTeamLeaders(res.data.teamLeaders || []);
       } else {
         setError(res.message || 'Failed to retrieve sales agents roster.');
       }
@@ -120,6 +127,8 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
       setLeadSearchTerm('');
       setOnboardingAgent(null);
       setSelectedLeadIds([]);
+      setSelectedSupervisorId('');
+      setActiveRosterTab('AGENTS');
       setSuccessMessage(null);
       setError(null);
     }
@@ -141,6 +150,7 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
   const handleStartOnboarding = (agent: EligibleAgentSummary) => {
     setOnboardingAgent(agent);
     setSelectedLeadIds([]);
+    setSelectedSupervisorId('');
     setLeadSearchTerm('');
     setError(null);
     setSuccessMessage(null);
@@ -173,7 +183,8 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
     try {
       const res = await enquiryService.assignAgentToTeam(
         onboardingAgent.id,
-        selectedLeadIds.length > 0 ? selectedLeadIds : undefined
+        selectedLeadIds.length > 0 ? selectedLeadIds : undefined,
+        !isTeamLeader && selectedSupervisorId ? selectedSupervisorId : undefined
       );
 
       if (res.success) {
@@ -230,7 +241,55 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
     }
   };
 
-  const filteredAgents = agents.filter((a) => {
+  const activeHierarchyTeamLeaders = useMemo(
+    () => teamLeaders.filter((tl) => tl.isAssignedToCurrentManager && tl.isTeamActive !== false && tl.isActive),
+    [teamLeaders]
+  );
+
+  const handleAssignTeamLeaderDirect = async (tl: EligibleAgentSummary) => {
+    setActionLoadingId(tl.id);
+    setError(null);
+    setSuccessMessage(null);
+    try {
+      const res = await enquiryService.assignAgentToTeam(tl.id);
+      if (res.success) {
+        setSuccessMessage(`Assigned Team Leader ${tl.name} under your management hierarchy.`);
+        await fetchRoster();
+        onSuccess();
+      } else {
+        setError(res.message || 'Failed to assign Team Leader.');
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error assigning Team Leader.');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleChangeAgentSupervisor = async (agent: EligibleAgentSummary, supervisorId: string) => {
+    setActionLoadingId(agent.id);
+    setError(null);
+    setSuccessMessage(null);
+    try {
+      const targetSupervisor = supervisorId || currentManagerId || 'me';
+      const res = await enquiryService.assignAgentToTeam(agent.id, undefined, targetSupervisor);
+      if (res.success) {
+        setSuccessMessage(`Updated reporting supervisor for ${agent.name}.`);
+        await fetchRoster();
+        onSuccess();
+      } else {
+        setError(res.message || 'Failed to update supervisor assignment.');
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error updating supervisor assignment.');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const activeRosterList = activeRosterTab === 'TEAM_LEADERS' ? teamLeaders : agents;
+
+  const filteredAgents = activeRosterList.filter((a) => {
     if (!searchTerm.trim()) return true;
     const term = searchTerm.toLowerCase();
     return a.name.toLowerCase().includes(term) || a.email.toLowerCase().includes(term);
@@ -301,6 +360,31 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
                   Ready for Onboarding
                 </span>
               </div>
+
+              {!isTeamLeader && activeHierarchyTeamLeaders.length > 0 && (
+                <div className="p-3.5 rounded-xl bg-surface-subtle/60 border border-edge space-y-1.5 text-xs">
+                  <label
+                    htmlFor="onboardingSupervisorSelect"
+                    className="block font-bold text-content-primary"
+                  >
+                    Assign Under Team Leader (Optional)
+                  </label>
+                  <select
+                    id="onboardingSupervisorSelect"
+                    value={selectedSupervisorId}
+                    onChange={(e) => setSelectedSupervisorId(e.target.value)}
+                    disabled={isSubmittingOnboarding}
+                    className="w-full px-3 py-2 rounded-lg border border-edge bg-surface-card text-xs text-content-primary focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
+                  >
+                    <option value="">Direct to Me (Manager)</option>
+                    {activeHierarchyTeamLeaders.map((tl) => (
+                      <option key={tl.id} value={tl.id}>
+                        {tl.name} ({tl.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="space-y-2.5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -417,9 +501,38 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
                 <ShieldAlert className="w-4 h-4 text-brand-primary shrink-0 mt-0.5" />
                 <div>
                   <span className="font-semibold">Team Assignment Rules: </span>
-                  Assign eligible, unassigned Sales Agents to your team (with optional initial leads) and manage team membership status. Cross-manager transfers require Administrator approval.
+                  {isTeamLeader
+                    ? 'Assign eligible, unassigned Sales Agents to your team (with optional initial leads) and manage team membership status.'
+                    : 'Assign eligible, unassigned Team Leaders or Sales Agents under your hierarchy, organize Sales Agents under your Team Leaders, and manage team membership status. Cross-manager transfers require Administrator approval.'}
                 </div>
               </div>
+
+              {!isTeamLeader && teamLeaders.length > 0 && (
+                <div className="flex items-center gap-2 border-b border-edge pb-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveRosterTab('AGENTS')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      activeRosterTab === 'AGENTS'
+                        ? 'bg-brand-primary text-white'
+                        : 'bg-surface-subtle text-content-secondary hover:bg-slate-200/70'
+                    }`}
+                  >
+                    Sales Agents ({agents.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveRosterTab('TEAM_LEADERS')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      activeRosterTab === 'TEAM_LEADERS'
+                        ? 'bg-amber-600 text-white'
+                        : 'bg-surface-subtle text-content-secondary hover:bg-slate-200/70'
+                    }`}
+                  >
+                    Team Leaders ({teamLeaders.length})
+                  </button>
+                </div>
+              )}
 
               {/* Search bar */}
               <div className="flex items-center gap-3">
@@ -466,7 +579,9 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
                     <table className="w-full text-left border-collapse text-xs">
                       <thead className="bg-surface-table-header border-b border-edge sticky top-0 z-10 text-[11px] font-bold text-content-muted uppercase tracking-wider">
                         <tr>
-                          <th scope="col" className="py-3 pl-4 pr-2">Sales Agent</th>
+                          <th scope="col" className="py-3 pl-4 pr-2">
+                            {activeRosterTab === 'TEAM_LEADERS' ? 'Team Leader' : 'Sales Agent'}
+                          </th>
                           <th scope="col" className="py-3 px-2">Team Membership</th>
                           <th scope="col" className="py-3 px-2">Membership Status</th>
                           <th scope="col" className="py-3 pl-2 pr-4 text-right">Action</th>
@@ -498,9 +613,37 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
 
                               <td className="py-3 px-2">
                                 {agent.isAssignedToCurrentManager ? (
-                                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-primary bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                                    Your Team
-                                  </span>
+                                  <div className="space-y-1">
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-primary bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+                                      Your Team
+                                    </span>
+                                    {!isTeamLeader &&
+                                      activeRosterTab === 'AGENTS' &&
+                                      activeHierarchyTeamLeaders.length > 0 && (
+                                        <div>
+                                          <select
+                                            aria-label={`Supervisor for ${agent.name}`}
+                                            value={
+                                              agent.managerRole === 'TEAM_LEADER' && agent.managerId
+                                                ? agent.managerId
+                                                : ''
+                                            }
+                                            onChange={(e) =>
+                                              handleChangeAgentSupervisor(agent, e.target.value)
+                                            }
+                                            disabled={isWorking}
+                                            className="mt-1 px-2 py-1 text-[10px] rounded border border-edge bg-surface-card text-content-primary"
+                                          >
+                                            <option value="">Direct (Manager)</option>
+                                            {activeHierarchyTeamLeaders.map((tl) => (
+                                              <option key={tl.id} value={tl.id}>
+                                                TL: {tl.name}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        </div>
+                                      )}
+                                  </div>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                                     Unassigned
@@ -530,11 +673,19 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
                                     size="sm"
                                     variant="primary"
                                     icon={<UserPlus className="w-3 h-3" />}
-                                    onClick={() => handleStartOnboarding(agent)}
+                                    onClick={() =>
+                                      activeRosterTab === 'TEAM_LEADERS'
+                                        ? handleAssignTeamLeaderDirect(agent)
+                                        : handleStartOnboarding(agent)
+                                    }
                                     disabled={isWorking || !agent.isActive}
                                     className="py-1 px-2.5 text-xs shadow-xs"
                                   >
-                                    Assign to My Team
+                                    {activeRosterTab === 'TEAM_LEADERS'
+                                      ? isWorking
+                                        ? 'Assigning...'
+                                        : 'Assign Team Leader'
+                                      : 'Assign to My Team'}
                                   </Button>
                                 )}
 

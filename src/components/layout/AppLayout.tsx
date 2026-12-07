@@ -1,10 +1,10 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 import { AppSidebar } from "./AppSidebar.js";
 import { AppHeader } from "./AppHeader.js";
 import { UserProfile } from "../../types/auth.types.js";
 import { useAuth } from "../../context/AuthContext.js";
-import { Info, LogOut, X } from "lucide-react";
+import { CheckCircle2, LogOut, X } from "lucide-react";
 import { Button } from "../ui/Button.js";
 import { ChangePasswordModal } from "../auth/ChangePasswordModal.js";
 import { NetworkRecoveryBanner } from "./NetworkRecoveryBanner.js";
@@ -13,7 +13,7 @@ export const AppLayout: React.FC = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [isOpenMobile, setIsOpenMobile] = useState<boolean>(false);
-  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState<boolean>(false);
 
   const currentUser: UserProfile = user || {
@@ -30,10 +30,16 @@ export const AppLayout: React.FC = () => {
     navigate("/login", { replace: true });
   };
 
-  const handleShowPlaceholderNotice = (featureName: string) => {
-    setNoticeMessage(
-      `"${featureName}" is part of the CRM roadmap and will be activated in an upcoming implementation phase. In Phase 1, only the Sales Agent Dashboard is operational.`,
-    );
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = window.setTimeout(() => setToastMessage(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [toastMessage]);
+
+  const handleShowPlaceholderNotice = (message: string) => {
+    const clean = typeof message === "string" ? message.trim() : "";
+    if (!clean) return;
+    setToastMessage(clean);
   };
 
   return (
@@ -70,45 +76,25 @@ export const AppLayout: React.FC = () => {
         </main>
       </div>
 
-      {/* Feature Notice Modal */}
-      {noticeMessage && (
+      {/* Non-blocking Toast Banner */}
+      {toastMessage && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/40 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
+          className="fixed top-4 right-4 z-50 max-w-sm w-full sm:w-auto bg-white border border-emerald-200 rounded-xl shadow-dropdown px-4 py-3 flex items-start gap-2.5 animate-in fade-in slide-in-from-top-2 duration-150"
+          role="status"
+          aria-live="polite"
         >
-          <div className="bg-surface-card border border-edge rounded-card shadow-dropdown max-w-md w-full p-4 sm:p-6 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-start gap-3">
-              <div className="p-2 bg-blue-50 text-brand-primary rounded-lg shrink-0">
-                <Info className="h-5 w-5" />
-              </div>
-              <div className="flex-1">
-                <h3 className="text-sm font-bold text-content-primary mb-1">
-                  Feature In Development
-                </h3>
-                <p className="text-xs text-content-secondary leading-relaxed">
-                  {noticeMessage}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setNoticeMessage(null)}
-                className="text-content-subtle hover:text-content-primary p-1 rounded-md"
-                aria-label="Dismiss notice"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="mt-5 flex justify-end">
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={() => setNoticeMessage(null)}
-              >
-                Understood
-              </Button>
-            </div>
-          </div>
+          <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+          <p className="text-xs font-medium text-content-primary leading-snug flex-1">
+            {toastMessage}
+          </p>
+          <button
+            type="button"
+            onClick={() => setToastMessage(null)}
+            className="text-content-subtle hover:text-content-primary p-0.5 rounded shrink-0 cursor-pointer"
+            aria-label="Dismiss toast notification"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 

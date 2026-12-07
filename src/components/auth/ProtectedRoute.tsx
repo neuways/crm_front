@@ -13,11 +13,11 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   allowedRoles,
   children,
 }) => {
-  const { isAuthenticated, isDemoMode, user, isLoading } = useAuth();
+  const { isAuthenticated, isDemoMode, user, isInitializing, isLoading } = useAuth();
   const location = useLocation();
 
   // If initial session verification is in flight, display loading indicator to avoid premature redirect
-  if (isLoading) {
+  if (isInitializing ?? isLoading) {
     return (
       <div className="min-h-screen bg-surface-page flex items-center justify-center p-4">
         <div className="flex flex-col items-center gap-3">
@@ -44,9 +44,13 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
   // If specific roles are required, verify role authorization
   if (allowedRoles && user && !isDemoMode && !allowedRoles.includes(user.role)) {
-    // If ADMIN or MANAGER attempts to navigate to a restricted route, redirect to authorized landing
+    // If ADMIN, MANAGER, or TEAM_LEADER attempts to navigate to a restricted route, redirect cleanly
     if (user.role === 'ADMIN' || user.role === 'MANAGER') {
       return <Navigate to="/authorized-landing" replace />;
+    }
+
+    if (user.role === 'TEAM_LEADER') {
+      return <Navigate to="/team-leader/dashboard" replace />;
     }
 
     // If SALES attempts to navigate to a MANAGER or ADMIN restricted route, redirect to Sales Dashboard
@@ -67,7 +71,15 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
             Your authenticated role (<span className="font-semibold">{user.role}</span>) does not have authorization to access this view.
           </p>
           <a
-            href={user.role === 'ADMIN' ? '/admin/dashboard' : user.role === 'MANAGER' ? '/manager/dashboard' : '/sales/dashboard'}
+            href={
+              user.role === 'ADMIN'
+                ? '/admin/dashboard'
+                : user.role === 'MANAGER'
+                ? '/manager/dashboard'
+                : user.role === 'TEAM_LEADER'
+                ? '/team-leader/dashboard'
+                : '/sales/dashboard'
+            }
             className="inline-flex items-center px-4 py-2 border border-transparent text-xs font-semibold rounded-md shadow-sm text-white bg-brand-primary hover:bg-brand-secondary focus:outline-none"
           >
             Go to My Dashboard

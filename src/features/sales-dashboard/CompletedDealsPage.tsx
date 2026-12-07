@@ -17,6 +17,7 @@ import { Card } from "../../components/ui/Card.js";
 import { Button } from "../../components/ui/Button.js";
 import { enquiryService } from "../../services/enquiry.service.js";
 import { IEnquiry, IDealDone, PaginationMeta } from "../../types/enquiry.types.js";
+import { LeadHierarchyDisplay } from "../../components/ui/LeadHierarchyDisplay.js";
 
 export const CompletedDealsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -226,7 +227,6 @@ export const CompletedDealsPage: React.FC = () => {
               ) : (
                 deals.map((deal) => {
                   const dealInfo: Partial<IDealDone> = deal.dealDone || {};
-                  const agent = (deal as any).assignedTo;
                   const confirmedDate = dealInfo.confirmedAt
                     ? new Date(dealInfo.confirmedAt).toLocaleDateString('en-IN', {
                         year: 'numeric',
@@ -309,13 +309,9 @@ export const CompletedDealsPage: React.FC = () => {
                         </div>
                       </td>
 
-                      {/* Sales Agent */}
+                      {/* Assigned Owner & Reporting Hierarchy */}
                       <td className="py-3.5 px-4 text-xs font-medium text-content-secondary">
-                        {agent?.name ? (
-                          <span className="text-content-primary font-semibold">{agent.name}</span>
-                        ) : (
-                          <span className="text-content-muted italic">Unassigned</span>
-                        )}
+                        <LeadHierarchyDisplay lead={deal} variant="stacked" unassignedText="Unassigned" />
                       </td>
 
                       {/* View Details Action */}

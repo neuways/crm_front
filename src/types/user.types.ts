@@ -23,7 +23,7 @@ export interface CreateEmployeeInput {
   name: string;
   email: string;
   phone?: string | null;
-  role: 'MANAGER' | 'SALES';
+  role: 'MANAGER' | 'TEAM_LEADER' | 'SALES';
   temporaryPassword: string;
   managerId?: string | null;
   propertyIds?: string[];
@@ -32,7 +32,7 @@ export interface CreateEmployeeInput {
 export interface UpdateEmployeeInput {
   name?: string;
   phone?: string | null;
-  role?: 'MANAGER' | 'SALES';
+  role?: 'MANAGER' | 'TEAM_LEADER' | 'SALES';
   managerId?: string | null;
   temporaryPassword?: string;
   propertyIds?: string[];

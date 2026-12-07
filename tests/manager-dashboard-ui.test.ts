@@ -101,16 +101,34 @@ test("Manager Components: ManagerDashboardPage and ManagerTeamPage exist and exp
   const dashboardContent = fs.readFileSync(dashboardPath, "utf-8");
   assert.ok(dashboardContent.includes("export const ManagerDashboardPage"), "ManagerDashboardPage is exported");
 
-  // Verify Overview components: 6 metric cards, pipeline breakdown, summary tables
-  assert.ok(dashboardContent.includes("Active Agents"), "Overview includes Active Agents metric card");
-  assert.ok(dashboardContent.includes("Active Leads"), "Overview includes Active Leads metric card");
-  assert.ok(dashboardContent.includes("Pending Tasks"), "Overview includes Pending Tasks metric card");
-  assert.ok(dashboardContent.includes("Future Tasks"), "Overview includes Future Tasks metric card");
-  assert.ok(dashboardContent.includes("Completed Deals"), "Overview includes Completed Deals metric card");
-  assert.ok(dashboardContent.includes("Rejected / Lost"), "Overview includes Rejected / Lost metric card");
+  // Verify simplified Manager Overview: removes legacy KPI cards & old tables, preserves pipeline, workload, qualification & follow-up sections
+  for (const removed of [
+    "Team Roster",
+    "Pipeline Portfolio",
+    "Needs Agent Assignment",
+    "Due / Overdue",
+    "Scheduled Calls",
+    "Deals Won",
+    "Dropped Leads",
+    "PendingFollowUpTable",
+    "FutureFollowUpTable",
+    "TeamActivityAccountabilityPanel",
+  ]) {
+    assert.ok(!dashboardContent.includes(removed), `ManagerDashboardPage removes ${removed}`);
+  }
   assert.ok(dashboardContent.includes("4-Stage Pipeline Workload"), "Overview includes 4-stage sequential breakdown");
-  assert.ok(dashboardContent.includes("PendingFollowUpTable"), "Overview includes PendingFollowUpTable");
-  assert.ok(dashboardContent.includes("FutureFollowUpTable"), "Overview includes FutureFollowUpTable");
+  assert.ok(dashboardContent.includes("Sales Team Workload Snapshot"), "Overview includes Sales Team Workload Snapshot");
+  assert.ok(dashboardContent.includes("<NewLeadTable"), "Overview includes dedicated team NewLeadTable");
+  assert.ok(dashboardContent.includes("onLeadClick={handleOpenLeadDetails}"), "Manager NewLeadTable opens lead details on customer name click");
+  assert.ok(!dashboardContent.includes("Log Call"), "ManagerDashboardPage contains no Log Call action inside New Leads");
+  assert.ok(dashboardContent.includes("LeadQualificationTable"), "Overview includes LeadQualificationTable");
+  assert.ok(dashboardContent.includes("SalesFollowUpManager"), "Overview includes simplified SalesFollowUpManager");
+  assert.ok(dashboardContent.includes("New Lead"), "Overview includes + New Lead button");
+  assert.ok(
+    dashboardContent.indexOf("<NewLeadTable") < dashboardContent.indexOf("<SalesFollowUpManager") &&
+      dashboardContent.indexOf("<SalesFollowUpManager") < dashboardContent.indexOf("<LeadQualificationTable"),
+    "ManagerDashboardPage places New Leads Table immediately above Pending/Today/Future Follow-up sections and Lead Qualification"
+  );
 
   const teamPath = path.join(__dirname, "../src/features/manager/ManagerTeamPage.tsx");
   assert.ok(fs.existsSync(teamPath), "ManagerTeamPage.tsx must exist");
@@ -255,8 +273,32 @@ test("Manager Lead Assignment Enhancements: ReassignLeadModal, AssignLeadsPage &
     path.join(__dirname, "../src/features/sales-dashboard/components/NewLeadTable.tsx"),
     "utf-8"
   );
-  assert.ok(!newLeadTableContent.includes("onReassignClick") && !newLeadTableContent.includes("onBulkReassignClick"), "NewLeadTable removes Reassign action and bulk-reassign bar");
-  assert.ok(newLeadTableContent.includes("Log Call") && newLeadTableContent.includes("Follow-up"), "NewLeadTable preserves Log Call and Follow-up actions");
+  assert.ok(
+    !newLeadTableContent.includes("onReassignClick") &&
+      !newLeadTableContent.includes("onBulkReassignClick") &&
+      !newLeadTableContent.includes("Log Call"),
+    "NewLeadTable keeps legacy Reassign bar & Log Call removed"
+  );
+  assert.ok(
+    newLeadTableContent.includes("onFollowUpClick") &&
+      newLeadTableContent.includes("Follow-up") &&
+      newLeadTableContent.includes("canAssignLeads") &&
+      newLeadTableContent.includes("Assign Lead") &&
+      newLeadTableContent.includes("handleLeadOpen"),
+    "NewLeadTable restores Follow-up button, adds role-scoped Assign Lead action, and links customer name to lead details"
+  );
+
+  const mgrDashContent = fs.readFileSync(
+    path.join(__dirname, "../src/features/manager/ManagerDashboardPage.tsx"),
+    "utf-8"
+  );
+  assert.ok(
+    mgrDashContent.includes("onFollowUpClick") &&
+      mgrDashContent.includes("onAssignLeadClick={handleOpenAssignFromNewLead}") &&
+      mgrDashContent.includes("QuickCallLogModal") &&
+      mgrDashContent.includes("AssignLeadModal"),
+    "ManagerDashboardPage wires both Follow-up (QuickCallLogModal) and Assign Lead (AssignLeadModal) on New Leads"
+  );
 
   const unassignedTableContent = fs.readFileSync(
     path.join(__dirname, "../src/features/leads/components/UnassignedLeadTable.tsx"),

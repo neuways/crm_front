@@ -128,7 +128,7 @@ test('Bulk Data Upload Navigation Buttons: Rendered beside New Lead Enquiry on a
   // 2. Manager Dashboard
   const managerPath = path.join(CLIENT_SRC, 'features/manager/ManagerDashboardPage.tsx');
   const managerContent = fs.readFileSync(managerPath, 'utf-8');
-  assert.ok(managerContent.includes('New Team Lead'), 'Manager Dashboard contains New Team Lead button');
+  assert.ok(managerContent.includes('New Lead'), 'Manager Dashboard contains New Lead button');
   assert.ok(managerContent.includes('Bulk Data Upload'), 'Manager Dashboard contains Bulk Data Upload button');
   assert.ok(managerContent.includes('/bulk-upload'), 'Manager Dashboard button navigates to /bulk-upload');
   assert.ok(managerContent.includes('Excel / CSV'), 'Manager Dashboard button includes Excel / CSV label');

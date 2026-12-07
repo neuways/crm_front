@@ -20,6 +20,7 @@ import {
 import { Button } from "../../components/ui/Button.js";
 import { enquiryService } from "../../services/enquiry.service.js";
 import { IEnquiry, IDealDone } from "../../types/enquiry.types.js";
+import { resolveLeadHierarchyDisplay } from "../../utils/leadHierarchy.js";
 
 export const CompletedDealDetailPage: React.FC = () => {
   const { dealId } = useParams<{ dealId: string }>();
@@ -233,42 +234,73 @@ export const CompletedDealDetailPage: React.FC = () => {
           )}
         </div>
 
-        {/* Assigned Sales Agent Card */}
-        <div className="bg-surface-card border border-edge rounded-card p-6 shadow-xs space-y-4">
-          <div className="flex items-center gap-2.5 pb-3 border-b border-edge">
-            <div className="p-2 bg-blue-50 text-brand-primary rounded-lg">
-              <User className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-content-primary">Assigned Sales Agent</h2>
-              <span className="text-[11px] text-content-muted">Owner of this client record</span>
-            </div>
-          </div>
+        {/* Assigned Owner & Reporting Hierarchy Card */}
+        {(() => {
+          const dealHierarchy = resolveLeadHierarchyDisplay(deal);
+          const ownerRoleLabel =
+            agent?.role === "TEAM_LEADER"
+              ? "Team Leader"
+              : agent?.role === "MANAGER"
+              ? "Manager"
+              : agent?.role === "ADMIN"
+              ? "Admin"
+              : "Sales Agent";
+          return (
+            <div className="bg-surface-card border border-edge rounded-card p-6 shadow-xs space-y-4">
+              <div className="flex items-center gap-2.5 pb-3 border-b border-edge">
+                <div className="p-2 bg-blue-50 text-brand-primary rounded-lg">
+                  <User className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-content-primary">
+                    {dealHierarchy.primaryOwnerLabel || "Assigned Owner"}
+                  </h2>
+                  <span className="text-[11px] text-content-muted">Ownership &amp; reporting hierarchy</span>
+                </div>
+              </div>
 
-          <div className="space-y-3">
-            <div>
-              <span className="text-[11px] font-semibold text-content-muted block">Agent Name</span>
-              <span className="text-sm font-bold text-content-primary">
-                {agent?.name || "Unassigned"}
-              </span>
+              <div className="space-y-3">
+                <div>
+                  <span className="text-[11px] font-semibold text-content-muted block">Owner Name</span>
+                  <span className="text-sm font-bold text-content-primary">
+                    {dealHierarchy.assignedUserName || agent?.name || "Unassigned"}
+                  </span>
+                </div>
+                {dealHierarchy.teamLeaderName && (
+                  <div>
+                    <span className="text-[11px] font-semibold text-content-muted block">Reporting Team Leader</span>
+                    <span className="text-xs font-semibold text-amber-800">
+                      TL: {dealHierarchy.teamLeaderName}
+                    </span>
+                  </div>
+                )}
+                {dealHierarchy.managerName && (
+                  <div>
+                    <span className="text-[11px] font-semibold text-content-muted block">Reporting Manager</span>
+                    <span className="text-xs font-semibold text-indigo-800">
+                      Manager: {dealHierarchy.managerName}
+                    </span>
+                  </div>
+                )}
+                <div>
+                  <span className="text-[11px] font-semibold text-content-muted block">Email Address</span>
+                  <span className="text-xs font-mono text-content-secondary">
+                    {agent?.email || "No email on record"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[11px] font-semibold text-content-muted block">Organization Role</span>
+                  <span className="inline-block mt-0.5 px-2.5 py-0.5 bg-blue-50 text-brand-primary font-semibold text-xs rounded-full border border-blue-200">
+                    {ownerRoleLabel}
+                  </span>
+                </div>
+                <div className="pt-2 border-t border-edge text-[11px] text-content-muted">
+                  Record managed with strict role-based access control.
+                </div>
+              </div>
             </div>
-            <div>
-              <span className="text-[11px] font-semibold text-content-muted block">Email Address</span>
-              <span className="text-xs font-mono text-content-secondary">
-                {agent?.email || "No email on record"}
-              </span>
-            </div>
-            <div>
-              <span className="text-[11px] font-semibold text-content-muted block">Organization Role</span>
-              <span className="inline-block mt-0.5 px-2.5 py-0.5 bg-blue-50 text-brand-primary font-semibold text-xs rounded-full border border-blue-200">
-                {agent?.role || "SALES"}
-              </span>
-            </div>
-            <div className="pt-2 border-t border-edge text-[11px] text-content-muted">
-              Record managed with strict role-based access control.
-            </div>
-          </div>
-        </div>
+          );
+        })()}
       </div>
 
       {/* -------------------------------------------------------------

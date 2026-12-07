@@ -15,19 +15,22 @@ const API_BASE_URL =
 class ApiClient {
   private onUnauthorizedHandler?: () => void;
   private inMemoryToken: string | null = null;
+  private inflightGets = new Map<string, Promise<ApiResponse<any>>>();
 
   setToken(token: string | null) {
     this.inMemoryToken = token;
+    this.inflightGets.clear();
   }
 
   setUnauthorizedHandler(handler: () => void) {
     this.onUnauthorizedHandler = handler;
   }
 
-  private getHeaders(): HeadersInit {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
+  private getHeaders(includeJsonContentType = true): HeadersInit {
+    const headers: Record<string, string> = {};
+    if (includeJsonContentType) {
+      headers['Content-Type'] = 'application/json';
+    }
 
     const token =
       this.inMemoryToken ||
@@ -42,81 +45,100 @@ class ApiClient {
   }
 
   async get<T>(endpoint: string): Promise<ApiResponse<T>> {
-    try {
-      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-        method: 'GET',
-        headers: this.getHeaders(),
-        credentials: 'include',
-      });
+    const headers = this.getHeaders(false) as Record<string, string>;
+    const authScope = headers['Authorization'] || '';
+    const requestKey = `${authScope}::${endpoint}`;
 
-      let data: any = {};
+    const existing = this.inflightGets.get(requestKey);
+    if (existing) {
+      return existing as Promise<ApiResponse<T>>;
+    }
+
+    const requestPromise = (async (): Promise<ApiResponse<T>> => {
       try {
-        data = await response.json();
-      } catch {
-        // Non-JSON response
-      }
+        const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+          method: 'GET',
+          headers,
+          credentials: 'include',
+        });
 
-      if (!response.ok) {
-        if (response.status === 401 && !endpoint.includes('/auth/login') && !endpoint.includes('/auth/me') && !endpoint.includes('/auth/logout')) {
-          this.onUnauthorizedHandler?.();
-        } else if (response.status === 403 && data?.error === 'PasswordChangeRequired') {
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('nueways:password-change-required'));
+        let data: any = {};
+        try {
+          data = await response.json();
+        } catch {
+          // Non-JSON response
+        }
+
+        if (!response.ok) {
+          if (response.status === 401 && !endpoint.includes('/auth/login') && !endpoint.includes('/auth/me') && !endpoint.includes('/auth/logout')) {
+            this.onUnauthorizedHandler?.();
+          } else if (response.status === 403 && data?.error === 'PasswordChangeRequired') {
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('nueways:password-change-required'));
+            }
+          } else if (response.status === 502 || response.status === 503) {
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('nueways:network-offline', { detail: { statusCode: response.status, endpoint } }));
+            }
           }
-        } else if (response.status === 502 || response.status === 503) {
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('nueways:network-offline', { detail: { statusCode: response.status, endpoint } }));
-          }
+
+          return {
+            success: false,
+            statusCode: response.status,
+            error:
+              data?.error ||
+              (response.status === 401
+                ? 'Unauthorized'
+                : response.status === 403
+                ? 'Forbidden'
+                : response.status === 409
+                ? 'Conflict'
+                : response.status === 503
+                ? 'DatabaseUnavailable'
+                : 'HTTP Error'),
+            message:
+              data?.message ||
+              `Request failed with HTTP status ${response.status}`,
+            data: data?.data,
+            isDuplicate: Boolean(data?.isDuplicate),
+            duplicateType: data?.duplicateType,
+            isRedFlag: Boolean(data?.isRedFlag || data?.data?.isRedFlag),
+            previousEnquiry: data?.previousEnquiry || data?.data?.previousEnquiry,
+          };
+        }
+
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('nueways:network-online', { detail: { endpoint } }));
         }
 
         return {
-          success: false,
+          success: data?.success !== false,
           statusCode: response.status,
-          error:
-            data?.error ||
-            (response.status === 401
-              ? 'Unauthorized'
-              : response.status === 403
-              ? 'Forbidden'
-              : response.status === 409
-              ? 'Conflict'
-              : response.status === 503
-              ? 'DatabaseUnavailable'
-              : 'HTTP Error'),
+          ...data,
+        };
+      } catch (err: unknown) {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('nueways:network-offline', { detail: { statusCode: 0, error: err, endpoint } }));
+        }
+        return {
+          success: false,
+          statusCode: 0,
+          error: 'Network Error',
           message:
-            data?.message ||
-            `Request failed with HTTP status ${response.status}`,
-          data: data?.data,
-          isDuplicate: Boolean(data?.isDuplicate),
-          duplicateType: data?.duplicateType,
-          isRedFlag: Boolean(data?.isRedFlag || data?.data?.isRedFlag),
-          previousEnquiry: data?.previousEnquiry || data?.data?.previousEnquiry,
+            err instanceof Error
+              ? err.message
+              : 'Unable to connect to Nueways backend server.',
         };
       }
+    })();
 
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('nueways:network-online', { detail: { endpoint } }));
+    this.inflightGets.set(requestKey, requestPromise);
+    requestPromise.finally(() => {
+      if (this.inflightGets.get(requestKey) === requestPromise) {
+        this.inflightGets.delete(requestKey);
       }
-
-      return {
-        success: data?.success !== false,
-        statusCode: response.status,
-        ...data,
-      };
-    } catch (err: unknown) {
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('nueways:network-offline', { detail: { statusCode: 0, error: err, endpoint } }));
-      }
-      return {
-        success: false,
-        statusCode: 0,
-        error: 'Network Error',
-        message:
-          err instanceof Error
-            ? err.message
-            : 'Unable to connect to Nueways backend server.',
-      };
-    }
+    });
+    return requestPromise;
   }
 
   async post<T, B = unknown>(
@@ -362,7 +384,7 @@ class ApiClient {
     try {
       const response = await fetch(`${API_BASE_URL}${endpoint}`, {
         method: 'DELETE',
-        headers: this.getHeaders(),
+        headers: this.getHeaders(false),
         credentials: 'include',
       });
 

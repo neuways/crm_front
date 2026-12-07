@@ -21,8 +21,29 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPasswords, setShowPasswords] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSkipping, setIsSkipping] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+
+  const handleSkip = async () => {
+    setErrorMessage(null);
+    setIsSkipping(true);
+    try {
+      const res = await authService.skipPasswordChange();
+      if (!res.success) {
+        setErrorMessage(res.message || res.error || 'Failed to skip password setup.');
+        return;
+      }
+      clearMustChangePassword(res.data?.token);
+      if (onClose) {
+        onClose();
+      }
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'An unexpected error occurred.');
+    } finally {
+      setIsSkipping(false);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -169,12 +190,25 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
             </div>
 
             <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-edge">
-              {!isMandatory && onClose && (
-                <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
-                  Cancel
+              {isMandatory ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSkip}
+                  disabled={isSubmitting}
+                  isLoading={isSkipping}
+                >
+                  Skip for Now
                 </Button>
+              ) : (
+                onClose && (
+                  <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
+                    Cancel
+                  </Button>
+                )
               )}
-              <Button type="submit" variant="primary" size="sm" isLoading={isSubmitting}>
+              <Button type="submit" variant="primary" size="sm" isLoading={isSubmitting} disabled={isSkipping}>
                 Save New Password
               </Button>
             </div>

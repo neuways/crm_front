@@ -5,6 +5,7 @@ export interface TableFilterState {
   stage: string;
   status: string;
   agent: string;
+  project?: string;
   followUp: string;
   outcome?: string;
 }
@@ -162,6 +163,13 @@ export const matchesTableFilters = (lead: NewLeadItem, filters: TableFilterState
     } else {
       if (lead.assignedTo?.name !== filters.agent) return false;
     }
+  }
+
+  // 3b. Project Filter
+  if (filters.project && filters.project !== 'ALL') {
+    const targetProject = filters.project.trim().toLowerCase();
+    const leadProject = (lead.projectName || '').trim().toLowerCase();
+    if (!leadProject || leadProject !== targetProject) return false;
   }
 
   // 4. Follow-up Date Filter

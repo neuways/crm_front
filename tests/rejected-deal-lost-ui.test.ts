@@ -55,9 +55,9 @@ test('REQ-36 UI: LeadWorkflowPage implements separate Rejected and Deal Lost act
   // Mandatory Remarks requirement
   assert.ok(content.includes('Mandatory remarks required'), 'Mandatory remarks indicator displayed in dialog');
 
-  // Step 4 Actions: Finalize Deal Done and Mark Deal Lost are separate
-  assert.ok(content.includes('Finalize & Confirm Deal Done'), 'Step 4 retains Finalize Deal Done action');
-  assert.ok(content.includes('Mark Deal as Lost'), 'Step 4 provides dedicated Mark Deal as Lost button');
+  // Sequential Workflow Pipeline & Step 4 removed
+  assert.ok(!content.includes('Finalize & Confirm Deal Done'), 'Sequential Step 4 Deal Done button is removed from LeadWorkflowPage');
+  assert.ok(!content.includes('Mark Deal as Lost'), 'Sequential Step 4 Mark Deal as Lost button is removed while header Mark as Deal Lost action remains');
 
   // Distinct Closed Card Banners
   assert.ok(content.includes('closureType === \'DEAL_LOST\''), 'Renders dedicated styling for DEAL_LOST leads');

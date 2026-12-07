@@ -14,6 +14,7 @@ import { AddEmployeePage } from '../features/admin/AddEmployeePage.js';
 import { AdminDashboardPage } from '../features/admin/AdminDashboardPage.js';
 import { ManagerDashboardPage } from '../features/manager/ManagerDashboardPage.js';
 import { ManagerTeamPage } from '../features/manager/ManagerTeamPage.js';
+import { ManagerPendingFollowUpsPage } from '../features/manager/ManagerPendingFollowUpsPage.js';
 import { LeadsPage } from '../features/leads/LeadsPage.js';
 import { PendingFollowUpsPage } from '../features/follow-ups/PendingFollowUpsPage.js';
 import { FutureFollowUpsPage } from '../features/follow-ups/FutureFollowUpsPage.js';
@@ -23,7 +24,8 @@ import { DuplicateDataPage } from '../features/duplicate-data/DuplicateDataPage.
 import { BulkUploadPage } from '../features/bulk-upload/BulkUploadPage.js';
 
 export const AppRoutes: React.FC = () => {
-  const { isAuthenticated, isDemoMode, user, isLoading } = useAuth();
+  const { isAuthenticated, isDemoMode, user, isInitializing, isLoading } = useAuth();
+  const isCheckingSession = isInitializing ?? isLoading;
 
   // Root redirect destination for authenticated employees
   const getRootDestination = () => {
@@ -32,6 +34,9 @@ export const AppRoutes: React.FC = () => {
     }
     if (user?.role === 'MANAGER') {
       return '/manager/dashboard';
+    }
+    if (user?.role === 'TEAM_LEADER') {
+      return '/team-leader/dashboard';
     }
     return '/sales/dashboard';
   };
@@ -42,7 +47,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/login"
         element={
-          isLoading ? (
+          isCheckingSession ? (
             <div className="min-h-screen bg-surface-page flex items-center justify-center p-4">
               <div className="flex flex-col items-center gap-3">
                 <div className="w-8 h-8 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
@@ -97,6 +102,14 @@ export const AppRoutes: React.FC = () => {
         <Route path="leads" element={<LeadsPage />} />
         <Route path="sales/leads" element={<LeadsPage />} />
         <Route path="follow-ups/pending" element={<PendingFollowUpsPage />} />
+        <Route
+          path="sales/follow-ups/pending"
+          element={
+            <ProtectedRoute allowedRoles={['SALES']}>
+              <PendingFollowUpsPage />
+            </ProtectedRoute>
+          }
+        />
         <Route path="follow-ups/future" element={<FutureFollowUpsPage />} />
         <Route path="activities" element={<ActivitiesTimelinePage />} />
         <Route path="notifications" element={<NotificationsPage />} />
@@ -151,6 +164,22 @@ export const AppRoutes: React.FC = () => {
           element={
             <ProtectedRoute allowedRoles={['ADMIN']}>
               <LeadWorkflowPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="admin/follow-ups/pending"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <PendingFollowUpsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="admin/follow-ups/future"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <FutureFollowUpsPage />
             </ProtectedRoute>
           }
         />
@@ -240,7 +269,7 @@ export const AppRoutes: React.FC = () => {
           path="manager/follow-ups/pending"
           element={
             <ProtectedRoute allowedRoles={['MANAGER']}>
-              <PendingFollowUpsPage />
+              <ManagerPendingFollowUpsPage />
             </ProtectedRoute>
           }
         />
@@ -288,6 +317,112 @@ export const AppRoutes: React.FC = () => {
           path="manager/activities/:leadId"
           element={
             <ProtectedRoute allowedRoles={['MANAGER']}>
+              <ActivitiesTimelinePage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Team Leader Dashboard & Team Management Routes (TEAM_LEADER only — reuses Manager dashboard UI) */}
+        <Route
+          path="team-leader/dashboard"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+              <ManagerDashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="team-leader/overview"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+              <ManagerDashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="team-leader/team"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+              <ManagerTeamPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="team-leader/assign-leads"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+              <Navigate to="/team-leader/leads" replace />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="team-leader/leads"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+              <LeadsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="team-leader/leads/:leadId/workflow"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+              <LeadWorkflowPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="team-leader/follow-ups/pending"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+              <ManagerPendingFollowUpsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="team-leader/follow-ups/future"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+              <FutureFollowUpsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="team-leader/completed-deals"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+              <CompletedDealsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="team-leader/completed-deals/:dealId"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+              <CompletedDealDetailPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="team-leader/rejected-deals"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+              <LeadsPage defaultTab="REJECTED" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="team-leader/activities"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+              <ActivitiesTimelinePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="team-leader/activities/:leadId"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
               <ActivitiesTimelinePage />
             </ProtectedRoute>
           }

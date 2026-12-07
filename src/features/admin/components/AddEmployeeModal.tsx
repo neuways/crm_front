@@ -12,6 +12,7 @@ export interface AddEmployeeModalProps {
   isOpen: boolean;
   onClose: () => void;
   managers?: EmployeeProfile[];
+  teamLeaders?: EmployeeProfile[];
   onEmployeeCreated: (employee: EmployeeProfile) => void;
 }
 
@@ -19,6 +20,7 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
   isOpen,
   onClose,
   managers = [],
+  teamLeaders = [],
   onEmployeeCreated,
 }) => {
   const { user: currentUser } = useAuth();
@@ -26,7 +28,7 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [phoneError, setPhoneError] = useState<string | null>(null);
-  const [role, setRole] = useState<'MANAGER' | 'SALES'>('SALES');
+  const [role, setRole] = useState<'MANAGER' | 'TEAM_LEADER' | 'SALES'>('SALES');
   const [managerId, setManagerId] = useState<string>('');
   const [propertyIds, setPropertyIds] = useState<string[]>([]);
   const [temporaryPassword, setTemporaryPassword] = useState('');
@@ -109,13 +111,22 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
 
     setIsSubmitting(true);
     try {
+      let resolvedManagerId: string | null = null;
+      if (role === 'TEAM_LEADER') {
+        resolvedManagerId =
+          managerId && managerId !== 'UNASSIGNED' ? managerId : null;
+      } else if (role === 'SALES') {
+        resolvedManagerId =
+          managerId === 'UNASSIGNED' ? null : managerId || currentUser?.id || null;
+      }
+
       const payload: CreateEmployeeInput = {
         name: trimmedName,
         email: trimmedEmail,
         phone: trimmedPhone,
         role,
         temporaryPassword,
-        managerId: role === 'SALES' ? (managerId || currentUser?.id || null) : null,
+        managerId: resolvedManagerId,
         propertyIds: role === 'SALES' ? propertyIds : undefined,
       };
 
@@ -172,7 +183,7 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
               <p className="text-xs text-content-muted">
                 {createdEmployee
                   ? 'Credentials ready for secure out-of-band delivery'
-                  : 'Grant CRM access to a Sales Agent or Manager'}
+                  : 'Grant CRM access to a Sales Agent, Team Leader, or Manager'}
               </p>
             </div>
           </div>
@@ -367,7 +378,7 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
               <label className="block text-xs font-semibold text-content-primary mb-1.5">
                 Role Assignment <span className="text-status-danger">*</span>
               </label>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <label
                   className={`flex flex-col p-3 border rounded-xl cursor-pointer transition-all ${
                     role === 'SALES'
@@ -382,12 +393,41 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
                       name="role"
                       value="SALES"
                       checked={role === 'SALES'}
-                      onChange={() => setRole('SALES')}
+                      onChange={() => {
+                        setRole('SALES');
+                        setManagerId('');
+                      }}
                       className="text-brand-primary focus:ring-brand-primary"
                     />
                   </div>
                   <span className="text-[11px] text-content-muted">
-                    Sales Agent dashboard, pipeline follow-ups & lead management.
+                    Sales Agent pipeline follow-ups & lead management.
+                  </span>
+                </label>
+
+                <label
+                  className={`flex flex-col p-3 border rounded-xl cursor-pointer transition-all ${
+                    role === 'TEAM_LEADER'
+                      ? 'border-brand-primary bg-blue-50/50 ring-1 ring-brand-primary'
+                      : 'border-edge hover:bg-surface-subtle'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-bold text-content-primary">TEAM LEADER</span>
+                    <input
+                      type="radio"
+                      name="role"
+                      value="TEAM_LEADER"
+                      checked={role === 'TEAM_LEADER'}
+                      onChange={() => {
+                        setRole('TEAM_LEADER');
+                        setManagerId('');
+                      }}
+                      className="text-brand-primary focus:ring-brand-primary"
+                    />
+                  </div>
+                  <span className="text-[11px] text-content-muted">
+                    Sales team squad lead, lead allocation & team monitoring.
                   </span>
                 </label>
 
@@ -405,12 +445,15 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
                       name="role"
                       value="MANAGER"
                       checked={role === 'MANAGER'}
-                      onChange={() => setRole('MANAGER')}
+                      onChange={() => {
+                        setRole('MANAGER');
+                        setManagerId('');
+                      }}
                       className="text-brand-primary focus:ring-brand-primary"
                     />
                   </div>
                   <span className="text-[11px] text-content-muted">
-                    Team supervision, lead assignment & manager analytics.
+                    Hierarchy supervision, TL organization & analytics.
                   </span>
                 </label>
               </div>
@@ -423,11 +466,36 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
               </div>
             </div>
 
-            {/* Assigned Manager Dropdown (Only for Sales Agents) */}
-            {role === 'SALES' && (
+            {/* Assigned Manager / Supervisor Dropdown */}
+            {role === 'TEAM_LEADER' && (
               <div>
                 <label className="block text-xs font-semibold text-content-primary mb-1">
                   Assign to Manager (Supervisor)
+                </label>
+                <select
+                  value={managerId}
+                  onChange={(e) => setManagerId(e.target.value)}
+                  className="w-full px-3 py-2 bg-surface-card border border-edge rounded-lg text-xs text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                >
+                  <option value="">Unassigned (Available for Manager Assignment)</option>
+                  {managers
+                    .filter((m) => m.isActive && m.role === 'MANAGER')
+                    .map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} ({m.email})
+                      </option>
+                    ))}
+                </select>
+                <span className="text-[10px] text-content-muted mt-1 block">
+                  Assign this Team Leader under a Manager, or leave unassigned so an active Manager can claim them later.
+                </span>
+              </div>
+            )}
+
+            {role === 'SALES' && (
+              <div>
+                <label className="block text-xs font-semibold text-content-primary mb-1">
+                  Assign to Team Leader / Manager (Supervisor)
                 </label>
                 <select
                   value={managerId}
@@ -439,16 +507,35 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
                       ? `Direct Admin — ${currentUser.name} (Reports to Admin)`
                       : 'Direct Admin (Reports to Admin)'}
                   </option>
-                  {managers
-                    .filter((m) => m.isActive && m.role === 'MANAGER')
-                    .map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} ({m.email})
-                      </option>
-                    ))}
+                  <option value="UNASSIGNED">
+                    Unassigned (Available for Team Leader / Manager Assignment)
+                  </option>
+                  {teamLeaders.some((tl) => tl.isActive && tl.role === 'TEAM_LEADER') && (
+                    <optgroup label="Team Leaders (Recommended Hierarchy)">
+                      {teamLeaders
+                        .filter((tl) => tl.isActive && tl.role === 'TEAM_LEADER')
+                        .map((tl) => (
+                          <option key={tl.id} value={tl.id}>
+                            {tl.name}
+                            {tl.managerName ? ` — under ${tl.managerName}` : ''} ({tl.email})
+                          </option>
+                        ))}
+                    </optgroup>
+                  )}
+                  {managers.some((m) => m.isActive && m.role === 'MANAGER') && (
+                    <optgroup label="Managers (Direct Supervision)">
+                      {managers
+                        .filter((m) => m.isActive && m.role === 'MANAGER')
+                        .map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} ({m.email})
+                          </option>
+                        ))}
+                    </optgroup>
+                  )}
                 </select>
                 <span className="text-[10px] text-content-muted mt-1 block">
-                  Select a reporting manager, or leave as Direct Admin to assign this sales agent directly under Admin oversight.
+                  Assign under a Team Leader, Manager, Unassigned pool, or leave as Direct Admin.
                 </span>
               </div>
             )}

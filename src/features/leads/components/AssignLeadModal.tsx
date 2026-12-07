@@ -15,6 +15,10 @@ import { Button } from '../../../components/ui/Button.js';
 import { enquiryService } from '../../../services/enquiry.service.js';
 import { IEnquiry, EligibleAgentSummary } from '../../../types/enquiry.types.js';
 import { UserProfile } from '../../../types/auth.types.js';
+import {
+  ASSIGNMENT_LOCKED_MESSAGE,
+  isLeadAssignmentLockedForSupervisor,
+} from '../../../utils/leadAssignment.js';
 
 export interface AssignLeadModalProps {
   isOpen: boolean;
@@ -37,69 +41,153 @@ export const AssignLeadModal: React.FC<AssignLeadModalProps> = ({
   const [isLoadingAgents, setIsLoadingAgents] = useState<boolean>(true);
   const [assignmentMethod, setAssignmentMethod] = useState<'MANUAL' | 'ROUND_ROBIN'>('MANUAL');
   const [selectedAgentId, setSelectedAgentId] = useState<string>('');
+  const [reassignmentReason, setReassignmentReason] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const isSupervisor = currentUser.role === 'MANAGER' || currentUser.role === 'TEAM_LEADER';
+  const hasLockedSelectedLead =
+    isSupervisor && selectedLeads.some((lead) => isLeadAssignmentLockedForSupervisor(lead, currentUser));
 
   const fetchRoster = useCallback(async () => {
     setIsLoadingAgents(true);
     setError(null);
     try {
-      const res = await enquiryService.getTeamRoster();
+      const [res, managersRes] = await Promise.all([
+        enquiryService.getTeamRoster(),
+        currentUser.role === 'ADMIN'
+          ? enquiryService.getActiveManagers().catch(() => null)
+          : Promise.resolve(null),
+      ]);
       if (res.success && res.data) {
-        let agentList = res.data.agents || [];
-        // Role-based filtering:
-        // Manager can only assign to active agents currently in their own team
+        const rawAgents = res.data.agents || [];
+        const rawTeamLeaders = res.data.teamLeaders || [];
+        let eligibleRoster: EligibleAgentSummary[] = [];
+
         if (currentUser.role === 'MANAGER') {
-          agentList = agentList.filter((a) => {
+          const teamSalesAgents = rawAgents.filter((a) => {
             const belongsToMgr =
               a.isAssignedToCurrentManager ||
               a.managerId === currentUser.id ||
               a.managerName === currentUser.name;
-            return belongsToMgr && a.isTeamActive !== false;
+            return belongsToMgr && a.isTeamActive !== false && a.isActive !== false;
+          });
+          const teamLeadersUnderMgr = rawTeamLeaders.filter((tl) => {
+            const belongsToMgr = tl.isAssignedToCurrentManager || tl.managerId === currentUser.id;
+            return (
+              tl.role === 'TEAM_LEADER' &&
+              belongsToMgr &&
+              tl.isTeamActive !== false &&
+              tl.isActive !== false
+            );
+          });
+          eligibleRoster = [...teamLeadersUnderMgr, ...teamSalesAgents];
+        } else if (currentUser.role === 'TEAM_LEADER') {
+          eligibleRoster = rawAgents.filter((a) => {
+            const belongsToTl =
+              a.isAssignedToCurrentManager ||
+              a.managerId === currentUser.id ||
+              a.managerName === currentUser.name;
+            return (
+              a.role === 'SALES' &&
+              belongsToTl &&
+              a.isTeamActive !== false &&
+              a.isActive !== false
+            );
+          });
+        } else {
+          const activeManagers: EligibleAgentSummary[] =
+            managersRes?.success && Array.isArray(managersRes.data?.managers)
+              ? managersRes.data.managers
+                  .filter((m) => m.role === 'MANAGER')
+                  .map((m) => ({
+                    id: m.id,
+                    name: m.name,
+                    email: m.email,
+                    role: 'MANAGER',
+                    isActive: true,
+                    isTeamActive: true,
+                    managerId: null,
+                    managerName: null,
+                    canAssign: true,
+                    isAssignedToCurrentManager: false,
+                    statusLabel: 'Available' as const,
+                  }))
+              : [];
+          const activeTeamLeaders = rawTeamLeaders.filter((tl) => tl.isActive !== false);
+          const activeSalesAgents = rawAgents.filter((a) => a.isActive !== false);
+          eligibleRoster = [...activeManagers, ...activeTeamLeaders, ...activeSalesAgents];
+        }
+
+        // Deduplicate employees cleanly
+        const dedupedMap = new Map<string, EligibleAgentSummary>();
+        for (const member of eligibleRoster) {
+          if (member.id && !dedupedMap.has(member.id)) {
+            dedupedMap.set(member.id, member);
+          }
+        }
+
+        // Allow Manager & Team Leader to assign unlocked/unassigned leads to themselves (locks assignment)
+        if (isSupervisor && currentUser.id && !dedupedMap.has(currentUser.id)) {
+          dedupedMap.set(currentUser.id, {
+            id: currentUser.id,
+            name: currentUser.name || 'Yourself',
+            email: currentUser.email || '',
+            role: currentUser.role,
+            isActive: true,
+            isTeamActive: true,
+            managerId: null,
+            managerName: null,
+            canAssign: true,
+            isAssignedToCurrentManager: true,
+            statusLabel: 'Assigned to your team',
           });
         }
-        // Only active agents
-        const activeOnly = agentList.filter((a) => a.isActive !== false);
+
+        const activeOnly = Array.from(dedupedMap.values());
         setAgents(activeOnly);
-        if (activeOnly.length > 0 && !selectedAgentId) {
+        if (activeOnly.length > 0 && (!selectedAgentId || !dedupedMap.has(selectedAgentId))) {
           setSelectedAgentId(activeOnly[0].id);
         }
       } else {
-        setError(res.message || 'Failed to load eligible sales agents.');
+        setError(res.message || 'Failed to load eligible team members.');
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Error fetching sales agents.');
+      setError(err instanceof Error ? err.message : 'Error fetching eligible assignees.');
     } finally {
       setIsLoadingAgents(false);
     }
-  }, [currentUser, selectedAgentId]);
+  }, [currentUser, selectedAgentId, isSupervisor]);
 
   useEffect(() => {
     if (isOpen) {
       fetchRoster();
       setError(null);
       setSuccessMessage(null);
-      if (currentUser.role === 'ADMIN') {
-        setAssignmentMethod('MANUAL');
-      } else {
-        setAssignmentMethod('MANUAL');
-      }
+      setReassignmentReason('');
+      setAssignmentMethod('MANUAL');
     }
-  }, [isOpen, fetchRoster, currentUser.role]);
+  }, [isOpen, fetchRoster]);
 
   if (!isOpen) return null;
 
   const leadCount = selectedLeads.length;
   const sampleLead = selectedLeads[0];
   const distinctProjects = Array.from(new Set(selectedLeads.map((l) => l.projectName).filter(Boolean)));
+  const displayedError = error || (hasLockedSelectedLead ? ASSIGNMENT_LOCKED_MESSAGE : null);
 
   const handleAssignSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (leadCount === 0) return;
 
+    if (hasLockedSelectedLead) {
+      setError(ASSIGNMENT_LOCKED_MESSAGE);
+      return;
+    }
+
     if (assignmentMethod === 'MANUAL' && !selectedAgentId) {
-      setError('Please select an active Sales Agent.');
+      setError('Please select an eligible assignee.');
       return;
     }
 
@@ -109,10 +197,15 @@ export const AssignLeadModal: React.FC<AssignLeadModalProps> = ({
     try {
       const leadIds = selectedLeads.map((l) => l.id || (l as any)._id).filter(Boolean);
 
-      const res = await enquiryService.bulkAssignLeads(leadIds, {
-        assignedToId: assignmentMethod === 'MANUAL' ? selectedAgentId : undefined,
-        method: assignmentMethod
-      });
+      const res =
+        assignmentMethod === 'MANUAL' && leadIds.length === 1 && isReassignment
+          ? await enquiryService.assignLead(leadIds[0], selectedAgentId, {
+              reason: reassignmentReason.trim() || undefined,
+            })
+          : await enquiryService.bulkAssignLeads(leadIds, {
+              assignedToId: assignmentMethod === 'MANUAL' ? selectedAgentId : undefined,
+              method: assignmentMethod,
+            });
 
       if (res.success) {
         setSuccessMessage(res.message || `Successfully assigned ${leadCount} lead(s).`);
@@ -208,10 +301,10 @@ export const AssignLeadModal: React.FC<AssignLeadModalProps> = ({
 
         {/* Form */}
         <form onSubmit={handleAssignSubmit} className="p-5 space-y-4">
-          {error && (
+          {displayedError && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
-              <span>{error}</span>
+              <span>{displayedError}</span>
             </div>
           )}
 
@@ -266,37 +359,54 @@ export const AssignLeadModal: React.FC<AssignLeadModalProps> = ({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-semibold text-content-primary">
-                  Select Active Sales Agent <span className="text-red-500">*</span>
+                  {isSupervisor ? 'Select Assignee' : 'Select Active Sales Agent'}{' '}
+                  <span className="text-red-500">*</span>
                 </label>
                 <span className="text-[11px] text-content-muted">
-                  {currentUser.role === 'MANAGER' ? 'My Team Agents Only' : 'All Active Agents'}
+                  {currentUser.role === 'MANAGER'
+                    ? 'Self, Team Leaders & Sales Agents'
+                    : currentUser.role === 'TEAM_LEADER'
+                    ? 'Self & My Team Sales Agents'
+                    : 'All Active Staff (Managers, TLs & Agents)'}
                 </span>
               </div>
 
               {isLoadingAgents ? (
                 <div className="py-6 text-center text-xs text-content-muted flex items-center justify-center gap-2">
                   <RefreshCw className="w-3.5 h-3.5 animate-spin text-brand-primary" />
-                  <span>Loading eligible agents...</span>
+                  <span>Loading eligible assignees...</span>
                 </div>
               ) : agents.length === 0 ? (
                 <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
-                  {currentUser.role === 'MANAGER'
-                    ? 'No active sales agents found in your team. Please contact Admin.'
+                  {currentUser.role === 'MANAGER' || currentUser.role === 'TEAM_LEADER'
+                    ? 'No eligible active assignees found in your team. Please contact Admin.'
                     : 'No active sales agents found in the system.'}
                 </div>
               ) : (
                 <select
                   value={selectedAgentId}
                   onChange={(e) => setSelectedAgentId(e.target.value)}
-                  className="w-full text-xs px-3 py-2.5 bg-surface-card border border-edge rounded-xl text-content-primary focus:outline-none focus:border-brand-primary"
+                  disabled={hasLockedSelectedLead || isSubmitting}
+                  className="w-full text-xs px-3 py-2.5 bg-surface-card border border-edge rounded-xl text-content-primary focus:outline-none focus:border-brand-primary disabled:opacity-60 disabled:cursor-not-allowed"
                   required
                 >
-                  <option value="" disabled>-- Select an Agent --</option>
-                  {agents.map((agent) => (
-                    <option key={agent.id} value={agent.id}>
-                      {agent.name} ({agent.role}){agent.managerName ? ` &bull; Team: ${agent.managerName}` : ''}
-                    </option>
-                  ))}
+                  <option value="" disabled>-- Select an Assignee --</option>
+                  {agents.map((agent) => {
+                    const roleLabel =
+                      agent.id === currentUser.id
+                        ? 'Yourself'
+                        : agent.role === 'TEAM_LEADER'
+                        ? 'Team Leader'
+                        : agent.role;
+                    return (
+                      <option key={agent.id} value={agent.id}>
+                        {agent.name} ({roleLabel})
+                        {agent.id !== currentUser.id && agent.managerName
+                          ? ` \u2022 Team: ${agent.managerName}`
+                          : ''}
+                      </option>
+                    );
+                  })}
                 </select>
               )}
             </div>
@@ -311,11 +421,29 @@ export const AssignLeadModal: React.FC<AssignLeadModalProps> = ({
             </div>
           )}
 
-          {/* Manager Team Security Notice */}
-          {currentUser.role === 'MANAGER' && (
+          {/* Reassignment Reason (when reassigning single lead) */}
+          {isReassignment && leadCount === 1 && assignmentMethod === 'MANUAL' && (
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-content-primary">
+                Reassignment Reason (Optional)
+              </label>
+              <input
+                type="text"
+                value={reassignmentReason}
+                onChange={(e) => setReassignmentReason(e.target.value)}
+                placeholder="e.g. Agent unavailable / leave, territory rebalancing..."
+                className="w-full text-xs px-3 py-2 bg-surface-card border border-edge rounded-xl text-content-primary placeholder:text-content-muted focus:outline-none focus:border-brand-primary"
+              />
+            </div>
+          )}
+
+          {/* Supervisor Team Security Notice */}
+          {isSupervisor && (
             <div className="flex items-center gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Team Scoped: You are assigning leads strictly to active sales agents within your team.</span>
+              <span>
+                Team Scoped: Assign eligible leads to yourself or active team members in your hierarchy. Once assigned, the lead is locked and cannot be reassigned.
+              </span>
             </div>
           )}
 
@@ -334,7 +462,11 @@ export const AssignLeadModal: React.FC<AssignLeadModalProps> = ({
               type="submit"
               variant="primary"
               size="sm"
-              disabled={isSubmitting || (assignmentMethod === 'MANUAL' && (!selectedAgentId || agents.length === 0))}
+              disabled={
+                isSubmitting ||
+                hasLockedSelectedLead ||
+                (assignmentMethod === 'MANUAL' && (!selectedAgentId || agents.length === 0))
+              }
               icon={isSubmitting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <UserCheck className="w-3.5 h-3.5" />}
             >
               {isSubmitting ? 'Assigning...' : `Confirm Assignment (${leadCount})`}

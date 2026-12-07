@@ -3,7 +3,7 @@
  * (server/src/types/auth.types.ts and models/user.model.ts)
  */
 
-export type UserRole = 'ADMIN' | 'MANAGER' | 'SALES';
+export type UserRole = 'ADMIN' | 'MANAGER' | 'TEAM_LEADER' | 'SALES';
 
 export interface UserProfile {
   id: string;
@@ -38,11 +38,12 @@ export interface AuthContextType {
   token: string | null;
   isAuthenticated: boolean;
   isDemoMode: boolean;
+  isInitializing?: boolean;
   isLoading: boolean;
   login: (credentials: LoginCredentials) => Promise<{ success: boolean; error?: string }>;
   loginWithGoogle: (idToken: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
-  clearMustChangePassword: () => void;
+  clearMustChangePassword: (newToken?: string) => void;
   enterDemoMode: () => void;
   exitDemoMode: () => void;
 }

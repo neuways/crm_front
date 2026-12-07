@@ -82,8 +82,12 @@ test("Lead Rejection UI: LeadWorkflowPage implements Mark Rejected / Lost action
   assert.ok(content.includes("lead.rejection?.reason"), "Displays saved rejection reason");
   assert.ok(content.includes("lead.rejection?.previousStage"), "Displays saved previous workflow stage");
 
-  // Progression guard
-  assert.ok(content.includes("Cannot update workflow or finalize Deal Done on a closed or rejected lead"), "Disables workflow update for rejected leads");
+  // Closed/Rejected guard in inline Follow-up & Next Action section
+  assert.ok(
+    content.includes("isRejectedLead || lead.status === 'CLOSED'") &&
+      content.includes("New follow-up updates are disabled."),
+    "Disables new follow-up updates when lead is closed or rejected"
+  );
 });
 
 test("Lead Rejection UI: AdminDashboardPage displays Rejected / Lost metric card", () => {

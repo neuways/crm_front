@@ -86,6 +86,7 @@ interface FormState {
   source: string;
   preferredContactMethod: "" | PreferredContactMethod;
   preferredContactTiming: string;
+  remark: string;
   description: string;
 }
 
@@ -101,7 +102,37 @@ const initialFormState: FormState = {
   source: "Website Enquiry",
   preferredContactMethod: "CALL",
   preferredContactTiming: "Morning (9 AM – 12 PM)",
+  remark: "",
   description: "",
+};
+
+const buildFormStateFromInitialData = (
+  initialData?: NewEnquiryModalProps["initialData"],
+): FormState => {
+  if (!initialData) return initialFormState;
+  return {
+    name: initialData.name || "",
+    mobile: initialData.mobile || "",
+    email: initialData.email || "",
+    projectName: initialData.projectName || "",
+    preferredLocation: initialData.preferredLocation || "",
+    requirement: initialData.requirement || "",
+    budgetMin:
+      initialData.budgetMin !== undefined && initialData.budgetMin !== null
+        ? String(initialData.budgetMin)
+        : "",
+    budgetMax:
+      initialData.budgetMax !== undefined && initialData.budgetMax !== null
+        ? String(initialData.budgetMax)
+        : "",
+    source: initialData.source || "Website Enquiry",
+    preferredContactMethod:
+      (initialData.preferredContactMethod as any) || "CALL",
+    preferredContactTiming:
+      initialData.preferredContactTiming || "Morning (9 AM – 12 PM)",
+    remark: (initialData as any).remark || "",
+    description: initialData.description || "",
+  };
 };
 
 export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
@@ -113,7 +144,9 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
   const { user } = useAuth();
   const role = user?.role || "SALES";
 
-  const [formData, setFormData] = useState<FormState>(initialFormState);
+  const [formData, setFormData] = useState<FormState>(() =>
+    buildFormStateFromInitialData(initialData),
+  );
   const [selectedTimingOption, setSelectedTimingOption] = useState<string>(() => {
     const matched = matchPredefinedTiming(initialFormState.preferredContactTiming);
     return matched || initialFormState.preferredContactTiming || PREFERRED_TIMING_OPTIONS[0];
@@ -138,7 +171,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
     [],
   );
   const [managerTeamAgents, setManagerTeamAgents] = useState<
-    { id: string; name: string; email: string }[]
+    { id: string; name: string; email: string; role?: string }[]
   >([]);
   const [propertyMappings, setPropertyMappings] = useState<
     IPropertyMappingItem[]
@@ -173,24 +206,60 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
         .then((res) => {
           if (res.success && res.data) {
             const activeEmployees = res.data.filter(
-              (e) => e.isActive && (e.role === "SALES" || e.role === "MANAGER"),
+              (e) =>
+                e.isActive &&
+                (e.role === "SALES" ||
+                  e.role === "TEAM_LEADER" ||
+                  e.role === "MANAGER"),
             );
             setEligibleEmployees(activeEmployees);
           }
         })
         .catch(() => {});
-    } else if (role === "MANAGER") {
+    } else if (role === "MANAGER" || role === "TEAM_LEADER") {
       enquiryService
         .getTeamRoster()
         .then((res) => {
-          if (res.success && res.data?.agents) {
-            const teamAgents = res.data.agents
+          if (res.success && res.data) {
+            const rawAgents = (res.data.agents || [])
               .filter(
                 (a) =>
-                  a.isAssignedToCurrentManager && a.isActive && a.isTeamActive,
+                  a.isAssignedToCurrentManager &&
+                  a.isActive !== false &&
+                  a.isTeamActive !== false,
               )
-              .map((a) => ({ id: a.id, name: a.name, email: a.email }));
-            setManagerTeamAgents(teamAgents);
+              .map((a) => ({
+                id: a.id,
+                name: a.name,
+                email: a.email,
+                role: a.role || "SALES",
+              }));
+            const rawTeamLeaders =
+              role === "MANAGER"
+                ? (res.data.teamLeaders || [])
+                    .filter(
+                      (tl) =>
+                        tl.isAssignedToCurrentManager &&
+                        tl.isActive !== false &&
+                        tl.isTeamActive !== false,
+                    )
+                    .map((tl) => ({
+                      id: tl.id,
+                      name: tl.name,
+                      email: tl.email,
+                      role: tl.role || "TEAM_LEADER",
+                    }))
+                : [];
+            const deduped = new Map<
+              string,
+              { id: string; name: string; email: string; role?: string }
+            >();
+            for (const item of [...rawTeamLeaders, ...rawAgents]) {
+              if (item.id && !deduped.has(item.id)) {
+                deduped.set(item.id, item);
+              }
+            }
+            setManagerTeamAgents(Array.from(deduped.values()));
           }
         })
         .catch(() => {});
@@ -202,29 +271,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
     if (!isOpen) return;
 
     if (initialData) {
-      const merged: FormState = {
-        name: initialData.name || "",
-        mobile: initialData.mobile || "",
-        email: initialData.email || "",
-        projectName: initialData.projectName || "",
-        preferredLocation: initialData.preferredLocation || "",
-        requirement: initialData.requirement || "",
-        budgetMin:
-          initialData.budgetMin !== undefined && initialData.budgetMin !== null
-            ? String(initialData.budgetMin)
-            : "",
-        budgetMax:
-          initialData.budgetMax !== undefined && initialData.budgetMax !== null
-            ? String(initialData.budgetMax)
-            : "",
-        source: initialData.source || "Website Enquiry",
-        preferredContactMethod:
-          (initialData.preferredContactMethod as any) || "CALL",
-        preferredContactTiming:
-          initialData.preferredContactTiming || "Morning (9 AM – 12 PM)",
-        description: initialData.description || "",
-      };
-      setFormData(merged);
+      setFormData(buildFormStateFromInitialData(initialData));
       const timing = initialData.preferredContactTiming;
       if (timing) {
         const matched = matchPredefinedTiming(timing);
@@ -452,7 +499,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
         "Please select an employee for manual assignment.";
     }
     if (
-      role === "MANAGER" &&
+      (role === "MANAGER" || role === "TEAM_LEADER") &&
       managerAssignOption === "TEAM_MEMBER" &&
       !managerSelectedAgentId
     ) {
@@ -516,7 +563,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
 
       if (role === "SALES") {
         assignedToId = user?.id;
-      } else if (role === "MANAGER") {
+      } else if (role === "MANAGER" || role === "TEAM_LEADER") {
         if (managerAssignOption === "SELF") {
           assignedToId = user?.id;
         } else {
@@ -552,6 +599,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
         preferredContactTiming: formData.preferredContactTiming.trim()
           ? formData.preferredContactTiming.trim()
           : undefined,
+        remark: formData.remark.trim() ? formData.remark.trim() : undefined,
         description: formData.description.trim()
           ? formData.description.trim()
           : undefined,
@@ -641,9 +689,11 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
         mobile: maskPhoneNumber(created.mobile),
         price: priceDisplay,
         remark:
+          created.remark ||
           created.requirement ||
           created.projectName ||
           "Active prospective enquiry",
+        enquiryRemark: created.remark,
         isMockData: false,
         createdAt: created.createdAt,
         assignedTo: assignedObj
@@ -908,6 +958,16 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                             .previousAssignedAgent || "Unassigned"}
                         </span>
                       </div>
+                      {duplicateConflict.previousEnquiry.previousTeamLeader && (
+                        <div>
+                          <span className="text-slate-500 block text-[10px] font-semibold uppercase">
+                            Previous Team Leader
+                          </span>
+                          <span className="font-medium text-amber-800">
+                            {duplicateConflict.previousEnquiry.previousTeamLeader}
+                          </span>
+                        </div>
+                      )}
                       {duplicateConflict.previousEnquiry.previousManager && (
                         <div>
                           <span className="text-slate-500 block text-[10px] font-semibold uppercase">
@@ -1205,6 +1265,29 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                       <option value="EMAIL">Email</option>
                     </select>
                   </div>
+
+                  {/* Remark (Optional) */}
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="enquiry-remark"
+                      className="block text-xs font-semibold text-content-primary mb-1"
+                    >
+                      Remark{" "}
+                      <span className="text-content-subtle font-normal">
+                        (Optional)
+                      </span>
+                    </label>
+                    <textarea
+                      id="enquiry-remark"
+                      rows={2}
+                      value={formData.remark}
+                      onChange={(e) =>
+                        handleFieldChange("remark", e.target.value)
+                      }
+                      placeholder="Enter any additional remarks or important information about this lead..."
+                      className="w-full px-3 py-2 text-xs bg-surface-card border border-edge rounded-lg text-content-primary placeholder:text-content-muted focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary resize-y"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1461,7 +1544,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                   </div>
                 )}
 
-                {role === "MANAGER" && (
+                {(role === "MANAGER" || role === "TEAM_LEADER") && (
                   <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
                     <span className="text-xs font-semibold text-content-primary block">
                       Choose Lead Assignment:
@@ -1512,7 +1595,9 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                             Assign to Team Member
                           </span>
                           <span className="text-[10px] text-content-muted">
-                            Select an active agent from your team
+                            {role === "MANAGER"
+                              ? "Select an active Team Leader or Sales Agent from your team"
+                              : "Select an active Sales Agent from your team"}
                           </span>
                         </div>
                       </label>
@@ -1547,11 +1632,17 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                           }`}
                         >
                           <option value="">
-                            -- Choose active team agent --
+                            {role === "MANAGER"
+                              ? "-- Choose active Team Leader or Sales Agent --"
+                              : "-- Choose active team agent --"}
                           </option>
                           {managerTeamAgents.map((agent) => (
                             <option key={agent.id} value={agent.id}>
-                              {agent.name} ({agent.email})
+                              {agent.name}
+                              {agent.role === "TEAM_LEADER"
+                                ? " (Team Leader"
+                                : " (Sales Agent"}{" "}
+                              - {agent.email})
                             </option>
                           ))}
                         </select>
@@ -1639,7 +1730,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                           htmlFor="admin-select-employee"
                           className="block text-xs font-semibold text-content-primary mb-1"
                         >
-                          Select Employee (Manager or Sales Agent){" "}
+                          Select Employee (Manager, Team Leader or Sales Agent){" "}
                           <span className="text-status-danger">*</span>
                         </label>
                         <select

@@ -29,9 +29,11 @@ import { EmployeeProfile } from '../../types/user.types.js';
 import { userService } from '../../services/user.service.js';
 import { useAuth } from '../../context/AuthContext.js';
 
-const parseRoleFilterParam = (value: string | null): 'ALL' | 'ADMIN' | 'MANAGER' | 'SALES' => {
+const parseRoleFilterParam = (
+  value: string | null,
+): 'ALL' | 'ADMIN' | 'MANAGER' | 'TEAM_LEADER' | 'SALES' => {
   const upper = value?.toUpperCase();
-  if (upper === 'ADMIN' || upper === 'MANAGER' || upper === 'SALES') {
+  if (upper === 'ADMIN' || upper === 'MANAGER' || upper === 'TEAM_LEADER' || upper === 'SALES') {
     return upper;
   }
   return 'ALL';
@@ -56,7 +58,7 @@ export const EmployeeManagementPage: React.FC = () => {
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
-  const [roleFilter, setRoleFilter] = useState<'ALL' | 'ADMIN' | 'MANAGER' | 'SALES'>(() =>
+  const [roleFilter, setRoleFilter] = useState<'ALL' | 'ADMIN' | 'MANAGER' | 'TEAM_LEADER' | 'SALES'>(() =>
     parseRoleFilterParam(searchParams.get('role'))
   );
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>(() =>
@@ -209,9 +211,10 @@ export const EmployeeManagementPage: React.FC = () => {
   const metrics = useMemo(() => {
     const total = employees.length;
     const sales = employees.filter((e) => e.role === 'SALES').length;
+    const teamLeaders = employees.filter((e) => e.role === 'TEAM_LEADER').length;
     const managers = employees.filter((e) => e.role === 'MANAGER').length;
     const active = employees.filter((e) => e.isActive).length;
-    return { total, sales, managers, active };
+    return { total, sales, teamLeaders, managers, active };
   }, [employees]);
 
   // Filtered employees
@@ -241,6 +244,8 @@ export const EmployeeManagementPage: React.FC = () => {
         return <StatusBadge label="ADMIN" variant="primary" showDot />;
       case 'MANAGER':
         return <StatusBadge label="MANAGER" variant="info" showDot />;
+      case 'TEAM_LEADER':
+        return <StatusBadge label="TEAM LEADER" variant="warning" showDot />;
       case 'SALES':
         return <StatusBadge label="SALES" variant="neutral" showDot />;
       default:
@@ -307,7 +312,7 @@ export const EmployeeManagementPage: React.FC = () => {
       )}
 
       {/* Metric Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <MetricCard
           title="Total Directory"
           subtitle="All Staff"
@@ -336,6 +341,21 @@ export const EmployeeManagementPage: React.FC = () => {
             setRoleFilter('SALES');
             setStatusFilter('ALL');
             setSearchParams({ role: 'SALES' }, { replace: true });
+          }}
+        />
+        <MetricCard
+          title="Team Leaders"
+          subtitle="Sales Squad Leads"
+          value={metrics.teamLeaders}
+          badgeText="Team Lead Role"
+          badgeType="info"
+          icon={<Users className="h-5 w-5 text-amber-600" />}
+          isMockData={false}
+          ariaLabel="Filter directory by Team Leaders"
+          onClick={() => {
+            setRoleFilter('TEAM_LEADER');
+            setStatusFilter('ALL');
+            setSearchParams({ role: 'TEAM_LEADER' }, { replace: true });
           }}
         />
         <MetricCard
@@ -395,6 +415,7 @@ export const EmployeeManagementPage: React.FC = () => {
             >
               <option value="ALL">All Roles</option>
               <option value="SALES">Sales Agents</option>
+              <option value="TEAM_LEADER">Team Leaders</option>
               <option value="MANAGER">Managers</option>
               <option value="ADMIN">Administrators</option>
             </select>
@@ -510,14 +531,27 @@ export const EmployeeManagementPage: React.FC = () => {
 
                       {/* Assigned Manager */}
                       <td className="py-3 px-4">
-                        {emp.role === 'SALES' ? (() => {
-                          const isAdminSupervisor =
-                            emp.managerRole === 'ADMIN' ||
-                            (emp.managerId
-                              ? employees.some((e) => e.id === emp.managerId && e.role === 'ADMIN')
-                              : false);
+                        {emp.role === 'TEAM_LEADER' ? (
+                          emp.managerId && emp.managerName ? (
+                            <span className="inline-flex items-center gap-1 font-semibold text-content-primary">
+                              <Shield className="h-3 w-3 text-indigo-500" />
+                              {emp.managerName}
+                            </span>
+                          ) : (
+                            <span className="text-content-muted text-[11px]">Unassigned</span>
+                          )
+                        ) : emp.role === 'SALES' ? (() => {
+                          if (!emp.managerId) {
+                            return (
+                              <span className="text-content-muted text-[11px]">Unassigned</span>
+                            );
+                          }
 
-                          if (isAdminSupervisor || !emp.managerName) {
+                          const supervisorRecord = employees.find((e) => e.id === emp.managerId);
+                          const supervisorRole = emp.managerRole || supervisorRecord?.role;
+                          const isAdminSupervisor = supervisorRole === 'ADMIN';
+
+                          if (isAdminSupervisor) {
                             return (
                               <span className="inline-flex items-center gap-1 font-medium text-content-secondary text-[11px]">
                                 <Shield className="h-3 w-3 text-brand-primary" />
@@ -528,8 +562,17 @@ export const EmployeeManagementPage: React.FC = () => {
 
                           return (
                             <span className="inline-flex items-center gap-1 font-semibold text-content-primary">
-                              <Shield className="h-3 w-3 text-indigo-500" />
-                              {emp.managerName}
+                              <Shield
+                                className={`h-3 w-3 ${
+                                  supervisorRole === 'TEAM_LEADER'
+                                    ? 'text-amber-500'
+                                    : 'text-indigo-500'
+                                }`}
+                              />
+                              {emp.managerName || 'Assigned Supervisor'}
+                              {supervisorRole === 'TEAM_LEADER' && (
+                                <span className="text-[10px] font-normal text-content-muted">(TL)</span>
+                              )}
                             </span>
                           );
                         })() : (
@@ -647,6 +690,7 @@ export const EmployeeManagementPage: React.FC = () => {
       <AddEmployeeModal
         isOpen={isAddModalOpen}
         managers={employees.filter((e) => e.role === 'MANAGER')}
+        teamLeaders={employees.filter((e) => e.role === 'TEAM_LEADER')}
         onClose={() => setIsAddModalOpen(false)}
         onEmployeeCreated={handleEmployeeCreated}
       />
@@ -656,6 +700,7 @@ export const EmployeeManagementPage: React.FC = () => {
         isOpen={Boolean(editingEmployee)}
         employee={editingEmployee}
         managers={employees.filter((e) => e.role === 'MANAGER')}
+        teamLeaders={employees.filter((e) => e.role === 'TEAM_LEADER')}
         admins={employees.filter((e) => e.role === 'ADMIN' && e.isActive)}
         onClose={() => setEditingEmployee(null)}
         onEmployeeUpdated={handleEmployeeUpdated}

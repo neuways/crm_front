@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   XCircle,
   ArrowRight,
@@ -18,11 +18,20 @@ import { EmptyState } from '../../../components/ui/EmptyState.js';
 import { ErrorState } from '../../../components/ui/ErrorState.js';
 import { IEnquiry } from '../../../types/enquiry.types.js';
 
+export type RejectedTableOutcomeFilter =
+  | 'ALL'
+  | 'REJECTED'
+  | 'DEAL_LOST'
+  | 'BOOKED_OUTER_SIDE'
+  | 'JUNK'
+  | 'LEGACY';
+
 export interface RejectedLeadTableProps {
   leads: IEnquiry[];
   isLoading?: boolean;
   error?: string | null;
   totalCount?: number;
+  initialOutcomeFilter?: RejectedTableOutcomeFilter;
   onRetry?: () => void;
   onViewDetails: (lead: IEnquiry) => void;
 }
@@ -32,20 +41,33 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
   isLoading = false,
   error = null,
   totalCount,
+  initialOutcomeFilter = 'ALL',
   onRetry,
   onViewDetails,
 }) => {
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [outcomeFilter, setOutcomeFilter] = useState<'ALL' | 'REJECTED' | 'DEAL_LOST' | 'LEGACY'>('ALL');
+  const [outcomeFilter, setOutcomeFilter] = useState<RejectedTableOutcomeFilter>(initialOutcomeFilter);
+
+  useEffect(() => {
+    setOutcomeFilter(initialOutcomeFilter);
+    setCurrentPage(1);
+  }, [initialOutcomeFilter]);
   const pageSize = 10;
 
   const rejectedOnlyCount = leads.filter((l) => l.rejection?.closureType === 'REJECTED').length;
   const dealLostOnlyCount = leads.filter((l) => l.rejection?.closureType === 'DEAL_LOST').length;
+  const bookedOuterSideOnlyCount = leads.filter(
+    (l) => l.rejection?.closureType === 'BOOKED_OUTER_SIDE'
+  ).length;
+  const junkOnlyCount = leads.filter((l) => l.rejection?.closureType === 'JUNK').length;
   const legacyOnlyCount = leads.filter((l) => !l.rejection?.closureType).length;
 
   const filteredLeads = leads.filter((lead) => {
     if (outcomeFilter === 'REJECTED') return lead.rejection?.closureType === 'REJECTED';
     if (outcomeFilter === 'DEAL_LOST') return lead.rejection?.closureType === 'DEAL_LOST';
+    if (outcomeFilter === 'BOOKED_OUTER_SIDE')
+      return lead.rejection?.closureType === 'BOOKED_OUTER_SIDE';
+    if (outcomeFilter === 'JUNK') return lead.rejection?.closureType === 'JUNK';
     if (outcomeFilter === 'LEGACY') return !lead.rejection?.closureType;
     return true;
   });
@@ -125,6 +147,30 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
           >
             Deal Lost Only ({dealLostOnlyCount})
           </button>
+          <button
+            type="button"
+            onClick={() => { setOutcomeFilter('BOOKED_OUTER_SIDE'); setCurrentPage(1); }}
+            className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+              outcomeFilter === 'BOOKED_OUTER_SIDE'
+                ? 'bg-yellow-600 text-white'
+                : 'bg-yellow-50 text-yellow-800 border border-yellow-200 hover:bg-yellow-100'
+            }`}
+          >
+            Booked in Outer Side ({bookedOuterSideOnlyCount})
+          </button>
+          {junkOnlyCount > 0 && (
+            <button
+              type="button"
+              onClick={() => { setOutcomeFilter('JUNK'); setCurrentPage(1); }}
+              className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
+                outcomeFilter === 'JUNK'
+                  ? 'bg-slate-800 text-white'
+                  : 'bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200'
+              }`}
+            >
+              Junk ({junkOnlyCount})
+            </button>
+          )}
           {legacyOnlyCount > 0 && (
             <button
               type="button"
@@ -250,6 +296,8 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
                               className={`h-7 w-7 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 ${
                                 lead.rejection?.closureType === 'DEAL_LOST'
                                   ? 'bg-amber-100 text-amber-700'
+                                  : lead.rejection?.closureType === 'BOOKED_OUTER_SIDE'
+                                  ? 'bg-yellow-100 text-yellow-800'
                                   : lead.rejection?.closureType === 'REJECTED'
                                   ? 'bg-red-100 text-red-700'
                                   : 'bg-slate-100 text-slate-700'
@@ -297,6 +345,10 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
                               className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${
                                 lead.rejection?.closureType === 'DEAL_LOST'
                                   ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                  : lead.rejection?.closureType === 'BOOKED_OUTER_SIDE'
+                                  ? 'bg-yellow-50 text-yellow-800 border-yellow-300'
+                                  : lead.rejection?.closureType === 'JUNK'
+                                  ? 'bg-slate-100 text-slate-700 border-slate-300'
                                   : lead.rejection?.closureType === 'REJECTED'
                                   ? 'bg-red-50 text-red-800 border-red-200'
                                   : 'bg-slate-100 text-slate-700 border-slate-200'
@@ -304,6 +356,10 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
                             >
                               {lead.rejection?.closureType === 'DEAL_LOST'
                                 ? 'Deal Lost'
+                                : lead.rejection?.closureType === 'BOOKED_OUTER_SIDE'
+                                ? 'Booked in Outer Side'
+                                : lead.rejection?.closureType === 'JUNK'
+                                ? 'Junk'
                                 : lead.rejection?.closureType === 'REJECTED'
                                 ? 'Rejected'
                                 : 'Legacy'}

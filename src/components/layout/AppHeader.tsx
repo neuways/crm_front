@@ -92,7 +92,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               {currentUser.name}
             </span>
             <span className="text-[10px] text-content-muted leading-tight">
-              {currentUser.role === "SALES" ? "Sales Agent" : currentUser.role}
+              {currentUser.role === "SALES"
+                ? "Sales Agent"
+                : currentUser.role === "TEAM_LEADER"
+                ? "Team Leader"
+                : currentUser.role}
             </span>
           </div>
         </div>

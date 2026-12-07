@@ -29,6 +29,11 @@ import { propertyMappingService } from '../../services/property-mapping.service.
 import { IEnquiry, EligibleAgentSummary, ActiveManagerSummary } from '../../types/enquiry.types.js';
 import { maskPhoneNumber } from '../../utils/phone.js';
 import { getWorkflowStageMeta, getFollowUpOutcomeMeta } from '../../utils/followUpOutcome.js';
+import {
+  ASSIGNMENT_LOCKED_MESSAGE,
+  isLeadAssignmentLockedForSupervisor,
+} from '../../utils/leadAssignment.js';
+import { LeadHierarchyDisplay } from '../../components/ui/LeadHierarchyDisplay.js';
 
 interface OutletContextType {
   currentUser: UserProfile;
@@ -41,6 +46,7 @@ interface AgentOption {
   id: string;
   name: string;
   email: string;
+  role?: string;
   managerId: string | null;
   managerName: string | null;
   activeLeadsCount: number;
@@ -67,13 +73,7 @@ const getAssigneeName = (lead: IEnquiry): string => {
 };
 
 const getReportingManagerName = (lead: IEnquiry): string | null => {
-  const raw = (lead as any).assignedTo;
-  if (!raw || typeof raw !== 'object') return null;
-  if (raw.managerName) return raw.managerName;
-  if (raw.managerId && typeof raw.managerId === 'object' && raw.managerId.name) {
-    return raw.managerId.name;
-  }
-  return null;
+  return lead.reportingHierarchy?.manager?.name ?? null;
 };
 
 const formatLastActivity = (timestamp?: string): string => {
@@ -107,9 +107,13 @@ export const AssignLeadsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { currentUser } = useOutletContext<OutletContextType>();
 
+  const isTeamLeader = currentUser.role === 'TEAM_LEADER';
+  const isSupervisor = currentUser.role === 'MANAGER' || isTeamLeader;
   const queueQueryParam = searchParams.get('queue')?.toUpperCase();
   const initialQueue: QueueTab =
-    queueQueryParam === 'ASSIGNED' || queueQueryParam === 'REASSIGN' ? 'ASSIGNED' : 'UNASSIGNED';
+    !isTeamLeader && !isSupervisor && (queueQueryParam === 'ASSIGNED' || queueQueryParam === 'REASSIGN')
+      ? 'ASSIGNED'
+      : 'UNASSIGNED';
 
   const [activeQueue, setActiveQueue] = useState<QueueTab>(initialQueue);
   const [leads, setLeads] = useState<IEnquiry[]>([]);
@@ -182,13 +186,41 @@ export const AssignLeadsPage: React.FC = () => {
         );
       }
 
-      if (rosterRes.success && rosterRes.data?.agents) {
-        const mappedAgents = rosterRes.data.agents.map((a: EligibleAgentSummary) => {
+      if (rosterRes.success && (rosterRes.data?.agents || rosterRes.data?.teamLeaders)) {
+        const rawAgents = rosterRes.data.agents || [];
+        const rawTeamLeaders = rosterRes.data.teamLeaders || [];
+        const adminManagerRoster: EligibleAgentSummary[] =
+          currentUser.role === 'ADMIN' && managersRes?.success && managersRes.data?.managers
+            ? managersRes.data.managers
+                .filter((m) => m.role === 'MANAGER')
+                .map((m) => ({
+                  id: m.id,
+                  name: m.name,
+                  email: m.email,
+                  role: 'MANAGER',
+                  isActive: true,
+                  isTeamActive: true,
+                  managerId: null,
+                  managerName: null,
+                  canAssign: true,
+                  isAssignedToCurrentManager: false,
+                  statusLabel: 'Available' as const,
+                }))
+            : [];
+        const combinedRaw =
+          currentUser.role === 'MANAGER'
+            ? [...rawTeamLeaders, ...rawAgents]
+            : currentUser.role === 'ADMIN'
+            ? [...adminManagerRoster, ...rawTeamLeaders, ...rawAgents]
+            : rawAgents;
+
+        const mappedAgents = combinedRaw.map((a: EligibleAgentSummary) => {
           const aid = (a.id || (a as any)._id || '').toString().trim();
           return {
             id: aid,
             name: a.name,
             email: a.email,
+            role: a.role,
             managerId: a.managerId || null,
             managerName: a.managerName || null,
             activeLeadsCount: perfCountMap.get(aid) ?? a.activeLeadsCount ?? 0,
@@ -204,9 +236,17 @@ export const AssignLeadsPage: React.FC = () => {
             if (!a.id || a.id === 'undefined' || !a.isActive) return false;
             if (seenIds.has(a.id)) return false;
             seenIds.add(a.id);
-            if (currentUser.role === 'MANAGER') {
-              // Managers can assign ONLY to active Sales Agents in their own team
+            if (isTeamLeader) {
               return (
+                a.role === 'SALES' &&
+                (a.isAssignedToCurrentManager || a.managerId === currentUser.id) &&
+                a.isTeamActive
+              );
+            }
+            if (isSupervisor) {
+              // Manager assigns to active Team Leaders or Sales Agents reporting within their team hierarchy
+              return (
+                (a.role === 'TEAM_LEADER' || a.role === 'SALES') &&
                 (a.isAssignedToCurrentManager || a.managerId === currentUser.id) &&
                 a.isTeamActive
               );
@@ -215,6 +255,20 @@ export const AssignLeadsPage: React.FC = () => {
           })
           .map(({ isAssignedToCurrentManager: _ignored, ...rest }) => rest)
           .sort((a, b) => a.name.localeCompare(b.name));
+
+        if (isSupervisor && currentUser.id && !seenIds.has(currentUser.id)) {
+          filteredAgents.unshift({
+            id: currentUser.id,
+            name: `${currentUser.name} (Self)`,
+            email: currentUser.email || '',
+            role: currentUser.role,
+            managerId: null,
+            managerName: null,
+            activeLeadsCount: perfCountMap.get(currentUser.id) ?? 0,
+            isTeamActive: true,
+            isActive: true,
+          });
+        }
 
         setAgents(filteredAgents);
         setTargetAgentId((prev) => {
@@ -227,8 +281,11 @@ export const AssignLeadsPage: React.FC = () => {
         setKnownOwners(() => {
           const map = new Map<string, string>();
           filteredAgents.forEach((a) => map.set(a.id, a.name));
-          if (currentUser.role === 'MANAGER' && currentUser.id) {
-            map.set(currentUser.id, `${currentUser.name} (Manager)`);
+          if (isSupervisor && currentUser.id) {
+            map.set(
+              currentUser.id,
+              `${currentUser.name} (${isTeamLeader ? 'Team Leader' : 'Manager'})`
+            );
           }
           return Array.from(map.entries())
             .map(([id, name]) => ({ id, name }))
@@ -454,6 +511,22 @@ export const AssignLeadsPage: React.FC = () => {
       return;
     }
 
+    if (isSupervisor) {
+      const sourceMap = new Map(leads.map((l) => [getEnquiryId(l), l]));
+      const hasLocked = leadIdsToAssign.some((id) => {
+        const l = sourceMap.get(id);
+        return Boolean(l && isLeadAssignmentLockedForSupervisor(l, currentUser));
+      });
+      if (hasLocked) {
+        void Swal.fire({
+          icon: 'error',
+          title: 'Assignment Locked',
+          text: ASSIGNMENT_LOCKED_MESSAGE,
+        });
+        return;
+      }
+    }
+
     // In ASSIGNED queue with MANUAL mode, skip leads already assigned to the chosen target agent
     let effectiveIds = leadIdsToAssign;
     if (method === 'MANUAL' && activeQueue === 'ASSIGNED') {
@@ -593,12 +666,14 @@ export const AssignLeadsPage: React.FC = () => {
             <span>Lead Allocation</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-content-primary tracking-tight">
-            Assign &amp; Reassign Leads
+            {isSupervisor ? 'Assign Leads' : 'Assign & Reassign Leads'}
           </h1>
           <p className="text-xs sm:text-sm text-content-muted mt-1 max-w-2xl leading-relaxed">
             {currentUser.role === 'ADMIN'
               ? 'Allocate organization-wide unassigned enquiries or inspect and rebalance assigned leads across all managers and sales agents.'
-              : `Allocate eligible unassigned enquiries or inspect and reassign active leads strictly within ${currentUser.name}'s team.`}
+              : isTeamLeader
+              ? `Allocate eligible unassigned enquiries to yourself or active Sales Agents in ${currentUser.name}'s team. Assigned leads are locked and cannot be reassigned.`
+              : `Allocate eligible unassigned enquiries to yourself, Team Leaders, or Sales Agents within ${currentUser.name}'s team. Assigned leads are locked and cannot be reassigned.`}
           </p>
         </div>
 
@@ -615,12 +690,12 @@ export const AssignLeadsPage: React.FC = () => {
           >
             Refresh
           </Button>
-          {currentUser.role === 'MANAGER' && (
+          {isSupervisor && (
             <Button
               size="sm"
               variant="outline"
               icon={<Users className="h-3.5 w-3.5 text-brand-primary" />}
-              onClick={() => navigate('/manager/team')}
+              onClick={() => navigate(isTeamLeader ? '/team-leader/team' : '/manager/team')}
             >
               Manage Sales Team
             </Button>
@@ -652,27 +727,29 @@ export const AssignLeadsPage: React.FC = () => {
           </span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => handleQueueSwitch('ASSIGNED')}
-          className={`px-4 py-2 text-xs font-bold rounded-lg transition-colors flex items-center gap-2 cursor-pointer ${
-            activeQueue === 'ASSIGNED'
-              ? 'bg-brand-primary text-white shadow-xs'
-              : 'bg-surface-subtle text-content-secondary hover:text-content-primary hover:bg-slate-200/70'
-          }`}
-        >
-          <UserCheck className="w-3.5 h-3.5" />
-          <span>Assigned Leads</span>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+        {!isTeamLeader && !isSupervisor && (
+          <button
+            type="button"
+            onClick={() => handleQueueSwitch('ASSIGNED')}
+            className={`px-4 py-2 text-xs font-bold rounded-lg transition-colors flex items-center gap-2 cursor-pointer ${
               activeQueue === 'ASSIGNED'
-                ? 'bg-white/20 text-white'
-                : 'bg-blue-100 text-brand-primary'
+                ? 'bg-brand-primary text-white shadow-xs'
+                : 'bg-surface-subtle text-content-secondary hover:text-content-primary hover:bg-slate-200/70'
             }`}
           >
-            {assignedTotalCount}
-          </span>
-        </button>
+            <UserCheck className="w-3.5 h-3.5" />
+            <span>Assigned Leads</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                activeQueue === 'ASSIGNED'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-blue-100 text-brand-primary'
+              }`}
+            >
+              {assignedTotalCount}
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Assignment Control & Filter Bar */}
@@ -684,7 +761,7 @@ export const AssignLeadsPage: React.FC = () => {
               className="block text-[11px] font-bold uppercase tracking-wider text-content-primary"
             >
               Target Sales Agent (
-              {currentUser.role === 'MANAGER' ? 'Your Team Only' : 'All Active Agents'})
+              {isSupervisor ? 'Your Team Only' : 'All Active Agents'})
             </label>
             <select
               id="assignLeadsTargetAgent"
@@ -695,7 +772,7 @@ export const AssignLeadsPage: React.FC = () => {
             >
               {agents.length === 0 ? (
                 <option value="">
-                  {currentUser.role === 'MANAGER'
+                  {isSupervisor
                     ? 'No active sales agents in your team'
                     : 'No active sales agents available'}
                 </option>
@@ -790,7 +867,7 @@ export const AssignLeadsPage: React.FC = () => {
                 className="px-3 py-2 text-xs rounded-lg border border-edge bg-surface-subtle text-content-primary focus:outline-none focus:ring-1 focus:ring-brand-primary"
               >
                 <option value="ALL">
-                  {currentUser.role === 'MANAGER' ? 'All Team Members' : 'All Sales Agents'}
+                  {isSupervisor ? 'All Team Members' : 'All Sales Agents'}
                 </option>
                 {visibleOwnerOptions.map((o) => (
                   <option key={o.id} value={o.id}>
@@ -893,7 +970,7 @@ export const AssignLeadsPage: React.FC = () => {
                     <th scope="col" className="py-3.5 px-3 min-w-[170px]">
                       {activeQueue === 'UNASSIGNED'
                         ? 'Unassigned Reason'
-                        : 'Assigned Sales Agent & Manager'}
+                        : 'Assigned Owner & Hierarchy'}
                     </th>
                     <th scope="col" className="py-3.5 px-3 min-w-[180px]">
                       Stage, Outcome &amp; Last Activity
@@ -958,22 +1035,16 @@ export const AssignLeadsPage: React.FC = () => {
                               <span>{lead.unassignedReason || 'Pending Review'}</span>
                             </span>
                           ) : (
-                            <div className="flex flex-col items-start gap-0.5">
-                              <span
-                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
-                                  currentOwnerId === currentUser.id
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                    : 'bg-blue-50 text-brand-primary border-blue-200'
-                                }`}
-                              >
-                                {currentOwnerName}
-                                {currentOwnerId === currentUser.id ? ' (You)' : ''}
-                              </span>
-                              {reportingManagerName && (
-                                <span className="text-[10px] text-content-muted pl-0.5">
-                                  Mgr: {reportingManagerName}
-                                </span>
-                              )}
+                            <div
+                              className="flex flex-col items-start gap-0.5"
+                              data-manager-name={reportingManagerName || ''}
+                            >
+                              <LeadHierarchyDisplay
+                                lead={lead}
+                                variant="stacked"
+                                ownerSuffix={currentOwnerId === currentUser.id ? ' (You)' : ''}
+                                unassignedText={currentOwnerName}
+                              />
                             </div>
                           )}
                         </td>
@@ -1024,7 +1095,15 @@ export const AssignLeadsPage: React.FC = () => {
                             </Button>
                             <button
                               type="button"
-                              onClick={() => navigate(`/sales/leads/${id}/workflow`)}
+                              onClick={() =>
+                                navigate(
+                                  isTeamLeader
+                                    ? `/team-leader/leads/${id}/workflow`
+                                    : currentUser.role === 'MANAGER'
+                                    ? `/manager/leads/${id}/workflow`
+                                    : `/admin/leads/${id}/workflow`
+                                )
+                              }
                               className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-content-secondary hover:text-brand-primary hover:bg-slate-100 border border-transparent hover:border-edge transition-colors cursor-pointer"
                               title="View Lead Workflow"
                               aria-label={`View workflow for ${lead.name}`}

@@ -175,8 +175,8 @@ export const ActivitiesTimelinePage: React.FC = () => {
           </h1>
           <p className="text-xs sm:text-sm text-content-muted mt-1 max-w-2xl leading-relaxed">
             {user?.role === 'ADMIN'
-              ? 'Organization-wide live feed of all Sales Agent and Manager call attempts, follow-up outcomes, meetings, deals, and daily work reports.'
-              : user?.role === 'MANAGER'
+              ? 'Organization-wide live feed of all Sales Agent, Team Leader, and Manager call attempts, follow-up outcomes, meetings, deals, and daily work reports.'
+              : user?.role === 'MANAGER' || user?.role === 'TEAM_LEADER'
               ? 'Live activity audit trail across your Sales Team and your own follow-ups, call attempts, and milestones.'
               : 'Complete chronological log of your logged calls, callbacks, follow-up remarks, and daily summaries.'}
           </p>
@@ -452,10 +452,12 @@ export const ActivitiesTimelinePage: React.FC = () => {
                                   ? 'bg-purple-50 text-purple-700 border-purple-200'
                                   : roleLabel === 'MANAGER'
                                   ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                  : roleLabel === 'TEAM_LEADER'
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
                                   : 'bg-sky-50 text-sky-700 border-sky-200'
                               }`}
                             >
-                              {roleLabel}
+                              {roleLabel === 'TEAM_LEADER' ? 'TEAM LEADER' : roleLabel}
                             </span>
                           )}
                         </div>
@@ -463,7 +465,17 @@ export const ActivitiesTimelinePage: React.FC = () => {
                         {act.enquiry && (
                           <button
                             type="button"
-                            onClick={() => navigate(`/sales/leads/${act.enquiry.id}/workflow`)}
+                            onClick={() =>
+                              navigate(
+                                user?.role === 'TEAM_LEADER'
+                                  ? `/team-leader/leads/${act.enquiry.id}/workflow`
+                                  : user?.role === 'MANAGER'
+                                  ? `/manager/leads/${act.enquiry.id}/workflow`
+                                  : user?.role === 'ADMIN'
+                                  ? `/admin/leads/${act.enquiry.id}/workflow`
+                                  : `/sales/leads/${act.enquiry.id}/workflow`
+                              )
+                            }
                             className="inline-flex items-center gap-1 text-brand-primary font-semibold hover:underline cursor-pointer"
                           >
                             <span>

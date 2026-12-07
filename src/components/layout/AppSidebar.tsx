@@ -109,6 +109,18 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       implemented: true,
     },
     {
+      name: "Pending Follow-ups",
+      path: "/admin/follow-ups/pending",
+      icon: Clock,
+      implemented: true,
+    },
+    {
+      name: "Future Follow-ups",
+      path: "/admin/follow-ups/future",
+      icon: Calendar,
+      implemented: true,
+    },
+    {
       name: "Completed Deals",
       path: "/sales/completed-deals",
       icon: CheckCircle2,
@@ -209,9 +221,80 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     },
   ];
 
+  const teamLeaderNavItems = [
+    {
+      name: "Overview",
+      path: "/team-leader/dashboard",
+      icon: LayoutDashboard,
+      implemented: true,
+    },
+    {
+      name: "Sales Team",
+      path: "/team-leader/team",
+      icon: Users,
+      implemented: true,
+    },
+    {
+      name: "Leads / Enquiries",
+      path: "/team-leader/leads",
+      icon: Filter,
+      implemented: true,
+    },
+    {
+      name: "Pending Follow-ups",
+      path: "/team-leader/follow-ups/pending",
+      icon: Clock,
+      implemented: true,
+    },
+    {
+      name: "Future Follow-ups",
+      path: "/team-leader/follow-ups/future",
+      icon: Calendar,
+      implemented: true,
+    },
+    {
+      name: "Completed Deals",
+      path: "/team-leader/completed-deals",
+      icon: CheckCircle2,
+      implemented: true,
+    },
+    {
+      name: "Rejected / Lost",
+      path: "/team-leader/rejected-deals",
+      icon: XCircle,
+      implemented: true,
+    },
+    {
+      name: "Duplicate Data",
+      path: "/duplicate-data",
+      icon: Copy,
+      implemented: true,
+    },
+    {
+      name: "Activities / Timeline",
+      path: "/team-leader/activities",
+      icon: History,
+      implemented: true,
+    },
+    {
+      name: "Bulk Data Upload",
+      path: "/bulk-upload",
+      icon: UploadCloud,
+      implemented: true,
+    },
+    {
+      name: "Notifications",
+      path: "/notifications",
+      icon: Bell,
+      implemented: true,
+    },
+  ];
+
   const navItems =
     currentUser.role === "MANAGER"
       ? managerNavItems
+      : currentUser.role === "TEAM_LEADER"
+      ? teamLeaderNavItems
       : currentUser.role === "ADMIN" ? adminNavItems : salesNavItems;
 
   const getHomeRoute = () => {
@@ -221,13 +304,16 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     if (currentUser.role === "MANAGER") {
       return "/manager/dashboard";
     }
+    if (currentUser.role === "TEAM_LEADER") {
+      return "/team-leader/dashboard";
+    }
     return "/sales/dashboard";
   };
 
   const roleSubtitle =
     currentUser.role === "ADMIN"
       ? "Administration"
-      : currentUser.role === "MANAGER"
+      : currentUser.role === "MANAGER" || currentUser.role === "TEAM_LEADER"
       ? "Team Management"
       : "Enterprise Sales";
 
@@ -270,7 +356,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 <span className="text-[10px] font-semibold tracking-wider text-content-muted uppercase leading-normal mt-0.5 truncate">
                   {currentUser.role === 'ADMIN'
                     ? 'Administration'
-                    : currentUser.role === 'MANAGER'
+                    : currentUser.role === 'MANAGER' || currentUser.role === 'TEAM_LEADER'
                     ? 'Team Management'
                     : 'Enterprise Sales'}
                 </span>
@@ -295,6 +381,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 ? 'Admin Navigation'
                 : currentUser.role === 'MANAGER'
                 ? 'Manager Navigation'
+                : currentUser.role === 'TEAM_LEADER'
+                ? 'Team Leader Navigation'
                 : 'Pipeline Navigation'}
             </div>
 
@@ -364,6 +452,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
               <span className="text-[11px] text-content-muted truncate">
                 {currentUser.role === "SALES"
                   ? "Sales Agent"
+                  : currentUser.role === "TEAM_LEADER"
+                  ? "Team Leader"
                   : currentUser.role === "MANAGER"
                   ? "Sales Manager"
                   : "Administrator"}

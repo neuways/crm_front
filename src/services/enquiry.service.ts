@@ -13,6 +13,7 @@ import {
   ApiResponse,
   CreateEnquiryInput,
   CreateEnquiryData,
+  UpdateEnquiryInput,
   CreateFollowUpPayload,
   ClientDashboardSummaryData,
   WorkflowStepInput,
@@ -33,6 +34,7 @@ import {
 export interface GetEnquiriesResponseData {
   enquiries: IEnquiry[];
   pagination: PaginationMeta;
+  availableProjects?: string[];
 }
 
 export class EnquiryService {
@@ -47,6 +49,19 @@ export class EnquiryService {
   }
 
   /**
+   * Updates editable fields (e.g. remark) on an existing enquiry: PATCH /api/v1/enquiries/:id.
+   */
+  async updateEnquiry(
+    enquiryId: string,
+    input: UpdateEnquiryInput
+  ): Promise<ApiResponse<{ enquiry: IEnquiry }>> {
+    return api.patch<{ enquiry: IEnquiry }, UpdateEnquiryInput>(
+      `/enquiries/${enquiryId}`,
+      input
+    );
+  }
+
+  /**
    * Fetches latest active enquiries from backend.
    */
   async getEnquiries(params?: {
@@ -54,24 +69,38 @@ export class EnquiryService {
     limit?: number;
     status?: "ACTIVE" | "CLOSED";
     search?: string;
+    currentStage?: string;
     excludeCompletedDeals?: boolean;
     completedDeals?: boolean;
     rejected?: boolean;
     dealLost?: boolean;
     closureType?: ClosureType;
+    lastFollowUpOutcome?: string;
     unassigned?: boolean;
     assignedOnly?: boolean;
+    createdByMe?: boolean;
+    managerLeadsOnly?: boolean;
+    newLeadsOnly?: boolean;
     unassignedReason?: string;
     assignedTo?: string;
     excludeAssignedTo?: string;
     managerId?: string;
     project?: string;
+    includeProjects?: boolean;
+    sortBy?: "updatedAt" | "createdAt" | "lastFollowUpAt" | "importRowNumber";
+    sortOrder?: "asc" | "desc";
+    dateField?: "createdAt" | "updatedAt" | "nextFollowUpDate";
+    startDate?: string;
+    endDate?: string;
   }): Promise<ApiResponse<GetEnquiriesResponseData>> {
     const searchParams = new URLSearchParams();
     if (params?.page) searchParams.set("page", params.page.toString());
     if (params?.limit) searchParams.set("limit", params.limit.toString());
     if (params?.status) searchParams.set("status", params.status);
     if (params?.search) searchParams.set("search", params.search);
+    if (params?.currentStage && params.currentStage !== "ALL") {
+      searchParams.set("currentStage", params.currentStage);
+    }
     if (params?.excludeCompletedDeals !== undefined) {
       searchParams.set("excludeCompletedDeals", params.excludeCompletedDeals.toString());
     }
@@ -87,11 +116,23 @@ export class EnquiryService {
     if (params?.closureType) {
       searchParams.set("closureType", params.closureType);
     }
+    if (params?.lastFollowUpOutcome) {
+      searchParams.set("lastFollowUpOutcome", params.lastFollowUpOutcome);
+    }
     if (params?.unassigned !== undefined) {
       searchParams.set("unassigned", params.unassigned.toString());
     }
     if (params?.assignedOnly !== undefined) {
       searchParams.set("assignedOnly", params.assignedOnly.toString());
+    }
+    if (params?.createdByMe !== undefined) {
+      searchParams.set("createdByMe", params.createdByMe.toString());
+    }
+    if (params?.managerLeadsOnly !== undefined) {
+      searchParams.set("managerLeadsOnly", params.managerLeadsOnly.toString());
+    }
+    if (params?.newLeadsOnly !== undefined) {
+      searchParams.set("newLeadsOnly", params.newLeadsOnly.toString());
     }
     if (params?.unassignedReason) {
       searchParams.set("unassignedReason", params.unassignedReason);
@@ -107,6 +148,24 @@ export class EnquiryService {
     }
     if (params?.project && params.project !== "ALL") {
       searchParams.set("project", params.project);
+    }
+    if (params?.includeProjects) {
+      searchParams.set("includeProjects", "true");
+    }
+    if (params?.sortBy) {
+      searchParams.set("sortBy", params.sortBy);
+    }
+    if (params?.sortOrder) {
+      searchParams.set("sortOrder", params.sortOrder);
+    }
+    if (params?.dateField) {
+      searchParams.set("dateField", params.dateField);
+    }
+    if (params?.startDate) {
+      searchParams.set("startDate", params.startDate);
+    }
+    if (params?.endDate) {
+      searchParams.set("endDate", params.endDate);
     }
 
     const query = searchParams.toString() ? `?${searchParams.toString()}` : "";
@@ -172,6 +231,32 @@ export class EnquiryService {
    */
   async getDashboardSummary(): Promise<ApiResponse<ClientDashboardSummaryData>> {
     return api.get<ClientDashboardSummaryData>("/enquiries/dashboard-summary");
+  }
+
+  /**
+   * Retrieves simplified Phase 1 Sales Follow-up Schedule (Pending / Today / Future).
+   */
+  async getFollowUpSchedule(params?: {
+    bucket?: import("../types/enquiry.types.js").FollowUpBucket;
+    stageCategory?: import("../types/enquiry.types.js").FollowUpStageCategory;
+    stageKey?: import("../types/enquiry.types.js").FollowUpSevenStageKey;
+    activityKey?: import("../types/enquiry.types.js").FutureFollowUpActivityKey;
+    countsOnly?: boolean;
+    includeQualification?: boolean;
+    classificationMode?: 'default' | 'manager_activity' | 'activity';
+  }): Promise<ApiResponse<import("../types/enquiry.types.js").SalesFollowUpScheduleData>> {
+    const q = new URLSearchParams();
+    if (params?.bucket) q.append("bucket", params.bucket);
+    if (params?.stageCategory) q.append("stageCategory", params.stageCategory);
+    if (params?.stageKey) q.append("stageKey", params.stageKey);
+    if (params?.activityKey) q.append("activityKey", params.activityKey);
+    if (params?.countsOnly) q.append("countsOnly", "true");
+    if (params?.includeQualification) q.append("includeQualification", "true");
+    if (params?.classificationMode) q.append("classificationMode", params.classificationMode);
+    const qs = q.toString();
+    return api.get<import("../types/enquiry.types.js").SalesFollowUpScheduleData>(
+      `/enquiries/follow-ups/schedule${qs ? `?${qs}` : ""}`
+    );
   }
 
   /**
@@ -311,10 +396,55 @@ export class EnquiryService {
   }
 
   /**
+   * Adds an immutable remark to an enquiry: POST /api/v1/enquiries/:id/remarks
+   * Handles requiresConfirmation (HTTP 400 with contact details detected) while preserving ApiResponse contract.
+   */
+  async addRemark(
+    id: string,
+    payload: { remark: string; confirmContactDetails?: boolean }
+  ): Promise<
+    ApiResponse<{ activity?: any; detectedTypes?: ("MOBILE" | "EMAIL")[] }> & {
+      requiresConfirmation?: boolean;
+    }
+  > {
+    const res = await api.post<{
+      activity?: any;
+      detectedTypes?: ("MOBILE" | "EMAIL")[];
+    }>(`/enquiries/${id}/remarks`, payload);
+
+    const detectedTypes = (res.data as any)?.detectedTypes;
+    const requiresConfirmation = Boolean(
+      (res as any).requiresConfirmation ||
+        res.error === "Contact Details Detected" ||
+        (res.statusCode === 400 &&
+          Array.isArray(detectedTypes) &&
+          detectedTypes.length > 0)
+    );
+
+    if (requiresConfirmation) {
+      return {
+        ...res,
+        requiresConfirmation: true,
+      };
+    }
+
+    return res;
+  }
+
+  /**
    * Retrieves audit activity timeline for an enquiry.
    */
-  async getActivities(enquiryId: string): Promise<ApiResponse<{ activities: any[]; pagination?: PaginationMeta }>> {
-    return api.get<{ activities: any[]; pagination?: PaginationMeta }>(`/enquiries/${enquiryId}/activities`);
+  async getActivities(
+    enquiryId: string,
+    params?: { page?: number; limit?: number }
+  ): Promise<ApiResponse<{ activities: any[]; pagination?: PaginationMeta }>> {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.set("page", params.page.toString());
+    if (params?.limit) searchParams.set("limit", params.limit.toString());
+    const query = searchParams.toString() ? `?${searchParams.toString()}` : "";
+    return api.get<{ activities: any[]; pagination?: PaginationMeta }>(
+      `/enquiries/${enquiryId}/activities${query}`
+    );
   }
 
   /**
@@ -322,12 +452,19 @@ export class EnquiryService {
    */
   async assignLead(
     enquiryId: string,
-    assignedTo: string
+    assignedTo: string,
+    options?: { reason?: string }
   ): Promise<ApiResponse<{ enquiry: IEnquiry }>> {
-    return api.patch<{ enquiry: IEnquiry }, { assignedTo: string; assignedToId: string }>(
-      `/enquiries/${enquiryId}/assign`,
-      { assignedTo, assignedToId: assignedTo }
-    );
+    return api.patch<
+      { enquiry: IEnquiry },
+      { assignedTo: string; assignedToId: string; reason?: string; reassignmentReason?: string }
+    >(`/enquiries/${enquiryId}/assign`, {
+      assignedTo,
+      assignedToId: assignedTo,
+      ...(options?.reason?.trim()
+        ? { reason: options.reason.trim(), reassignmentReason: options.reason.trim() }
+        : {})
+    });
   }
 
   /**
@@ -352,11 +489,93 @@ export class EnquiryService {
     return api.get<{ team: TeamMemberPerformance[] }>("/enquiries/team");
   }
 
+  private buildWorkloadRecordsQuery(params: {
+    category: import("../types/enquiry.types").AgentWorkloadCategory;
+    agentId?: string;
+    search?: string;
+    stage?: string;
+    stageKey?: string;
+    project?: string;
+    purpose?: string;
+    taskStatus?: string;
+    outcome?: string;
+    closureType?: string;
+    page?: number;
+    limit?: number;
+  }): string {
+    const searchParams = new URLSearchParams();
+    searchParams.set("category", params.category);
+    if (params.agentId) searchParams.set("agentId", params.agentId);
+    if (params.search && params.search.trim()) {
+      searchParams.set("search", params.search.trim());
+    }
+    if (params.stage) searchParams.set("stage", params.stage);
+    if (params.stageKey) searchParams.set("stageKey", params.stageKey);
+    if (params.project) searchParams.set("project", params.project);
+    if (params.purpose) searchParams.set("purpose", params.purpose);
+    if (params.taskStatus) searchParams.set("taskStatus", params.taskStatus);
+    if (params.outcome) searchParams.set("outcome", params.outcome);
+    if (params.closureType) searchParams.set("closureType", params.closureType);
+    if (params.page) searchParams.set("page", String(params.page));
+    if (params.limit) searchParams.set("limit", String(params.limit));
+    return searchParams.toString();
+  }
+
+  /**
+   * Retrieves team-wide KPI drilldown records across team members:
+   * GET /api/v1/enquiries/team/workload-records
+   */
+  async getTeamWorkloadRecords(params: {
+    category: import("../types/enquiry.types").AgentWorkloadCategory;
+    agentId?: string;
+    search?: string;
+    stage?: string;
+    stageKey?: string;
+    project?: string;
+    purpose?: string;
+    taskStatus?: string;
+    outcome?: string;
+    closureType?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<ApiResponse<import("../types/enquiry.types").AgentWorkloadRecordsData>> {
+    const qs = this.buildWorkloadRecordsQuery(params);
+    return api.get<import("../types/enquiry.types").AgentWorkloadRecordsData>(
+      `/enquiries/team/workload-records?${qs}`
+    );
+  }
+
+  /**
+   * Retrieves agent-filtered workload drilldown records for Sales Team Workload Snapshot & Sales Team Performance:
+   * GET /api/v1/enquiries/team/:agentId/workload-records
+   */
+  async getTeamMemberWorkloadRecords(
+    agentId: string,
+    params: {
+      category: import("../types/enquiry.types").AgentWorkloadCategory;
+      search?: string;
+      stage?: string;
+      stageKey?: string;
+      project?: string;
+      purpose?: string;
+      taskStatus?: string;
+      outcome?: string;
+      closureType?: string;
+      page?: number;
+      limit?: number;
+    }
+  ): Promise<ApiResponse<import("../types/enquiry.types").AgentWorkloadRecordsData>> {
+    const qs = this.buildWorkloadRecordsQuery(params);
+    return api.get<import("../types/enquiry.types").AgentWorkloadRecordsData>(
+      `/enquiries/team/${encodeURIComponent(agentId)}/workload-records?${qs}`
+    );
+  }
+
   /**
    * Retrieves team roster and eligible sales agents for Manager / Admin: GET /api/v1/enquiries/team/roster
    */
-  async getTeamRoster(): Promise<ApiResponse<{ agents: EligibleAgentSummary[] }>> {
-    return api.get<{ agents: EligibleAgentSummary[] }>("/enquiries/team/roster");
+  async getTeamRoster(): Promise<ApiResponse<{ agents: EligibleAgentSummary[]; teamLeaders?: EligibleAgentSummary[] }>> {
+    return api.get<{ agents: EligibleAgentSummary[]; teamLeaders?: EligibleAgentSummary[] }>("/enquiries/team/roster");
   }
 
   /**
@@ -365,14 +584,16 @@ export class EnquiryService {
    */
   async assignAgentToTeam(
     agentId: string,
-    initialLeadIds?: string[]
+    initialLeadIds?: string[],
+    supervisorId?: string
   ): Promise<ApiResponse<{ agent: EligibleAgentSummary; assignedLeadsCount?: number; failedLeadsCount?: number }>> {
     return api.post<
       { agent: EligibleAgentSummary; assignedLeadsCount?: number; failedLeadsCount?: number },
-      { agentId: string; initialLeadIds?: string[] }
+      { agentId: string; initialLeadIds?: string[]; supervisorId?: string }
     >("/enquiries/team/assign", {
       agentId,
       ...(initialLeadIds && initialLeadIds.length > 0 ? { initialLeadIds } : {}),
+      ...(supervisorId ? { supervisorId } : {}),
     });
   }
 
@@ -384,6 +605,21 @@ export class EnquiryService {
       `/enquiries/team/members/${agentId}/status`,
       { isTeamActive }
     );
+  }
+
+  /**
+   * Safely removes a Sales Agent from the team, preserving account/lead history
+   * and reassigning active leads to a selected teammate or Manager pool:
+   * POST /api/v1/enquiries/team/members/:agentId/remove
+   */
+  async removeTeamMember(
+    agentId: string,
+    payload?: { reassignToAgentId?: string | null; reason?: string }
+  ): Promise<ApiResponse<import("../types/enquiry.types").RemoveTeamMemberResponse>> {
+    return api.post<
+      import("../types/enquiry.types").RemoveTeamMemberResponse,
+      { reassignToAgentId?: string | null; reason?: string }
+    >(`/enquiries/team/members/${encodeURIComponent(agentId)}/remove`, payload || {});
   }
 
   /**
@@ -489,9 +725,21 @@ export class EnquiryService {
   async logQuickActivity(
     enquiryId: string,
     input: import("../types/enquiry.types.js").QuickActivityPayload
-  ): Promise<ApiResponse<{ enquiry: IEnquiry; activity?: any; followUp?: any }>> {
+  ): Promise<
+    ApiResponse<{
+      enquiry: IEnquiry;
+      activity?: any;
+      followUp?: any;
+      futureFollowUp?: any;
+    }>
+  > {
     return api.post<
-      { enquiry: IEnquiry; activity?: any; followUp?: any },
+      {
+        enquiry: IEnquiry;
+        activity?: any;
+        followUp?: any;
+        futureFollowUp?: any;
+      },
       import("../types/enquiry.types.js").QuickActivityPayload
     >(`/enquiries/${enquiryId}/quick-activity`, input);
   }
@@ -564,6 +812,106 @@ export class EnquiryService {
     return api.post<{ activity?: any }, import("../types/enquiry.types.js").SubmitWorkReportPayload>(
       "/enquiries/work-report/submit",
       input
+    );
+  }
+
+  /**
+   * Explicitly authorized Admin-only audited milestone correction:
+   * Path: PATCH /api/v1/enquiries/:id/journey-progress/correct
+   */
+  async correctJourneyProgress(
+    enquiryId: string,
+    input: {
+      targetMilestoneKey: import("../types/enquiry.types.js").JourneyMilestoneKey | null;
+      reason: string;
+    }
+  ): Promise<ApiResponse<{ enquiry?: IEnquiry; activity?: any }>> {
+    return api.patch<
+      { enquiry?: IEnquiry; activity?: any },
+      {
+        targetMilestoneKey: import("../types/enquiry.types.js").JourneyMilestoneKey | null;
+        reason: string;
+      }
+    >(`/enquiries/${enquiryId}/journey-progress/correct`, input);
+  }
+
+  private buildPendingOverdueQueryString(params?: {
+    stageKey?: import("../types/enquiry.types.js").ManagerPendingStageKey;
+    agentId?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): string {
+    const q = new URLSearchParams();
+    if (params?.stageKey) q.append("stageKey", params.stageKey);
+    if (params?.agentId) q.append("agentId", params.agentId);
+    if (params?.search) q.append("search", params.search);
+    if (params?.page) q.append("page", String(params.page));
+    if (params?.limit) q.append("limit", String(params.limit));
+    return q.toString();
+  }
+
+  /**
+   * Manager & Admin Dedicated Pending Follow-ups API:
+   * Overdue incomplete leads (oldest missed first) + 6-stage Sales Agent breakdown.
+   * Path: GET /api/v1/enquiries/follow-ups/manager-pending
+   */
+  async getManagerPendingFollowUps(params?: {
+    stageKey?: import("../types/enquiry.types.js").ManagerPendingStageKey;
+    agentId?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<ApiResponse<import("../types/enquiry.types.js").ManagerPendingFollowUpsData>> {
+    const qs = this.buildPendingOverdueQueryString(params);
+    return api.get<import("../types/enquiry.types.js").ManagerPendingFollowUpsData>(
+      `/enquiries/follow-ups/manager-pending${qs ? `?${qs}` : ""}`
+    );
+  }
+
+  /**
+   * Shared Role-Scoped Pending Follow-ups API (SALES own, MANAGER team, ADMIN org-wide):
+   * Path: GET /api/v1/enquiries/follow-ups/pending-overdue
+   */
+  async getPendingOverdueFollowUps(params?: {
+    stageKey?: import("../types/enquiry.types.js").ManagerPendingStageKey;
+    agentId?: string;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<ApiResponse<import("../types/enquiry.types.js").ManagerPendingFollowUpsData>> {
+    const qs = this.buildPendingOverdueQueryString(params);
+    return api.get<import("../types/enquiry.types.js").ManagerPendingFollowUpsData>(
+      `/enquiries/follow-ups/pending-overdue${qs ? `?${qs}` : ""}`
+    );
+  }
+
+  /**
+   * Role-scoped Lead Qualification overview integrated with permanent Customer Journey Progress:
+   * Path: GET /api/v1/enquiries/qualification/journey-overview
+   */
+  async getLeadQualificationOverview(params?: {
+    priority?: "HOT" | "POSSIBLE";
+    journeyProgress?: number;
+    matrixProgress?: number;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<ApiResponse<import("../types/enquiry.types.js").LeadQualificationOverviewData>> {
+    const q = new URLSearchParams();
+    if (params?.priority) q.append("priority", params.priority);
+    if (typeof params?.journeyProgress === "number") {
+      q.append("journeyProgress", String(params.journeyProgress));
+    }
+    if (typeof params?.matrixProgress === "number") {
+      q.append("matrixProgress", String(params.matrixProgress));
+    }
+    if (params?.search) q.append("search", params.search);
+    if (params?.page) q.append("page", String(params.page));
+    if (params?.limit) q.append("limit", String(params.limit));
+    const qs = q.toString();
+    return api.get<import("../types/enquiry.types.js").LeadQualificationOverviewData>(
+      `/enquiries/qualification/journey-overview${qs ? `?${qs}` : ""}`
     );
   }
 }

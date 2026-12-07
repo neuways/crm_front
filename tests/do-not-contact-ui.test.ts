@@ -89,9 +89,15 @@ test('REQ-38 UI: LeadWorkflowPage implements DNC header badges, action buttons, 
   assert.ok(content.includes('data-testid="revoke-dnc-remarks-input"'), 'Revoke modal includes mandatory revocation remarks textarea');
   assert.ok(content.includes('data-testid="confirm-revoke-dnc-btn"'), 'Revoke modal includes confirm button');
 
-  // Communication blocking in workflow
-  assert.ok(content.includes('lead.isDoNotContact && activeStep <= 3'), 'Blocks communication & scheduling in steps 1 to 3');
-  assert.ok(content.includes('Customer has requested Do Not Contact'), 'Shows descriptive error message when contact is attempted');
+  // Communication blocking in inline Follow-up & Next Action section
+  assert.ok(
+    content.includes('Customer is marked Do Not Contact. New follow-up updates are disabled.'),
+    'Disables follow-up updates cleanly when customer is marked Do Not Contact'
+  );
+  assert.ok(
+    content.includes('Customer communication channels') || content.includes('DO NOT CONTACT (DNC) RESTRICTION ACTIVE'),
+    'Shows descriptive restriction message when DNC is active'
+  );
 });
 
 test('REQ-38 UI: NewLeadTable and PendingFollowUpsPage display DNC badge next to customer name', () => {

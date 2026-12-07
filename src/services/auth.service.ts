@@ -51,6 +51,18 @@ export class AuthService {
       newPassword
     });
   }
+
+  /**
+   * Skips mandatory password setup for the current login session while keeping
+   * the employee's temporary password valid for future sign-in or password change.
+   */
+  async skipPasswordChange(): Promise<ApiResponse<LoginResponseData>> {
+    const res = await api.post<LoginResponseData, Record<string, never>>('/auth/skip-password-change', {});
+    if (res.success && res.data?.token) {
+      api.setToken(res.data.token);
+    }
+    return res;
+  }
 }
 
 export const authService = new AuthService();

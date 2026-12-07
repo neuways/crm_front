@@ -11,6 +11,9 @@
 
 import assert from 'node:assert';
 import { test } from 'node:test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { authService } from '../src/services/auth.service.js';
 import { api } from '../src/services/api.js';
 import { UserRole } from '../src/types/auth.types.js';
@@ -436,4 +439,17 @@ test('API Interceptor: 401 on /auth/me or /auth/logout does NOT trigger unauthor
     globalThis.fetch = originalFetch;
     api.setUnauthorizedHandler(() => {});
   }
+});
+
+test('Login UX Guard: AuthContext separates isInitializing from isLoading so LoginPage stays mounted on 401', () => {
+  const __filename = fileURLToPath(import.meta.url);
+  const __dirname = path.dirname(__filename);
+  const authContextSrc = fs.readFileSync(path.join(__dirname, '../src/context/AuthContext.tsx'), 'utf-8');
+  const appRoutesSrc = fs.readFileSync(path.join(__dirname, '../src/routes/AppRoutes.tsx'), 'utf-8');
+  const loginPageSrc = fs.readFileSync(path.join(__dirname, '../src/features/auth/LoginPage.tsx'), 'utf-8');
+
+  assert.ok(authContextSrc.includes('isInitializing'), 'AuthContext defines isInitializing state');
+  assert.ok(authContextSrc.includes('setIsInitializing(false)'), 'AuthContext clears isInitializing after session restore');
+  assert.ok(appRoutesSrc.includes('isCheckingSession ?'), 'AppRoutes uses isInitializing/isCheckingSession instead of unmounting LoginPage on form submit');
+  assert.ok(loginPageSrc.includes('placeholder="agent@neuways.com"'), 'LoginPage uses correct neuways.com domain placeholder');
 });

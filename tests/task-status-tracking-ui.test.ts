@@ -42,45 +42,25 @@ test('REQ-22 Client Service: enquiryService.updateTaskStatus implementation', ()
   assert.ok(content.includes('follow-ups/${taskId}/status'), 'Calls PATCH /enquiries/:id/follow-ups/:taskId/status');
 });
 
-test('REQ-22 LeadWorkflowPage: Follow-up Tasks & Status Tracking UI in Tab 2', () => {
+test('REQ-22 LeadWorkflowPage: Sequential Task Status tab & modal removed; history uses PreviousFollowUpHistorySection', () => {
   const workflowPath = path.join(__dirname, '../src/features/sales-dashboard/LeadWorkflowPage.tsx');
   assert.ok(fs.existsSync(workflowPath), 'LeadWorkflowPage.tsx must exist');
 
   const content = fs.readFileSync(workflowPath, 'utf-8');
 
-  // Tab 2 rendering tasks from historyList
-  assert.ok(content.includes('Follow-Up Tasks & Status Tracking'), 'Renders Follow-Up Tasks & Status Tracking section');
-  assert.ok(content.includes('historyList.map'), 'Maps over historyList items');
-  assert.ok(content.includes('Update Status'), 'Provides Update Status action button');
-
-  // Status badges
-  assert.ok(content.includes('Pending') && content.includes('bg-amber-100'), 'Renders Pending status badge');
-  assert.ok(content.includes('In Progress') && content.includes('bg-blue-100'), 'Renders In Progress status badge');
-  assert.ok(content.includes('Completed') && content.includes('bg-emerald-100'), 'Renders Completed status badge');
-  assert.ok(content.includes('Cancelled') && content.includes('bg-rose-100'), 'Renders Cancelled status badge');
-  assert.ok(content.includes('Rescheduled') && content.includes('bg-purple-100'), 'Renders Rescheduled status badge');
-
-  // Terminal status guard
-  assert.ok(content.includes('isTerminal'), 'Checks whether task is in terminal status');
-  assert.ok(content.includes('Locked'), 'Terminal tasks display Locked status without reopening action');
-
-  // Modal dialog & validation
-  assert.ok(content.includes('selectedTaskForStatus'), 'Controls modal dialog via selectedTaskForStatus state');
-  assert.ok(content.includes('ALLOWED_TASK_TRANSITIONS'), 'Defines strictly allowed status transitions');
-  assert.ok(content.includes('cancellationReason'), 'Enforces cancellation reason input');
-  assert.ok(content.includes('taskRescheduledDate'), 'Enforces rescheduled date input');
-  assert.ok(content.includes('taskRescheduledTime'), 'Enforces rescheduled time input');
+  assert.ok(!content.includes('Follow-Up Tasks & Status Tracking'), 'Removed Follow-Up Tasks & Status Tracking tab from LeadWorkflowPage');
+  assert.ok(!content.includes('selectedTaskForStatus'), 'Removed Update Task Status modal state from LeadWorkflowPage');
+  assert.ok(!content.includes('ALLOWED_TASK_TRANSITIONS'), 'Removed sequential ALLOWED_TASK_TRANSITIONS table from LeadWorkflowPage');
+  assert.ok(content.includes('<PreviousFollowUpHistorySection'), 'Preserves PreviousFollowUpHistorySection with historyList and activityList');
 });
 
-test('REQ-22 PendingFollowUpsPage: Displays 5-status breakdown pills', () => {
+test('REQ-22 PendingFollowUpsPage: Removes legacy 5-status summary KPI cards and uses shared overdue breakdown', () => {
   const pendingPagePath = path.join(__dirname, '../src/features/follow-ups/PendingFollowUpsPage.tsx');
   assert.ok(fs.existsSync(pendingPagePath), 'PendingFollowUpsPage.tsx must exist');
 
   const content = fs.readFileSync(pendingPagePath, 'utf-8');
-  assert.ok(content.includes('taskStatusCounts'), 'PendingFollowUpsPage consumes taskStatusCounts');
-  assert.ok(content.includes('taskStatusCounts.pending'), 'Displays pending count');
-  assert.ok(content.includes('taskStatusCounts.inProgress'), 'Displays inProgress count');
-  assert.ok(content.includes('taskStatusCounts.completed'), 'Displays completed count');
-  assert.ok(content.includes('taskStatusCounts.cancelled'), 'Displays cancelled count');
-  assert.ok(content.includes('taskStatusCounts.rescheduled'), 'Displays rescheduled count');
+  assert.ok(!content.includes('taskStatusCounts'), 'PendingFollowUpsPage removes legacy 5-status KPI summary cards');
+  assert.ok(!content.includes('In Progress'), 'PendingFollowUpsPage removes In Progress KPI card');
+  assert.ok(!content.includes('Rescheduled'), 'PendingFollowUpsPage removes Rescheduled KPI card');
+  assert.ok(content.includes('<PendingStageAgentBreakdown'), 'PendingFollowUpsPage renders unified 6-stage overdue breakdown');
 });

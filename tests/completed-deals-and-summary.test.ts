@@ -119,25 +119,17 @@ test("Completed Deal Detail Page: Renders original enquiry, confirmed deal terms
   assert.ok(content.includes("getActivities"), "Fetches audit activities timeline");
 });
 
-test("Lead Workflow Page: Deal Done confirmation modal with navigation", () => {
+test("Lead Workflow Page: Sequential Deal Done modal removed while Completed Deals route remains intact", () => {
   const workflowPath = path.join(__dirname, "../src/features/sales-dashboard/LeadWorkflowPage.tsx");
   const content = fs.readFileSync(workflowPath, "utf-8");
 
   assert.ok(
-    content.includes("isDealCompletedConfirmationOpen"),
-    "Has state for deal completion confirmation dialog"
+    !content.includes("isDealCompletedConfirmationOpen"),
+    "LeadWorkflowPage removed the sequential Step 4 deal completion modal"
   );
   assert.ok(
-    content.includes("Deal Finalized Successfully!") || content.includes("Deal Successfully Finalized"),
-    "Displays deal finalized confirmation message"
-  );
-  assert.ok(
-    content.includes("/sales/completed-deals"),
-    "Provides navigation to Completed Deals list"
-  );
-  assert.ok(
-    content.includes("Continue to Dashboard"),
-    "Provides navigation button back to dashboard"
+    !content.includes("Sequential Workflow Pipeline"),
+    "LeadWorkflowPage removed the Sequential Workflow Pipeline section"
   );
 });
 

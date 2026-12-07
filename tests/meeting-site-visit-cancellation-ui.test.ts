@@ -50,27 +50,20 @@ test('REQ-31 Client Service: enquiryService cancellation methods', () => {
   assert.ok(content.includes('/site-visit/cancel'), 'Targets /site-visit/cancel endpoint');
 });
 
-test('REQ-31 LeadWorkflowPage: Meeting and Site Visit Cancellation UI', () => {
+test('REQ-31 LeadWorkflowPage: Removes Step 2/3 sequential cancellation UI while respecting cancelled milestones in snapshot', () => {
   const workflowPath = path.join(__dirname, '../src/features/sales-dashboard/LeadWorkflowPage.tsx');
   assert.ok(fs.existsSync(workflowPath), 'LeadWorkflowPage.tsx must exist');
 
   const content = fs.readFileSync(workflowPath, 'utf-8');
 
-  // Meeting Cancellation UI
-  assert.ok(content.includes('Cancel Meeting'), 'Renders Cancel Meeting action button');
-  assert.ok(content.includes('Meeting Cancelled'), 'Renders Meeting Cancelled badge');
-  assert.ok(content.includes('Reschedule Meeting'), 'Renders Reschedule Meeting action');
+  // Sequential pipeline Step 2/3 cancellation modal and buttons removed
+  assert.ok(!content.includes('cancelModalState'), 'Removes sequential Step 2/3 cancelModalState');
+  assert.ok(!content.includes('handleConfirmCancelPlan'), 'Removes sequential Step 2/3 handleConfirmCancelPlan');
+  assert.ok(!content.includes('Sequential Workflow Pipeline'), 'Removes Sequential Workflow Pipeline section');
 
-  // Site Visit Cancellation UI
-  assert.ok(content.includes('Cancel Site Visit'), 'Renders Cancel Site Visit action button');
-  assert.ok(content.includes('Site Visit Cancelled'), 'Renders Site Visit Cancelled badge');
-  assert.ok(content.includes('Reschedule Site Visit'), 'Renders Reschedule Site Visit action');
-
-  // Mandatory Reason Modal
-  assert.ok(content.includes('cancelModalState'), 'Defines cancelModalState');
-  assert.ok(content.includes('cancelReasonInput'), 'Tracks cancelReasonInput state');
-  assert.ok(content.includes('Cancellation reason is mandatory and cannot be empty'), 'Validates non-empty cancellation reason');
-  assert.ok(content.includes('handleConfirmCancelPlan'), 'Provides cancellation submit handler');
+  // Still excludes cancelled meeting / site visit milestones in Follow-up & Next Action snapshot
+  assert.ok(content.includes('!lead.meetingPlan?.isCancelled'), 'Hides cancelled meeting plans in Follow-up & Next Action snapshot');
+  assert.ok(content.includes('!lead.siteVisitPlan?.isCancelled'), 'Hides cancelled site visit plans in Follow-up & Next Action snapshot');
 });
 
 test('REQ-31 FollowUpModal: Step 2 & Step 3 Cancellation UI', () => {

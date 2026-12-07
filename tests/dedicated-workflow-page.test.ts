@@ -91,100 +91,45 @@ test("Contact Preference: Displayed as locked and initializes follow-up contact 
   assert.ok(content.includes("EMAIL"), "Supports EMAIL preference");
   assert.ok(content.includes("CALL"), "Supports CALL preference");
 
-  // Initialized into follow-up state
+  // Initialized into inline FollowUpUpdateForm contact channel
   assert.ok(
-    content.includes("setPurpose(e.preferredContactMethod)"),
-    "Follow-up contact method initializes from customer preferred contact method"
+    content.includes("initialChannel={") && content.includes("lead.preferredContactMethod"),
+    "Follow-up contact channel initializes from customer preferred contact method"
   );
 });
 
-test("Stage Transition: Step 1 advance lands strictly on Step 2 (Meeting Plan)", () => {
+test("Sequential Pipeline Removal: LeadWorkflowPage removes 4-step pipeline UI while preserving inline Follow-up & Next Action", () => {
   const pagePath = path.join(__dirname, "../src/features/sales-dashboard/LeadWorkflowPage.tsx");
   const content = fs.readFileSync(pagePath, "utf-8");
 
-  // Synchronize strictly with backend currentStage
-  assert.ok(
-    content.includes("case 'MEETING_PLAN':\n          setActiveStep(2)"),
-    "MEETING_PLAN stage strictly maps to Step 2"
-  );
-  // No double increment
-  assert.ok(
-    !content.includes("setActiveStep((curr) => curr + 1)"),
-    "No redundant double-increment in LeadWorkflowPage"
-  );
+  assert.ok(!content.includes("Sequential Workflow Pipeline"), "Sequential Workflow Pipeline tab is removed");
+  assert.ok(!content.includes("handleSaveStep"), "Sequential Step 1-4 save handler is removed");
+  assert.ok(!content.includes("Update Requirement Specs"), "Update Requirement Specs section is removed");
+  assert.ok(!content.includes("Buyer Readiness Qualification"), "Buyer Readiness Qualification (BANT) section is removed");
+  assert.ok(!content.includes("Save Discussion Only"), "Save Discussion Only button is removed");
+  assert.ok(!content.includes("Save & Advance"), "Save & Advance button is removed");
+  assert.ok(content.includes("<FollowUpUpdateForm"), "Preserves FollowUpUpdateForm inside Follow-up & Next Action");
+  assert.ok(content.includes("<PreviousFollowUpHistorySection"), "Preserves PreviousFollowUpHistorySection");
 });
 
-test("Completion Guards: Step 2 requires completion before Site Visit, Step 3 requires completion before Deal Done", () => {
+test("Header Closed Actions: Allows Rejecting or Marking Deal Lost directly from Lead Details header", () => {
   const pagePath = path.join(__dirname, "../src/features/sales-dashboard/LeadWorkflowPage.tsx");
   const content = fs.readFileSync(pagePath, "utf-8");
 
-  // Guard for Step 2
-  assert.ok(
-    content.includes("Meeting must be explicitly marked completed before advancing to Site Visit Plan"),
-    "Guards Step 2 Meeting completion before advancing to Site Visit"
-  );
-
-  // Guard for Step 3
-  assert.ok(
-    content.includes("Site visit must be explicitly marked completed before advancing to Deal Done"),
-    "Guards Step 3 Site Visit completion before advancing to Deal Done"
-  );
-
-  // Guard for Step 4
-  assert.ok(
-    content.includes("isDealConfirmed"),
-    "Requires explicit agent deal confirmation for Deal Done finalization"
-  );
+  assert.ok(content.includes("Mark as Rejected"), "Provides header Mark as Rejected action");
+  assert.ok(content.includes("Mark as Deal Lost"), "Provides header Mark as Deal Lost action");
+  assert.ok(content.includes("enquiryService.rejectLead"), "Supports rejecting lead");
+  assert.ok(content.includes("enquiryService.markDealLost"), "Supports marking deal lost");
 });
 
-test("Lost/Closed Process: Allows closing lead without forcing through Deal Done", () => {
+test("Security & History: Displays follow-up/activity history and handles 403 Forbidden cleanly", () => {
   const pagePath = path.join(__dirname, "../src/features/sales-dashboard/LeadWorkflowPage.tsx");
   const content = fs.readFileSync(pagePath, "utf-8");
 
-  assert.ok(content.includes("handleCloseLead"), "Provides dedicated handleCloseLead action");
-  assert.ok(content.includes("closingReason"), "Requires mandatory closing reason");
-  assert.ok(content.includes("CLOSED"), "Allows transitioning status directly to CLOSED");
-});
-
-test("Security & History: Displays audit timeline and handles 403 Forbidden cleanly", () => {
-  const pagePath = path.join(__dirname, "../src/features/sales-dashboard/LeadWorkflowPage.tsx");
-  const content = fs.readFileSync(pagePath, "utf-8");
-
-  assert.ok(content.includes("enquiryService.getActivities"), "Fetches audit activities from API");
+  assert.ok(content.includes("enquiryService.getFollowUps"), "Fetches follow-ups from API");
+  assert.ok(content.includes("enquiryService.getActivities"), "Fetches activities from API");
   assert.ok(content.includes("Access Denied"), "Renders Access Denied on 403 Forbidden");
   assert.ok(!content.includes("demo-agent"), "No fake fallback data in workflow page");
-});
-
-test("Workflow Step 1 & Step 2 Completion Invariants: Code structure", () => {
-  const pagePath = path.join(__dirname, "../src/features/sales-dashboard/LeadWorkflowPage.tsx");
-  const content = fs.readFileSync(pagePath, "utf-8");
-
-  // Step 1 completion checks
-  assert.ok(
-    content.includes("hasCompletedDiscussion"),
-    "LeadWorkflowPage defines hasCompletedDiscussion check"
-  );
-  assert.ok(
-    content.includes("isStep1Done"),
-    "LeadWorkflowPage defines isStep1Done state based on stage and completed discussion"
-  );
-  assert.ok(
-    content.includes("isMeetingUnlocked = Boolean(isStep1Done)"),
-    "Step 2 unlocking is strictly tied to Step 1 completion"
-  );
-
-  // Invariant: Initial system task does NOT mark Step 1 as completed
-  assert.ok(
-    content.includes("notes !== 'System initialized pending follow-up task'") ||
-      content.includes("!t.isInitialTask"),
-    "Filters out system initialized pending follow-up tasks from step completion"
-  );
-
-  // Invariant: Step 1 shows Pending when not done, Done when done
-  assert.ok(
-    content.includes("isStep1Done ?") && content.includes("Pending"),
-    "Renders Pending badge when Step 1 is not done"
-  );
 });
 
 test("Workflow Invariant Logic: Rigorous verification of Step 1 & Step 2 status transitions", () => {
@@ -289,19 +234,16 @@ test("Step 1 Outcome Gating & Visibility: LeadWorkflowPage, FollowUpModal, and N
     "utf-8"
   );
 
-  // Strict Step 1 -> Step 2 advancement gate in both LeadWorkflowPage and FollowUpModal
+  // Inline follow-up logging in LeadWorkflowPage uses FollowUpUpdateForm while preserving FollowUpModal and NewLeadTable gating
   assert.ok(
-    workflowContent.includes("outcome !== 'MEETING_SCHEDULED'"),
-    "LeadWorkflowPage gates Save & Advance behind MEETING_SCHEDULED"
+    workflowContent.includes("<FollowUpUpdateForm") &&
+      workflowContent.includes("Mark as Rejected") &&
+      workflowContent.includes("Mark as Deal Lost"),
+    "LeadWorkflowPage delegates follow-up logging to FollowUpUpdateForm while keeping Rejected / Deal Lost actions"
   );
   assert.ok(
     modalContent.includes("outcome !== 'MEETING_SCHEDULED'"),
     "FollowUpModal gates Save & Proceed behind MEETING_SCHEDULED"
-  );
-  assert.ok(
-    workflowContent.includes("outcome === 'NOT_INTERESTED'") &&
-      workflowContent.includes("Mark as Rejected / Lost"),
-    "LeadWorkflowPage handles Not Interested / Lost outcome without advancing to Meeting"
   );
   assert.ok(
     modalContent.includes("outcome === 'NOT_INTERESTED'") &&
@@ -392,6 +334,7 @@ test("Hierarchical Activity & Accountability UI: Quick Call Log, Scorecard, Dash
   const quickModalPath = path.join(__dirname, "../src/features/sales-dashboard/components/QuickCallLogModal.tsx");
   const panelPath = path.join(__dirname, "../src/features/reporting/components/TeamActivityAccountabilityPanel.tsx");
   const scorecardPath = path.join(__dirname, "../src/features/sales-dashboard/components/MyDailyActivityScorecard.tsx");
+  const followUpMgrPath = path.join(__dirname, "../src/features/sales-dashboard/components/SalesFollowUpManager.tsx");
   const timelinePath = path.join(__dirname, "../src/features/activities/ActivitiesTimelinePage.tsx");
   const tablePath = path.join(__dirname, "../src/features/sales-dashboard/components/NewLeadTable.tsx");
   const adminDashPath = path.join(__dirname, "../src/features/admin/AdminDashboardPage.tsx");
@@ -400,12 +343,20 @@ test("Hierarchical Activity & Accountability UI: Quick Call Log, Scorecard, Dash
 
   assert.ok(fs.existsSync(quickModalPath), "QuickCallLogModal.tsx must exist");
   assert.ok(fs.existsSync(panelPath), "TeamActivityAccountabilityPanel.tsx must exist");
-  assert.ok(fs.existsSync(scorecardPath), "MyDailyActivityScorecard.tsx must exist");
+  assert.ok(fs.existsSync(followUpMgrPath), "SalesFollowUpManager.tsx must exist");
+  assert.ok(!fs.existsSync(scorecardPath), "MyDailyActivityScorecard.tsx must be removed in Phase 1 simplification");
 
-  assert.ok(fs.readFileSync(tablePath, "utf-8").includes("Log Call"), "NewLeadTable mounts Quick Log Call action");
+  const tableSrc = fs.readFileSync(tablePath, "utf-8");
+  assert.ok(
+    !tableSrc.includes("Log Call") && tableSrc.includes("handleLeadOpen"),
+    "NewLeadTable removes Call Log buttons and opens lead workflow from customer name click"
+  );
   assert.ok(fs.readFileSync(adminDashPath, "utf-8").includes("TeamActivityAccountabilityPanel"), "AdminDashboardPage mounts TeamActivityAccountabilityPanel");
-  assert.ok(fs.readFileSync(mgrDashPath, "utf-8").includes("TeamActivityAccountabilityPanel"), "ManagerDashboardPage mounts TeamActivityAccountabilityPanel");
-  assert.ok(fs.readFileSync(salesDashPath, "utf-8").includes("MyDailyActivityScorecard"), "SalesDashboardPage mounts MyDailyActivityScorecard");
+  const mgrDashSrc = fs.readFileSync(mgrDashPath, "utf-8");
+  assert.ok(!mgrDashSrc.includes("TeamActivityAccountabilityPanel") && mgrDashSrc.includes("SalesFollowUpManager"), "ManagerDashboardPage removes accountability panel and keeps SalesFollowUpManager");
+  const salesDashSrc = fs.readFileSync(salesDashPath, "utf-8");
+  assert.ok(!salesDashSrc.includes("MyDailyActivityScorecard"), "SalesDashboardPage removed MyDailyActivityScorecard");
+  assert.ok(salesDashSrc.includes("SalesFollowUpManager"), "SalesDashboardPage mounts SalesFollowUpManager");
 
   const timelineContent = fs.readFileSync(timelinePath, "utf-8");
   assert.ok(

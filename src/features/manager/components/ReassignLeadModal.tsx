@@ -17,6 +17,10 @@ import { enquiryService } from '../../../services/enquiry.service.js';
 import { TeamMemberPerformance } from '../../../types/enquiry.types.js';
 import { maskPhoneNumber } from '../../../utils/phone.js';
 import {
+  ASSIGNMENT_LOCKED_MESSAGE,
+  isLeadAssignmentLockedForSupervisor,
+} from '../../../utils/leadAssignment.js';
+import {
   getFollowUpOutcomeMeta,
   getWorkflowStageMeta,
 } from '../../../utils/followUpOutcome.js';
@@ -29,6 +33,9 @@ export interface EligibleLeadItem {
   currentStage?: string;
   lastFollowUpOutcome?: string;
   assignedTo?: { id: string; _id?: string; name: string; role?: string } | null;
+  isAssignmentLocked?: boolean;
+  assignedBy?: string | { id?: string; _id?: string } | null;
+  createdById?: string | { id?: string; _id?: string } | null;
 }
 
 export interface ReassignLeadModalProps {
@@ -81,6 +88,9 @@ const normalizeLeadItem = (e: any): EligibleLeadItem => {
     currentStage: e.currentStage || 'FOLLOW_UP',
     lastFollowUpOutcome: e.lastFollowUpOutcome,
     assignedTo: normalizedOwner,
+    isAssignmentLocked: Boolean(e.isAssignmentLocked),
+    assignedBy: e.assignedBy ?? null,
+    createdById: e.createdById ?? null,
   };
 };
 
@@ -94,6 +104,7 @@ export const ReassignLeadModal: React.FC<ReassignLeadModalProps> = ({
   onSuccess,
 }) => {
   const auth = useContext(AuthContext);
+  const isTeamLeader = auth?.user?.role === 'TEAM_LEADER';
   const effectiveManagerId =
     (currentManagerId && currentManagerId !== 'me' ? currentManagerId : auth?.user?.id) || '';
 
@@ -102,6 +113,7 @@ export const ReassignLeadModal: React.FC<ReassignLeadModalProps> = ({
   const [selectedLeadIds, setSelectedLeadIds] = useState<string[]>([]);
   const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>('MANAGER_OWNED');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [reassignmentReason, setReassignmentReason] = useState<string>('');
   const [isLoadingLeads, setIsLoadingLeads] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,31 +123,40 @@ export const ReassignLeadModal: React.FC<ReassignLeadModalProps> = ({
     if (!isOpen) return;
     setError(null);
     setSearchQuery('');
+    setReassignmentReason('');
     setOwnershipFilter('MANAGER_OWNED');
 
     if (targetAgent?.id) {
       setSelectedAgentId(targetAgent.id);
     } else if (teamMembers.length > 0) {
-      const firstActive = teamMembers.find((m) => m.isActive);
+      const firstActive = teamMembers.find((m) =>
+        isTeamLeader ? m.isActive && m.role === 'SALES' : m.isActive
+      );
       if (firstActive) {
         setSelectedAgentId(firstActive.id);
+      } else if (auth?.user?.id) {
+        setSelectedAgentId(auth.user.id);
       }
     }
-  }, [targetAgent, teamMembers, isOpen]);
+  }, [targetAgent, teamMembers, isOpen, isTeamLeader, auth?.user?.id]);
 
-  // Synchronize pre-selected single lead if provided directly (never allow Sales-held leads)
+  // Synchronize pre-selected single lead if provided directly (never allow Sales-held or locked leads)
   useEffect(() => {
     if (lead?.id) {
       const normalized = normalizeLeadItem(lead);
-      if (!isLeadHeldBySalesAgent(normalized, effectiveManagerId)) {
+      const isLocked =
+        isLeadHeldBySalesAgent(normalized, effectiveManagerId) ||
+        isLeadAssignmentLockedForSupervisor(normalized, auth?.user);
+      if (!isLocked) {
         setAllEligibleLeads([normalized]);
         setSelectedLeadIds([normalized.id]);
       } else {
         setAllEligibleLeads([]);
         setSelectedLeadIds([]);
+        setError(ASSIGNMENT_LOCKED_MESSAGE);
       }
     }
-  }, [lead, effectiveManagerId]);
+  }, [lead, effectiveManagerId, auth?.user]);
 
   // Fetch ONLY leads held by the logged-in Manager (assignedTo: currentUser.id) + eligible unassigned leads
   useEffect(() => {
@@ -168,7 +189,11 @@ export const ReassignLeadModal: React.FC<ReassignLeadModalProps> = ({
           if (managerRes.success && managerRes.data?.enquiries) {
             for (const raw of managerRes.data.enquiries) {
               const item = normalizeLeadItem(raw);
-              if (item.id && !isLeadHeldBySalesAgent(item, effectiveManagerId)) {
+              if (
+                item.id &&
+                !isLeadHeldBySalesAgent(item, effectiveManagerId) &&
+                !isLeadAssignmentLockedForSupervisor(item, auth?.user)
+              ) {
                 mergedMap.set(item.id, item);
               }
             }
@@ -205,14 +230,15 @@ export const ReassignLeadModal: React.FC<ReassignLeadModalProps> = ({
     };
   }, [isOpen, lead, effectiveManagerId]);
 
-  // Strictly exclude any lead assigned to a Sales Agent or matching the target agent
+  // Strictly exclude any lead assigned to a Sales Agent, locked assignment, or matching the target agent
   const leadsExcludingTargetAgent = useMemo(() => {
     return allEligibleLeads.filter((item) => {
       if (isLeadHeldBySalesAgent(item, effectiveManagerId)) return false;
+      if (isLeadAssignmentLockedForSupervisor(item, auth?.user)) return false;
       if (selectedAgentId && getLeadAssigneeId(item) === selectedAgentId) return false;
       return true;
     });
-  }, [allEligibleLeads, selectedAgentId, effectiveManagerId]);
+  }, [allEligibleLeads, selectedAgentId, effectiveManagerId, auth?.user]);
 
   // Prune any selected IDs no longer in the eligible pool
   useEffect(() => {
@@ -243,7 +269,31 @@ export const ReassignLeadModal: React.FC<ReassignLeadModalProps> = ({
 
   if (!isOpen) return null;
 
-  const activeTeamMembers = teamMembers.filter((m) => m.isActive);
+  const activeTeamMembers = useMemo(() => {
+    const members = teamMembers.filter((m) =>
+      isTeamLeader
+        ? m.isActive && m.isTeamActive !== false && m.role === 'SALES'
+        : m.isActive && m.isTeamActive !== false
+    );
+    if (auth?.user?.id && !members.some((m) => m.id === auth.user!.id)) {
+      members.push({
+        id: auth.user.id,
+        name: `${auth.user.name} (Self)`,
+        email: auth.user.email || '',
+        role: (auth.user.role as any) || 'MANAGER',
+        isActive: true,
+        isTeamActive: true,
+        activeLeadsCount: 0,
+        stageWorkload: { followUp: 0, meetingPlan: 0, siteVisitPlan: 0 },
+        pendingFollowUpsCount: 0,
+        futureFollowUpsCount: 0,
+        completedDealsCount: 0,
+        rejectedCount: 0,
+        dealLostCount: 0,
+      });
+    }
+    return members;
+  }, [teamMembers, isTeamLeader, auth?.user]);
   const activeTargetAgent = activeTeamMembers.find((m) => m.id === selectedAgentId) || targetAgent;
   const managerOwnedCount = leadsExcludingTargetAgent.filter((l) => Boolean(getLeadAssigneeId(l))).length;
   const unassignedCount = leadsExcludingTargetAgent.filter((l) => !getLeadAssigneeId(l)).length;
@@ -279,6 +329,16 @@ export const ReassignLeadModal: React.FC<ReassignLeadModalProps> = ({
       return;
     }
 
+    const selectedLocked = allEligibleLeads.some(
+      (item) =>
+        selectedLeadIds.includes(item.id) &&
+        isLeadAssignmentLockedForSupervisor(item, auth?.user)
+    );
+    if (selectedLocked) {
+      setError(ASSIGNMENT_LOCKED_MESSAGE);
+      return;
+    }
+
     setIsSubmitting(true);
     setError(null);
 
@@ -287,7 +347,9 @@ export const ReassignLeadModal: React.FC<ReassignLeadModalProps> = ({
       let errMsg = 'Failed to reassign leads. Please try again.';
 
       if (selectedLeadIds.length === 1) {
-        const res = await enquiryService.assignLead(selectedLeadIds[0], selectedAgentId);
+        const res = await enquiryService.assignLead(selectedLeadIds[0], selectedAgentId, {
+          reason: reassignmentReason.trim() || undefined,
+        });
         ok = res.success;
         if (!ok) errMsg = res.message || errMsg;
       } else {
@@ -347,7 +409,9 @@ export const ReassignLeadModal: React.FC<ReassignLeadModalProps> = ({
                 Assign Lead to {activeTargetAgent?.name || 'Sales Agent'}
               </h2>
               <p className="text-xs text-content-muted">
-                Assign leads currently held by you (Manager) to your team's sales agents. Leads already assigned to sales agents are excluded.
+                {isTeamLeader
+                  ? 'Assign unassigned or Team Leader pool leads to your team sales agents. Leads already assigned to sales agents cannot be reassigned.'
+                  : "Assign leads currently held by you (Manager) to your team's sales agents. Leads already assigned to sales agents are excluded."}
               </p>
             </div>
           </div>
@@ -390,7 +454,9 @@ export const ReassignLeadModal: React.FC<ReassignLeadModalProps> = ({
               ))}
             </select>
             <p className="text-[11px] text-content-muted">
-              Assign leads currently held by you (Manager) to your team's sales agents. Leads already assigned to sales agents are excluded.
+              {isTeamLeader
+                ? 'Assign unassigned or Team Leader pool leads to your team sales agents. Already-assigned leads are excluded.'
+                : "Assign leads currently held by you (Manager) to your team's sales agents. Leads already assigned to sales agents are excluded."}
             </p>
           </div>
 
@@ -552,6 +618,22 @@ export const ReassignLeadModal: React.FC<ReassignLeadModalProps> = ({
               </div>
             )}
           </div>
+
+          {/* Reassignment Reason (Optional) */}
+          {selectedLeadIds.length === 1 && (
+            <div className="space-y-1">
+              <label className="block text-[11px] font-semibold text-content-secondary">
+                Reassignment Reason (Optional)
+              </label>
+              <input
+                type="text"
+                value={reassignmentReason}
+                onChange={(e) => setReassignmentReason(e.target.value)}
+                placeholder="e.g. Agent on leave, balancing workload, project specialization..."
+                className="w-full px-3 py-2 bg-surface-card border border-edge rounded-lg text-xs text-content-primary placeholder:text-content-muted focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
+              />
+            </div>
+          )}
 
           {/* Audit Notice */}
           <div className="flex items-start gap-2.5 p-3 rounded-lg bg-blue-50/60 border border-blue-100 text-xs text-blue-800">

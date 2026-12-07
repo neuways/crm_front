@@ -13,6 +13,7 @@ export interface EditEmployeeModalProps {
   onClose: () => void;
   employee: EmployeeProfile | null;
   managers: EmployeeProfile[];
+  teamLeaders?: EmployeeProfile[];
   admins?: EmployeeProfile[];
   onEmployeeUpdated: (updatedEmployee: EmployeeProfile) => void;
 }
@@ -22,6 +23,7 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({
   onClose,
   employee,
   managers,
+  teamLeaders = [],
   admins = [],
   onEmployeeUpdated,
 }) => {
@@ -29,7 +31,7 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [phoneError, setPhoneError] = useState<string | null>(null);
-  const [role, setRole] = useState<'MANAGER' | 'SALES'>('SALES');
+  const [role, setRole] = useState<'MANAGER' | 'TEAM_LEADER' | 'SALES'>('SALES');
   const [managerId, setManagerId] = useState<string>('');
   const [propertyIds, setPropertyIds] = useState<string[]>([]);
   const [resetPassword, setResetPassword] = useState('');
@@ -42,8 +44,10 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({
       setName(employee.name);
       setPhone(employee.phone || '');
       setPhoneError(null);
-      setRole(employee.role === 'ADMIN' ? 'MANAGER' : (employee.role as 'MANAGER' | 'SALES'));
-      if (!employee.managerId || employee.managerId === currentUser?.id) {
+      setRole(employee.role === 'ADMIN' ? 'MANAGER' : (employee.role as 'MANAGER' | 'TEAM_LEADER' | 'SALES'));
+      if (!employee.managerId) {
+        setManagerId(employee.role === 'TEAM_LEADER' ? '' : 'UNASSIGNED');
+      } else if (employee.managerId === currentUser?.id) {
         setManagerId('');
       } else {
         setManagerId(employee.managerId);
@@ -108,7 +112,12 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({
         name: trimmedName,
         phone: trimmedPhone || null,
         role: employee.role === 'ADMIN' ? undefined : role,
-        managerId: role === 'SALES' ? (managerId || currentUser?.id || null) : null,
+        managerId:
+          role === 'SALES'
+            ? managerId || currentUser?.id || null
+            : role === 'TEAM_LEADER'
+            ? managerId || 'UNASSIGNED'
+            : null,
         temporaryPassword: resetPassword.trim() ? resetPassword.trim() : undefined,
         propertyIds: role === 'SALES' ? propertyIds : [],
       };
@@ -229,20 +238,39 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({
               <label className="block text-xs font-semibold text-content-primary mb-1">
                 Account Role <span className="text-status-danger">*</span>
               </label>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setRole('SALES')}
-                  className={`p-3 rounded-lg border text-left flex items-start gap-3 transition-colors ${
+                  className={`p-3 rounded-lg border text-left flex items-start gap-2.5 transition-colors ${
                     role === 'SALES'
                       ? 'border-brand-primary bg-blue-50/50 ring-1 ring-brand-primary'
                       : 'border-edge bg-surface-card hover:bg-surface-subtle'
                   }`}
                 >
-                  <Briefcase className={`h-4 w-4 mt-0.5 ${role === 'SALES' ? 'text-brand-primary' : 'text-content-subtle'}`} />
+                  <Briefcase className={`h-4 w-4 mt-0.5 shrink-0 ${role === 'SALES' ? 'text-brand-primary' : 'text-content-subtle'}`} />
                   <div>
                     <span className="block text-xs font-bold text-content-primary">Sales Agent</span>
-                    <span className="text-[10px] text-content-muted">Frontline follow-ups & round robin</span>
+                    <span className="text-[10px] text-content-muted">Frontline follow-ups &amp; round robin</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRole('TEAM_LEADER');
+                    setManagerId('');
+                  }}
+                  className={`p-3 rounded-lg border text-left flex items-start gap-2.5 transition-colors ${
+                    role === 'TEAM_LEADER'
+                      ? 'border-brand-primary bg-blue-50/50 ring-1 ring-brand-primary'
+                      : 'border-edge bg-surface-card hover:bg-surface-subtle'
+                  }`}
+                >
+                  <Shield className={`h-4 w-4 mt-0.5 shrink-0 ${role === 'TEAM_LEADER' ? 'text-brand-primary' : 'text-content-subtle'}`} />
+                  <div>
+                    <span className="block text-xs font-bold text-content-primary">Team Leader</span>
+                    <span className="text-[10px] text-content-muted">Unit lead &amp; lead allocation</span>
                   </div>
                 </button>
 
@@ -252,55 +280,82 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({
                     setRole('MANAGER');
                     setManagerId('');
                   }}
-                  className={`p-3 rounded-lg border text-left flex items-start gap-3 transition-colors ${
+                  className={`p-3 rounded-lg border text-left flex items-start gap-2.5 transition-colors ${
                     role === 'MANAGER'
                       ? 'border-brand-primary bg-blue-50/50 ring-1 ring-brand-primary'
                       : 'border-edge bg-surface-card hover:bg-surface-subtle'
                   }`}
                 >
-                  <Shield className={`h-4 w-4 mt-0.5 ${role === 'MANAGER' ? 'text-brand-primary' : 'text-content-subtle'}`} />
+                  <Shield className={`h-4 w-4 mt-0.5 shrink-0 ${role === 'MANAGER' ? 'text-brand-primary' : 'text-content-subtle'}`} />
                   <div>
                     <span className="block text-xs font-bold text-content-primary">Manager</span>
-                    <span className="text-[10px] text-content-muted">Team supervision & approvals</span>
+                    <span className="text-[10px] text-content-muted">Team supervision &amp; approvals</span>
                   </div>
                 </button>
               </div>
             </div>
           )}
 
-          {/* Assigned Manager Dropdown (Only for Sales Agents) */}
-          {role === 'SALES' && employee.role !== 'ADMIN' && (
+          {/* Assigned Supervisor Dropdown */}
+          {(role === 'SALES' || role === 'TEAM_LEADER') && employee.role !== 'ADMIN' && (
             <div>
               <label className="block text-xs font-semibold text-content-primary mb-1">
-                Assign to Manager (Supervisor)
+                {role === 'TEAM_LEADER'
+                  ? 'Assign to Manager'
+                  : 'Assign to Team Leader / Manager (Supervisor)'}
               </label>
               <select
                 value={managerId}
                 onChange={(e) => setManagerId(e.target.value)}
                 className="w-full px-3 py-2 bg-surface-card border border-edge rounded-lg text-xs text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
               >
-                <option value="">
-                  {currentUser?.name
-                    ? `Direct Admin — ${currentUser.name} (Reports to Admin)`
-                    : 'Direct Admin (Reports to Admin)'}
-                </option>
-                {admins
-                  .filter((a) => a.isActive && a.id !== currentUser?.id && a.id !== employee.id)
-                  .map((a) => (
-                    <option key={a.id} value={a.id}>
-                      Direct Admin — {a.name} ({a.email})
+                {role === 'TEAM_LEADER' ? (
+                  <>
+                    <option value="">Unassigned (Assign to Manager later)</option>
+                    {managers
+                      .filter((m) => m.isActive && m.id !== employee.id && m.role === 'MANAGER')
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          Manager — {m.name} ({m.email})
+                        </option>
+                      ))}
+                  </>
+                ) : (
+                  <>
+                    <option value="">
+                      {currentUser?.name
+                        ? `Direct Admin — ${currentUser.name} (Reports to Admin)`
+                        : 'Direct Admin (Reports to Admin)'}
                     </option>
-                  ))}
-                {managers
-                  .filter((m) => m.isActive && m.id !== employee.id)
-                  .map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name} ({m.email})
-                    </option>
-                  ))}
+                    <option value="UNASSIGNED">Unassigned (Assign to Team Leader later)</option>
+                    {admins
+                      .filter((a) => a.isActive && a.id !== currentUser?.id && a.id !== employee.id)
+                      .map((a) => (
+                        <option key={a.id} value={a.id}>
+                          Direct Admin — {a.name} ({a.email})
+                        </option>
+                      ))}
+                    {teamLeaders
+                      .filter((tl) => tl.isActive && tl.id !== employee.id && tl.role === 'TEAM_LEADER')
+                      .map((tl) => (
+                        <option key={tl.id} value={tl.id}>
+                          Team Leader — {tl.name} ({tl.email}){tl.managerName ? ` [Mgr: ${tl.managerName}]` : ''}
+                        </option>
+                      ))}
+                    {managers
+                      .filter((m) => m.isActive && m.id !== employee.id && m.role === 'MANAGER')
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          Manager — {m.name} ({m.email})
+                        </option>
+                      ))}
+                  </>
+                )}
               </select>
               <span className="text-[10px] text-content-muted mt-1 block">
-                Select a reporting manager, or leave as Direct Admin to assign this sales agent directly under Admin oversight.
+                {role === 'TEAM_LEADER'
+                  ? 'Select a reporting Manager or leave Unassigned.'
+                  : 'Select a Team Leader (recommended), Manager, Unassigned, or Direct Admin.'}
               </span>
             </div>
           )}

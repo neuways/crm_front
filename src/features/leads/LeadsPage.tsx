@@ -1,10 +1,13 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useOutletContext, useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, RefreshCw, XCircle, Filter, FileSpreadsheet, Inbox, Copy, Users } from 'lucide-react';
+import { Plus, RefreshCw, XCircle, Filter, FileSpreadsheet, Inbox, Copy, Users, Search, X, Briefcase } from 'lucide-react';
 import { UserProfile } from '../../types/auth.types.js';
 import { Button } from '../../components/ui/Button.js';
 import { NewLeadTable } from '../sales-dashboard/components/NewLeadTable.js';
-import { RejectedLeadTable } from './components/RejectedLeadTable.js';
+import {
+  RejectedLeadTable,
+  RejectedTableOutcomeFilter,
+} from './components/RejectedLeadTable.js';
 import { UnassignedLeadTable } from './components/UnassignedLeadTable.js';
 import { AssignLeadModal } from './components/AssignLeadModal.js';
 import { QuickCallLogModal } from '../sales-dashboard/components/QuickCallLogModal.js';
@@ -12,6 +15,14 @@ import { DuplicateDataPage } from '../duplicate-data/DuplicateDataPage.js';
 import { NewEnquiryModal } from '../sales-dashboard/components/NewEnquiryModal.js';
 import { mapEnquiryToNewLeadItem, useSalesDashboard } from '../sales-dashboard/hooks/useSalesDashboard.js';
 import { NewLeadItem } from '../sales-dashboard/types/dashboard.types.js';
+import { matchesTableFilters, TableFilterState } from '../sales-dashboard/utils/dashboardFilters.js';
+import { getFollowUpOutcomeMeta, getWorkflowStageMeta } from '../../utils/followUpOutcome.js';
+import { resolveEnquiryForAssignment } from '../../utils/resolveEnquiryForAssignment.js';
+import { resolveLeadHierarchyDisplay } from '../../utils/leadHierarchy.js';
+import {
+  ASSIGNMENT_LOCKED_MESSAGE,
+  isLeadAssignmentLockedForSupervisor,
+} from '../../utils/leadAssignment.js';
 import { enquiryService } from '../../services/enquiry.service.js';
 import {
   ActiveManagerSummary,
@@ -24,7 +35,7 @@ interface OutletContextType {
   onShowPlaceholderNotice: (featureName: string) => void;
 }
 
-export type LeadTab = 'ACTIVE' | 'UNASSIGNED' | 'DUPLICATES' | 'REJECTED';
+export type LeadTab = 'MANAGER_LEADS' | 'ACTIVE' | 'UNASSIGNED' | 'DUPLICATES' | 'REJECTED';
 
 export interface LeadsPageProps {
   defaultTab?: LeadTab;
@@ -41,32 +52,147 @@ const parseStageParam = (stageParam: string | null): string => {
   return 'ALL';
 };
 
+const parseProjectParam = (projectParam: string | null): string => {
+  const trimmed = projectParam?.trim();
+  if (!trimmed || trimmed.toUpperCase() === 'ALL') return 'ALL';
+  return trimmed;
+};
+
+const parseClosureTypeParam = (raw: string | null): RejectedTableOutcomeFilter => {
+  const upper = raw?.trim().toUpperCase();
+  if (
+    upper === 'REJECTED' ||
+    upper === 'DEAL_LOST' ||
+    upper === 'BOOKED_OUTER_SIDE' ||
+    upper === 'JUNK' ||
+    upper === 'LEGACY'
+  ) {
+    return upper;
+  }
+  return 'ALL';
+};
+
+const escapeCsvCell = (rawValue: unknown): string => {
+  const str = rawValue === undefined || rawValue === null ? '' : String(rawValue);
+  const trimmedLeading = str.trimStart();
+  const safe =
+    trimmedLeading.length > 0 && /^[=+\-@\t\r]/.test(trimmedLeading) ? `'${str}` : str;
+  if (/[",\n\r]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+};
+
+const extractEnquiryAssigneeId = (enquiry: IEnquiry): string => {
+  const rawAssignee = (enquiry as any).assignedTo;
+  if (!rawAssignee) return '';
+  if (typeof rawAssignee === 'string') return rawAssignee.trim();
+  const resolved = rawAssignee.id || rawAssignee._id || rawAssignee.userId || '';
+  return resolved ? String(resolved).trim() : '';
+};
+
+const mapAssignedEnquiryRow = (
+  enquiry: Parameters<typeof mapEnquiryToNewLeadItem>[0],
+  index: number,
+  srOffset: number
+): NewLeadItem => {
+  const rawMapped = mapEnquiryToNewLeadItem(enquiry, index, srOffset) as NewLeadItem & {
+    reportingHierarchy?: any;
+  };
+  const mapped = {
+    ...rawMapped,
+    reportingHierarchy: (enquiry as any).reportingHierarchy,
+  };
+  const latest =
+    typeof (enquiry as any).latestRemark === 'string'
+      ? (enquiry as any).latestRemark.trim()
+      : '';
+  const fallbackProject =
+    mapped.projectName?.trim() ||
+    (enquiry as any).siteVisitPlan?.projectName?.trim() ||
+    (enquiry as any).dealDone?.project?.trim() ||
+    undefined;
+
+  return {
+    ...mapped,
+    ...(latest ? { remark: latest, latestRemark: latest } : {}),
+    ...(fallbackProject ? { projectName: fallbackProject } : {}),
+  } as NewLeadItem;
+};
+
 export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { currentUser, onShowPlaceholderNotice } = useOutletContext<OutletContextType>();
   const [isNewEnquiryModalOpen, setIsNewEnquiryModalOpen] = useState<boolean>(false);
 
-  const canAccessUnassigned = currentUser.role === 'ADMIN' || currentUser.role === 'MANAGER';
+  const isTeamLeaderRole = currentUser.role === 'TEAM_LEADER';
+  const canAccessUnassigned = currentUser.role === 'ADMIN' || currentUser.role === 'MANAGER' || isTeamLeaderRole;
+  const isManagerRole = currentUser.role === 'MANAGER' || isTeamLeaderRole;
+  const rejectedInFlightRef = useRef<Promise<void> | null>(null);
+  const hasAssignedBadgeCountRef = useRef<boolean>(false);
+  const hasManagerLeadsBadgeCountRef = useRef<boolean>(false);
+  const hasLoadedProjectsRef = useRef<boolean>(false);
+  const rawAssignedEnquiriesMapRef = useRef<Map<string, IEnquiry>>(new Map());
+  const rawManagerLeadsMapRef = useRef<Map<string, IEnquiry>>(new Map());
 
   // Determine initial tab from props or URL query param
   const getInitialTab = useCallback((): LeadTab => {
     if (defaultTab) return defaultTab;
     const tabParam = searchParams.get('tab')?.toLowerCase();
+    if ((tabParam === 'manager-leads' || tabParam === 'managers-leads') && isManagerRole) {
+      return 'MANAGER_LEADS';
+    }
     if (tabParam === 'unassigned' && canAccessUnassigned) return 'UNASSIGNED';
     if (tabParam === 'assigned' && canAccessUnassigned) return 'ACTIVE';
     if (tabParam === 'duplicates' || tabParam === 'duplicate-data') return 'DUPLICATES';
     if (tabParam === 'rejected') return 'REJECTED';
     return 'ACTIVE';
-  }, [defaultTab, searchParams, canAccessUnassigned]);
+  }, [defaultTab, searchParams, canAccessUnassigned, isManagerRole]);
 
   const [activeTab, setActiveTab] = useState<LeadTab>(getInitialTab);
   const [stageFilter, setStageFilter] = useState<string>(() => parseStageParam(searchParams.get('stage')));
+  const [projectFilter, setProjectFilter] = useState<string>(() => parseProjectParam(searchParams.get('project')));
+  const [outcomeQueryFilter, setOutcomeQueryFilter] = useState<string>(
+    () => searchParams.get('outcome')?.trim().toUpperCase() || 'ALL'
+  );
+  const [rejectedClosureParam, setRejectedClosureParam] = useState<RejectedTableOutcomeFilter>(
+    () => parseClosureTypeParam(searchParams.get('closureType'))
+  );
+  const [availableProjects, setAvailableProjects] = useState<string[]>([]);
+  const [isExportingAssigned, setIsExportingAssigned] = useState<boolean>(false);
+  const useServerStageLeads =
+    canAccessUnassigned ||
+    stageFilter !== 'ALL' ||
+    projectFilter !== 'ALL' ||
+    outcomeQueryFilter !== 'ALL';
 
   useEffect(() => {
     setActiveTab(getInitialTab());
     setStageFilter(parseStageParam(searchParams.get('stage')));
+    setProjectFilter(parseProjectParam(searchParams.get('project')));
+    setOutcomeQueryFilter(searchParams.get('outcome')?.trim().toUpperCase() || 'ALL');
+    setRejectedClosureParam(parseClosureTypeParam(searchParams.get('closureType')));
   }, [getInitialTab, searchParams]);
+
+  const mergeProjectOptions = useCallback((incoming: string[]) => {
+    if (!Array.isArray(incoming) || incoming.length === 0) return;
+    setAvailableProjects((prev) => {
+      const byLower = new Map<string, string>();
+      for (const item of [...prev, ...incoming]) {
+        if (typeof item !== 'string') continue;
+        const trimmed = item.trim();
+        if (!trimmed || trimmed.toUpperCase() === 'ALL') continue;
+        const lower = trimmed.toLowerCase();
+        if (!byLower.has(lower)) {
+          byLower.set(lower, trimmed);
+        }
+      }
+      return Array.from(byLower.values()).sort((a, b) =>
+        a.localeCompare(b, undefined, { sensitivity: 'base' })
+      );
+    });
+  }, []);
 
   // Rejected leads data state
   const [rejectedLeads, setRejectedLeads] = useState<IEnquiry[]>([]);
@@ -99,10 +225,49 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
   const [assignedLimit, setAssignedLimit] = useState<number>(10);
   const [assignedManagerFilter, setAssignedManagerFilter] = useState<string>('ALL');
   const [assignedAgentFilter, setAssignedAgentFilter] = useState<string>('ALL');
+  const [sortMode, setSortMode] = useState<'UPLOAD_ORDER' | 'RECENTLY_UPDATED'>('UPLOAD_ORDER');
+  const [dateFieldFilter, setDateFieldFilter] = useState<'createdAt' | 'updatedAt'>('createdAt');
+  const [startDateFilter, setStartDateFilter] = useState<string>('');
+  const [endDateFilter, setEndDateFilter] = useState<string>('');
   const [managers, setManagers] = useState<ActiveManagerSummary[]>([]);
   const [filterAgents, setFilterAgents] = useState<EligibleAgentSummary[]>([]);
   const [quickLogUnassignedLead, setQuickLogUnassignedLead] = useState<NewLeadItem | null>(null);
   const assignedFetchSeqRef = useRef<number>(0);
+
+  // Team Leader's Leads / Manager's Leads server-paginated state (scoped strictly to current assignee)
+  const [managerLeads, setManagerLeads] = useState<NewLeadItem[]>([]);
+  const [isLoadingManagerLeads, setIsLoadingManagerLeads] = useState<boolean>(false);
+  const [managerLeadsError, setManagerLeadsError] = useState<string | null>(null);
+  const [managerLeadsTotalCount, setManagerLeadsTotalCount] = useState<number>(0);
+  const [managerLeadsFilteredTotal, setManagerLeadsFilteredTotal] = useState<number>(0);
+  const [managerLeadsTotalPages, setManagerLeadsTotalPages] = useState<number>(1);
+  const [managerLeadsPage, setManagerLeadsPage] = useState<number>(1);
+  const [managerLeadsLimit, setManagerLeadsLimit] = useState<number>(10);
+  const [managerLeadsSearch, setManagerLeadsSearch] = useState<string>('');
+  const [debouncedManagerLeadsSearch, setDebouncedManagerLeadsSearch] = useState<string>('');
+  const [managerLeadsStageFilter, setManagerLeadsStageFilter] = useState<string>('ALL');
+  const [managerLeadsProjectFilter, setManagerLeadsProjectFilter] = useState<string>('ALL');
+  const [managerLeadsSortMode, setManagerLeadsSortMode] = useState<'UPLOAD_ORDER' | 'RECENTLY_UPDATED'>('UPLOAD_ORDER');
+  const [managerLeadsDateFieldFilter, setManagerLeadsDateFieldFilter] = useState<'createdAt' | 'updatedAt'>('createdAt');
+  const [managerLeadsStartDateFilter, setManagerLeadsStartDateFilter] = useState<string>('');
+  const [managerLeadsEndDateFilter, setManagerLeadsEndDateFilter] = useState<string>('');
+  const [isExportingManagerLeads, setIsExportingManagerLeads] = useState<boolean>(false);
+  const managerLeadsFetchSeqRef = useRef<number>(0);
+
+  const prevServerFiltersRef = useRef<{ stage: string; project: string }>({
+    stage: stageFilter,
+    project: projectFilter,
+  });
+
+  useEffect(() => {
+    if (
+      prevServerFiltersRef.current.stage !== stageFilter ||
+      prevServerFiltersRef.current.project !== projectFilter
+    ) {
+      prevServerFiltersRef.current = { stage: stageFilter, project: projectFilter };
+      setAssignedPage(1);
+    }
+  }, [stageFilter, projectFilter]);
 
   // Duplicate count state for tab badge
   const [duplicateCount, setDuplicateCount] = useState<number>(0);
@@ -110,6 +275,15 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
   // Assignment Modal state
   const [isAssignModalOpen, setIsAssignModalOpen] = useState<boolean>(false);
   const [leadsToAssign, setLeadsToAssign] = useState<IEnquiry[]>([]);
+  const [isAssignReassignment, setIsAssignReassignment] = useState<boolean>(false);
+
+  const handleSalesProjectsLoaded = useCallback(
+    (projects: string[]) => {
+      hasLoadedProjectsRef.current = true;
+      mergeProjectOptions(projects);
+    },
+    [mergeProjectOptions]
+  );
 
   const {
     newLeads,
@@ -117,9 +291,14 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     leadsError,
     isDemoMode,
     refreshLeads
-  } = useSalesDashboard({ enabled: !canAccessUnassigned });
+  } = useSalesDashboard({
+    enabled: !canAccessUnassigned && stageFilter === 'ALL' && projectFilter === 'ALL',
+    includeSummary: false,
+    includeProjects: true,
+    onProjectsLoaded: handleSalesProjectsLoaded,
+  });
 
-  // Debounce unassigned table search
+  // Debounce unassigned & manager leads searches
   useEffect(() => {
     const timer = setTimeout(() => {
       const normalized = unassignedSearch.trim();
@@ -133,29 +312,50 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     return () => clearTimeout(timer);
   }, [unassignedSearch]);
 
-  // Fetch real persisted rejected / lost enquiries from backend
-  const fetchRejectedLeads = useCallback(async () => {
-    setIsLoadingRejected(true);
-    setRejectedError(null);
-    try {
-      const res = await enquiryService.getEnquiries({
-        status: 'CLOSED',
-        rejected: true,
-        limit: 100
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const normalized = managerLeadsSearch.trim();
+      setDebouncedManagerLeadsSearch((prev) => {
+        if (prev !== normalized) {
+          setManagerLeadsPage(1);
+        }
+        return normalized;
       });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [managerLeadsSearch]);
 
-      if (res.success && res.data) {
-        setRejectedLeads(res.data.enquiries || []);
-        const total = res.data.pagination?.total ?? res.data.pagination?.totalCount ?? (res.data.enquiries || []).length;
-        setRejectedTotalCount(total);
-      } else {
-        setRejectedError(res.message || 'Failed to load rejected leads.');
-      }
-    } catch (err: unknown) {
-      setRejectedError(err instanceof Error ? err.message : 'Error fetching rejected leads.');
-    } finally {
-      setIsLoadingRejected(false);
+  // Fetch real persisted rejected / lost enquiries from backend (dedup concurrent requests)
+  const fetchRejectedLeads = useCallback(async () => {
+    if (rejectedInFlightRef.current) {
+      return rejectedInFlightRef.current;
     }
+    const run = (async () => {
+      setIsLoadingRejected(true);
+      setRejectedError(null);
+      try {
+        const res = await enquiryService.getEnquiries({
+          status: 'CLOSED',
+          rejected: true,
+          limit: 100
+        });
+
+        if (res.success && res.data) {
+          setRejectedLeads(res.data.enquiries || []);
+          const total = res.data.pagination?.total ?? res.data.pagination?.totalCount ?? (res.data.enquiries || []).length;
+          setRejectedTotalCount(total);
+        } else {
+          setRejectedError(res.message || 'Failed to load rejected leads.');
+        }
+      } catch (err: unknown) {
+        setRejectedError(err instanceof Error ? err.message : 'Error fetching rejected leads.');
+      } finally {
+        rejectedInFlightRef.current = null;
+        setIsLoadingRejected(false);
+      }
+    })();
+    rejectedInFlightRef.current = run;
+    return run;
   }, []);
 
   // Fetch active filter metadata (strictly role-scoped)
@@ -175,16 +375,24 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
         );
       }
 
-      if (rosterRes?.success && Array.isArray(rosterRes.data?.agents)) {
+      if (rosterRes?.success && (Array.isArray(rosterRes.data?.agents) || Array.isArray(rosterRes.data?.teamLeaders))) {
+        const currentId = String(currentUser.id || (currentUser as any)._id || '').trim();
+        const rawMembers = [
+          ...(rosterRes.data.agents || []),
+          ...(currentUser.role === 'MANAGER' ? rosterRes.data.teamLeaders || [] : []),
+        ];
         const seenIds = new Set<string>();
-        const scopedAgents = rosterRes.data.agents.filter((a) => {
+        const scopedAgents = rawMembers.filter((a) => {
           const aid = (a.id || (a as any)._id || '').toString().trim();
           if (!aid || aid === 'undefined' || !a.isActive) return false;
+          if (currentUser.role === 'MANAGER' || currentUser.role === 'TEAM_LEADER') {
+            if (aid === currentId) return false;
+            if (!((a.isAssignedToCurrentManager || a.managerId === currentUser.id) && a.isTeamActive !== false)) {
+              return false;
+            }
+          }
           if (seenIds.has(aid)) return false;
           seenIds.add(aid);
-          if (currentUser.role === 'MANAGER') {
-            return Boolean((a.isAssignedToCurrentManager || a.managerId === currentUser.id) && a.isTeamActive);
-          }
           return true;
         });
 
@@ -197,53 +405,129 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
 
   // Defensive client-side guard ensuring Assigned Leads rows always have a real assigned user
   const hasValidAssignedUser = (enquiry: IEnquiry): boolean => {
-    const raw = (enquiry as any).assignedTo;
-    if (!raw) return false;
-    if (typeof raw === 'string') return raw.trim().length > 0;
-    return Boolean(raw.id || raw._id);
+    return Boolean(extractEnquiryAssigneeId(enquiry));
   };
 
-  // Fetch exact independent tab badge counts via lightweight limit=1 queries
-  const fetchTabBadgeCounts = useCallback(async () => {
-    if (!canAccessUnassigned) return;
-    try {
-      const [assignedBadgeRes, unassignedBadgeRes] = await Promise.all([
-        enquiryService.getEnquiries({
-          assignedOnly: true,
-          unassigned: false,
-          status: 'ACTIVE',
-          excludeCompletedDeals: true,
-          page: 1,
-          limit: 1,
-        }),
-        enquiryService.getEnquiries({
-          unassigned: true,
-          assignedOnly: false,
-          status: 'ACTIVE',
-          excludeCompletedDeals: true,
-          page: 1,
-          limit: 1,
-        }),
-      ]);
+  // Defensive client-side guard ensuring Own Leads rows are strictly held by the logged-in TL/Manager
+  const matchesManagerLeadScope = useCallback(
+    (enquiry: IEnquiry): boolean => {
+      const currentId = String(
+        currentUser.id || (currentUser as any)._id || (currentUser as any).userId || ''
+      )
+        .trim()
+        .toLowerCase();
+      if (!currentId) return false;
+      const assigneeId = extractEnquiryAssigneeId(enquiry).toLowerCase();
+      return Boolean(assigneeId) && assigneeId === currentId;
+    },
+    [currentUser]
+  );
 
-      if (assignedBadgeRes.success && assignedBadgeRes.data) {
-        const total =
-          assignedBadgeRes.data.pagination?.total ??
-          assignedBadgeRes.data.pagination?.totalCount ??
-          0;
-        setAssignedTotalCount(total);
+  // Defensive client-side guard ensuring Assigned Leads strictly contain assigned hierarchy members (excluding TL/Manager self)
+  const matchesAssignedLeadScope = useCallback(
+    (enquiry: IEnquiry): boolean => {
+      const assigneeId = extractEnquiryAssigneeId(enquiry).toLowerCase();
+      if (!assigneeId) return false;
+      if (!isManagerRole) return true;
+      const currentId = String(
+        currentUser.id || (currentUser as any)._id || (currentUser as any).userId || ''
+      )
+        .trim()
+        .toLowerCase();
+      return Boolean(currentId) && assigneeId !== currentId;
+    },
+    [currentUser, isManagerRole]
+  );
+
+  // Shared query params for Team Leader's Leads / Manager's Leads listing & export
+  const buildManagerLeadsFilterParams = useCallback(
+    (stageOverride?: string) => {
+      const activeStage = stageOverride ?? managerLeadsStageFilter;
+      const isDealDoneStage = activeStage === 'DEAL_DONE';
+      return {
+        managerLeadsOnly: true,
+        ...(isDealDoneStage
+          ? { completedDeals: true, excludeCompletedDeals: false }
+          : { status: 'ACTIVE' as const, excludeCompletedDeals: true }),
+      };
+    },
+    [managerLeadsStageFilter]
+  );
+
+  // Fetch exact independent tab badge counts via lightweight limit=1 queries
+  const fetchTabBadgeCounts = useCallback(
+    async (opts?: {
+      includeAssigned?: boolean;
+      includeUnassigned?: boolean;
+      includeManagerLeads?: boolean;
+    }) => {
+      if (!canAccessUnassigned) return;
+      const includeAssigned = opts?.includeAssigned ?? true;
+      const includeUnassigned = opts?.includeUnassigned ?? true;
+      const includeManagerLeads = Boolean(isManagerRole && (opts?.includeManagerLeads ?? true));
+      if (!includeAssigned && !includeUnassigned && !includeManagerLeads) return;
+      try {
+        const [assignedBadgeRes, unassignedBadgeRes, managerLeadsBadgeRes] = await Promise.all([
+          includeAssigned
+            ? enquiryService.getEnquiries({
+                assignedOnly: true,
+                unassigned: false,
+                status: 'ACTIVE',
+                excludeCompletedDeals: true,
+                page: 1,
+                limit: 1,
+              })
+            : Promise.resolve(null),
+          includeUnassigned
+            ? enquiryService.getEnquiries({
+                unassigned: true,
+                assignedOnly: false,
+                status: 'ACTIVE',
+                excludeCompletedDeals: true,
+                page: 1,
+                limit: 1,
+              })
+            : Promise.resolve(null),
+          includeManagerLeads
+            ? enquiryService.getEnquiries({
+                managerLeadsOnly: true,
+                status: 'ACTIVE',
+                excludeCompletedDeals: true,
+                page: 1,
+                limit: 1,
+              })
+            : Promise.resolve(null),
+        ]);
+
+        if (assignedBadgeRes?.success && assignedBadgeRes.data) {
+          const total =
+            assignedBadgeRes.data.pagination?.total ??
+            assignedBadgeRes.data.pagination?.totalCount ??
+            0;
+          hasAssignedBadgeCountRef.current = true;
+          setAssignedTotalCount(total);
+        }
+        if (unassignedBadgeRes?.success && unassignedBadgeRes.data) {
+          const total =
+            unassignedBadgeRes.data.pagination?.total ??
+            unassignedBadgeRes.data.pagination?.totalCount ??
+            0;
+          setUnassignedTotalCount(total);
+        }
+        if (managerLeadsBadgeRes?.success && managerLeadsBadgeRes.data) {
+          const total =
+            managerLeadsBadgeRes.data.pagination?.total ??
+            managerLeadsBadgeRes.data.pagination?.totalCount ??
+            0;
+          hasManagerLeadsBadgeCountRef.current = true;
+          setManagerLeadsTotalCount(total);
+        }
+      } catch {
+        // Non-fatal badge fetch error
       }
-      if (unassignedBadgeRes.success && unassignedBadgeRes.data) {
-        const total =
-          unassignedBadgeRes.data.pagination?.total ??
-          unassignedBadgeRes.data.pagination?.totalCount ??
-          0;
-        setUnassignedTotalCount(total);
-      }
-    } catch {
-      // Non-fatal badge fetch error
-    }
-  }, [canAccessUnassigned]);
+    },
+    [canAccessUnassigned, isManagerRole]
+  );
 
   // Fetch unassigned leads from backend (strict DB filtering & server pagination)
   const fetchUnassignedLeads = useCallback(async () => {
@@ -251,7 +535,11 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     const reqSeq = ++unassignedFetchSeqRef.current;
     setIsLoadingUnassigned(true);
     setUnassignedError(null);
-    const hasFilters = Boolean(debouncedUnassignedSearch) || unassignedReason !== 'ALL';
+    const hasFilters =
+      Boolean(debouncedUnassignedSearch) ||
+      unassignedReason !== 'ALL' ||
+      Boolean(startDateFilter) ||
+      Boolean(endDateFilter);
     try {
       const [res, badgeRes] = await Promise.all([
         enquiryService.getEnquiries({
@@ -263,6 +551,11 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
           limit: unassignedLimit,
           search: debouncedUnassignedSearch || undefined,
           unassignedReason: unassignedReason !== 'ALL' ? unassignedReason : undefined,
+          sortBy: sortMode === 'RECENTLY_UPDATED' ? 'updatedAt' : 'createdAt',
+          sortOrder: 'desc',
+          dateField: startDateFilter || endDateFilter ? dateFieldFilter : undefined,
+          startDate: startDateFilter || undefined,
+          endDate: endDateFilter || undefined,
         }),
         hasFilters
           ? enquiryService.getEnquiries({
@@ -329,24 +622,47 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     unassignedLimit,
     debouncedUnassignedSearch,
     unassignedReason,
+    sortMode,
+    dateFieldFilter,
+    startDateFilter,
+    endDateFilter,
   ]);
 
-  // Fetch assigned active pipeline leads from backend (strict DB filtering & server pagination for Admin/Manager)
+  // Fetch assigned active pipeline leads from backend (strict DB filtering & server pagination)
   const fetchAssignedLeads = useCallback(async () => {
-    if (!canAccessUnassigned) return;
+    if (
+      !canAccessUnassigned &&
+      stageFilter === 'ALL' &&
+      projectFilter === 'ALL' &&
+      outcomeQueryFilter === 'ALL'
+    ) {
+      return;
+    }
     const reqSeq = ++assignedFetchSeqRef.current;
     setIsLoadingAssigned(true);
     setAssignedError(null);
+    const isDealDoneStage = stageFilter === 'DEAL_DONE';
     const hasFilters =
+      stageFilter !== 'ALL' ||
+      projectFilter !== 'ALL' ||
+      outcomeQueryFilter !== 'ALL' ||
       (currentUser.role === 'ADMIN' && assignedManagerFilter !== 'ALL') ||
-      assignedAgentFilter !== 'ALL';
+      assignedAgentFilter !== 'ALL' ||
+      Boolean(startDateFilter) ||
+      Boolean(endDateFilter);
     try {
       const [res, badgeRes] = await Promise.all([
         enquiryService.getEnquiries({
           assignedOnly: true,
           unassigned: false,
-          status: 'ACTIVE',
-          excludeCompletedDeals: true,
+          ...(isDealDoneStage
+            ? { completedDeals: true, excludeCompletedDeals: false }
+            : { status: 'ACTIVE', excludeCompletedDeals: true }),
+          currentStage: stageFilter !== 'ALL' ? stageFilter : undefined,
+          project: projectFilter !== 'ALL' ? projectFilter : undefined,
+          lastFollowUpOutcome:
+            outcomeQueryFilter !== 'ALL' ? outcomeQueryFilter : undefined,
+          includeProjects: !hasLoadedProjectsRef.current ? true : undefined,
           page: assignedPage,
           limit: assignedLimit,
           managerId:
@@ -355,8 +671,13 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
               : undefined,
           assignedTo:
             assignedAgentFilter !== 'ALL' ? assignedAgentFilter : undefined,
+          sortBy: sortMode === 'RECENTLY_UPDATED' ? 'updatedAt' : 'createdAt',
+          sortOrder: 'desc',
+          dateField: startDateFilter || endDateFilter ? dateFieldFilter : undefined,
+          startDate: startDateFilter || undefined,
+          endDate: endDateFilter || undefined,
         }),
-        hasFilters
+        canAccessUnassigned && hasFilters && !hasAssignedBadgeCountRef.current
           ? enquiryService.getEnquiries({
               assignedOnly: true,
               unassigned: false,
@@ -371,15 +692,25 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
       if (reqSeq !== assignedFetchSeqRef.current) return;
 
       if (res.success && res.data) {
+        if (Array.isArray((res.data as any).availableProjects)) {
+          hasLoadedProjectsRef.current = true;
+          mergeProjectOptions((res.data as any).availableProjects);
+        }
+
         const rawRows = res.data.enquiries || [];
-        // Defensive client-side guard: never display unassigned leads inside Assigned Leads
-        const rows = rawRows.filter(hasValidAssignedUser);
+        // Defensive client-side guard: never display unassigned leads or TL/Manager self-owned leads inside Assigned Leads
+        const rows = rawRows.filter(matchesAssignedLeadScope);
         const serverTotal =
           res.data.pagination?.total ??
           res.data.pagination?.totalCount ??
           rows.length;
+        const droppedOnPage = rawRows.length - rows.length;
         const effectiveTotal =
-          rawRows.length > 0 && rows.length === 0 ? 0 : serverTotal;
+          rawRows.length > 0 && rows.length === 0
+            ? 0
+            : droppedOnPage > 0 && serverTotal === rawRows.length
+            ? rows.length
+            : serverTotal;
         const computedTotalPages =
           effectiveTotal === 0
             ? 1
@@ -391,18 +722,32 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
           return;
         }
 
+        rows.forEach((e) => {
+          const eid = e.id || (e as any)._id;
+          if (eid) {
+            rawAssignedEnquiriesMapRef.current.set(eid.toString(), e);
+          }
+        });
         const srOffset = (assignedPage - 1) * assignedLimit;
-        setAssignedLeads(rows.map((e, idx) => mapEnquiryToNewLeadItem(e, idx, srOffset)));
+        setAssignedLeads(
+          rows.map((e, idx) => mapAssignedEnquiryRow(e, idx, srOffset))
+        );
         setAssignedFilteredTotal(rawRows.length !== rows.length ? rows.length : effectiveTotal);
         setAssignedTotalPages(Math.max(1, computedTotalPages));
 
-        if (hasFilters && badgeRes?.success && badgeRes.data) {
-          const unfilteredTotal =
-            badgeRes.data.pagination?.total ??
-            badgeRes.data.pagination?.totalCount ??
-            effectiveTotal;
-          setAssignedTotalCount(unfilteredTotal);
+        if (hasFilters) {
+          if (badgeRes?.success && badgeRes.data) {
+            const unfilteredTotal =
+              badgeRes.data.pagination?.total ??
+              badgeRes.data.pagination?.totalCount ??
+              effectiveTotal;
+            hasAssignedBadgeCountRef.current = true;
+            setAssignedTotalCount(unfilteredTotal);
+          } else if (!canAccessUnassigned && !hasAssignedBadgeCountRef.current) {
+            setAssignedTotalCount(effectiveTotal);
+          }
         } else {
+          hasAssignedBadgeCountRef.current = true;
           setAssignedTotalCount(effectiveTotal);
         }
       } else {
@@ -420,10 +765,155 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
   }, [
     canAccessUnassigned,
     currentUser.role,
+    stageFilter,
+    projectFilter,
+    outcomeQueryFilter,
     assignedPage,
     assignedLimit,
     assignedManagerFilter,
     assignedAgentFilter,
+    sortMode,
+    dateFieldFilter,
+    startDateFilter,
+    endDateFilter,
+    matchesAssignedLeadScope,
+    mergeProjectOptions,
+  ]);
+
+  // Fetch leads currently assigned directly to the logged-in Team Leader or Manager
+  const fetchManagerLeads = useCallback(async () => {
+    if (!isManagerRole) return;
+    const reqSeq = ++managerLeadsFetchSeqRef.current;
+    setIsLoadingManagerLeads(true);
+    setManagerLeadsError(null);
+    const hasFilters =
+      Boolean(debouncedManagerLeadsSearch) ||
+      managerLeadsStageFilter !== 'ALL' ||
+      managerLeadsProjectFilter !== 'ALL' ||
+      Boolean(managerLeadsStartDateFilter) ||
+      Boolean(managerLeadsEndDateFilter);
+    try {
+      const [res, badgeRes] = await Promise.all([
+        enquiryService.getEnquiries({
+          ...buildManagerLeadsFilterParams(),
+          currentStage:
+            managerLeadsStageFilter !== 'ALL' ? managerLeadsStageFilter : undefined,
+          project:
+            managerLeadsProjectFilter !== 'ALL' ? managerLeadsProjectFilter : undefined,
+          search: debouncedManagerLeadsSearch || undefined,
+          includeProjects: !hasLoadedProjectsRef.current ? true : undefined,
+          page: managerLeadsPage,
+          limit: managerLeadsLimit,
+          sortBy:
+            managerLeadsSortMode === 'RECENTLY_UPDATED' ? 'updatedAt' : 'createdAt',
+          sortOrder: 'desc',
+          dateField:
+            managerLeadsStartDateFilter || managerLeadsEndDateFilter
+              ? managerLeadsDateFieldFilter
+              : undefined,
+          startDate: managerLeadsStartDateFilter || undefined,
+          endDate: managerLeadsEndDateFilter || undefined,
+        }),
+        hasFilters && !hasManagerLeadsBadgeCountRef.current
+          ? enquiryService.getEnquiries({
+              managerLeadsOnly: true,
+              status: 'ACTIVE',
+              excludeCompletedDeals: true,
+              page: 1,
+              limit: 1,
+            })
+          : Promise.resolve(null),
+      ]);
+
+      if (reqSeq !== managerLeadsFetchSeqRef.current) return;
+
+      if (res.success && res.data) {
+        if (Array.isArray((res.data as any).availableProjects)) {
+          hasLoadedProjectsRef.current = true;
+          mergeProjectOptions((res.data as any).availableProjects);
+        }
+
+        const rawRows = res.data.enquiries || [];
+        const rows = rawRows.filter(matchesManagerLeadScope);
+        const serverTotal =
+          res.data.pagination?.total ??
+          res.data.pagination?.totalCount ??
+          rows.length;
+        const droppedOnPage = rawRows.length - rows.length;
+        const effectiveTotal =
+          rawRows.length > 0 && rows.length === 0
+            ? 0
+            : droppedOnPage > 0 && serverTotal === rawRows.length
+            ? rows.length
+            : serverTotal;
+        const computedTotalPages =
+          effectiveTotal === 0
+            ? 1
+            : (res.data.pagination?.totalPages ??
+              Math.max(1, Math.ceil(effectiveTotal / managerLeadsLimit)));
+
+        if (
+          rawRows.length === 0 &&
+          effectiveTotal > 0 &&
+          managerLeadsPage > computedTotalPages &&
+          computedTotalPages >= 1
+        ) {
+          setManagerLeadsPage(computedTotalPages);
+          return;
+        }
+
+        rows.forEach((e) => {
+          const eid = e.id || (e as any)._id;
+          if (eid) {
+            rawManagerLeadsMapRef.current.set(eid.toString(), e);
+          }
+        });
+        const srOffset = (managerLeadsPage - 1) * managerLeadsLimit;
+        setManagerLeads(rows.map((e, idx) => mapAssignedEnquiryRow(e, idx, srOffset)));
+        setManagerLeadsFilteredTotal(rawRows.length !== rows.length ? rows.length : effectiveTotal);
+        setManagerLeadsTotalPages(Math.max(1, computedTotalPages));
+
+        if (hasFilters) {
+          if (badgeRes?.success && badgeRes.data) {
+            const unfilteredTotal =
+              badgeRes.data.pagination?.total ??
+              badgeRes.data.pagination?.totalCount ??
+              effectiveTotal;
+            hasManagerLeadsBadgeCountRef.current = true;
+            setManagerLeadsTotalCount(unfilteredTotal);
+          }
+        } else {
+          hasManagerLeadsBadgeCountRef.current = true;
+          setManagerLeadsTotalCount(effectiveTotal);
+        }
+      } else {
+        setManagerLeadsError(res.message || "Failed to load Manager's Leads.");
+      }
+    } catch (err: unknown) {
+      if (reqSeq === managerLeadsFetchSeqRef.current) {
+        setManagerLeadsError(
+          err instanceof Error ? err.message : "Error fetching Manager's Leads."
+        );
+      }
+    } finally {
+      if (reqSeq === managerLeadsFetchSeqRef.current) {
+        setIsLoadingManagerLeads(false);
+      }
+    }
+  }, [
+    isManagerRole,
+    debouncedManagerLeadsSearch,
+    managerLeadsStageFilter,
+    managerLeadsProjectFilter,
+    managerLeadsPage,
+    managerLeadsLimit,
+    managerLeadsSortMode,
+    managerLeadsDateFieldFilter,
+    managerLeadsStartDateFilter,
+    managerLeadsEndDateFilter,
+    buildManagerLeadsFilterParams,
+    matchesManagerLeadScope,
+    mergeProjectOptions,
   ]);
 
   // Fetch duplicate counts
@@ -442,31 +932,53 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     fetchRejectedLeads();
     if (canAccessUnassigned) {
       fetchFilterMeta();
-      fetchTabBadgeCounts();
-      fetchUnassignedLeads();
-      fetchAssignedLeads();
+      const initialTab = getInitialTab();
+      const hasInitialStage = parseStageParam(searchParams.get('stage')) !== 'ALL';
+      const hasInitialProject = parseProjectParam(searchParams.get('project')) !== 'ALL';
+      fetchTabBadgeCounts({
+        includeAssigned: initialTab !== 'ACTIVE' || hasInitialStage || hasInitialProject,
+        includeUnassigned: initialTab !== 'UNASSIGNED',
+        includeManagerLeads: isManagerRole && initialTab !== 'MANAGER_LEADS',
+      });
     }
+    // Intentionally run once per role mount; active-tab queries are driven by the activeTab effect below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    canAccessUnassigned,
+    isManagerRole,
     fetchDuplicateSummary,
     fetchRejectedLeads,
     fetchFilterMeta,
     fetchTabBadgeCounts,
-    fetchUnassignedLeads,
-    fetchAssignedLeads,
-    canAccessUnassigned,
   ]);
 
   // Synchronize on reconnection or CRM event refresh
   useEffect(() => {
     const handleSync = () => {
-      fetchDuplicateSummary();
-      fetchRejectedLeads();
-      if (canAccessUnassigned) {
-        fetchTabBadgeCounts();
+      hasAssignedBadgeCountRef.current = false;
+      hasManagerLeadsBadgeCountRef.current = false;
+      hasLoadedProjectsRef.current = false;
+      if (activeTab === 'DUPLICATES') {
+        fetchDuplicateSummary();
+      } else if (activeTab === 'REJECTED') {
+        fetchRejectedLeads();
+      } else if (activeTab === 'MANAGER_LEADS' && isManagerRole) {
+        fetchManagerLeads();
+      } else if (activeTab === 'UNASSIGNED' && canAccessUnassigned) {
         fetchUnassignedLeads();
-        fetchAssignedLeads();
-      } else {
-        refreshLeads();
+      } else if (activeTab === 'ACTIVE') {
+        if (useServerStageLeads) {
+          fetchAssignedLeads();
+        } else {
+          refreshLeads();
+        }
+      }
+      if (canAccessUnassigned) {
+        fetchTabBadgeCounts({
+          includeAssigned: activeTab !== 'ACTIVE' || stageFilter !== 'ALL' || projectFilter !== 'ALL',
+          includeUnassigned: activeTab !== 'UNASSIGNED',
+          includeManagerLeads: isManagerRole && activeTab !== 'MANAGER_LEADS',
+        });
       }
     };
     window.addEventListener('nueways:reconnected', handleSync);
@@ -476,59 +988,216 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
       window.removeEventListener('crm:notification-refresh', handleSync);
     };
   }, [
+    activeTab,
+    canAccessUnassigned,
+    isManagerRole,
+    stageFilter,
+    projectFilter,
+    useServerStageLeads,
     fetchDuplicateSummary,
     fetchRejectedLeads,
     fetchTabBadgeCounts,
+    fetchManagerLeads,
     fetchUnassignedLeads,
     fetchAssignedLeads,
     refreshLeads,
-    canAccessUnassigned,
   ]);
 
   useEffect(() => {
     if (activeTab === 'REJECTED') {
       fetchRejectedLeads();
+    } else if (activeTab === 'MANAGER_LEADS' && isManagerRole) {
+      fetchManagerLeads();
     } else if (activeTab === 'UNASSIGNED' && canAccessUnassigned) {
       fetchUnassignedLeads();
-    } else if (activeTab === 'ACTIVE' && canAccessUnassigned) {
+    } else if (activeTab === 'ACTIVE' && useServerStageLeads) {
       fetchAssignedLeads();
     }
-  }, [activeTab, canAccessUnassigned, fetchRejectedLeads, fetchUnassignedLeads, fetchAssignedLeads]);
+  }, [
+    activeTab,
+    canAccessUnassigned,
+    isManagerRole,
+    useServerStageLeads,
+    fetchRejectedLeads,
+    fetchManagerLeads,
+    fetchUnassignedLeads,
+    fetchAssignedLeads,
+  ]);
 
   // Sync tab with URL search parameter
   const handleTabChange = (tab: LeadTab) => {
     if (tab === 'UNASSIGNED' && !canAccessUnassigned) return;
+    if (tab === 'MANAGER_LEADS' && !isManagerRole) return;
     setActiveTab(tab);
-    if (tab === 'ACTIVE') {
-      setSearchParams(canAccessUnassigned ? { tab: 'assigned' } : {});
+    if (tab === 'MANAGER_LEADS') {
+      setSearchParams({ tab: 'manager-leads' });
+    } else if (tab === 'ACTIVE') {
+      const nextParams: Record<string, string> = {};
+      if (canAccessUnassigned) nextParams.tab = 'assigned';
+      if (stageFilter !== 'ALL') nextParams.stage = stageFilter;
+      if (projectFilter !== 'ALL') nextParams.project = projectFilter;
+      setSearchParams(nextParams);
     } else {
       setSearchParams({ tab: tab.toLowerCase() });
     }
   };
 
+  const handleStageFilterChange = useCallback(
+    (nextStage: string) => {
+      const normalized = parseStageParam(nextStage);
+      setStageFilter(normalized);
+      setAssignedPage(1);
+      if (activeTab === 'ACTIVE') {
+        setSearchParams((prev) => {
+          const nextParams = new URLSearchParams(prev);
+          if (normalized === 'ALL') {
+            nextParams.delete('stage');
+          } else {
+            nextParams.set('stage', normalized);
+          }
+          return nextParams;
+        });
+      }
+    },
+    [activeTab, setSearchParams]
+  );
+
+  const handleProjectFilterChange = useCallback(
+    (nextProject: string) => {
+      const normalized = parseProjectParam(nextProject);
+      setProjectFilter(normalized);
+      setAssignedPage(1);
+      if (activeTab === 'ACTIVE') {
+        setSearchParams((prev) => {
+          const nextParams = new URLSearchParams(prev);
+          if (normalized === 'ALL') {
+            nextParams.delete('project');
+          } else {
+            nextParams.set('project', normalized);
+          }
+          return nextParams;
+        });
+      }
+    },
+    [activeTab, setSearchParams]
+  );
+
+  const handleResetTableFilters = useCallback(() => {
+    setStageFilter('ALL');
+    setProjectFilter('ALL');
+    setAssignedPage(1);
+    if (activeTab === 'ACTIVE') {
+      setSearchParams((prev) => {
+        const nextParams = new URLSearchParams(prev);
+        nextParams.delete('stage');
+        nextParams.delete('project');
+        return nextParams;
+      });
+    }
+  }, [activeTab, setSearchParams]);
+
   const handleFollowUpClick = (lead: NewLeadItem) => {
-    navigate(`/sales/leads/${lead.id}/workflow`);
+    const targetPrefix =
+      currentUser.role === 'TEAM_LEADER'
+        ? '/team-leader/leads'
+        : currentUser.role === 'MANAGER'
+        ? '/manager/leads'
+        : currentUser.role === 'ADMIN'
+        ? '/admin/leads'
+        : '/sales/leads';
+    navigate(`${targetPrefix}/${lead.id}/workflow`);
   };
 
   const handleViewRejectedDetails = (lead: IEnquiry) => {
-    navigate(`/sales/leads/${lead.id || (lead as any)._id}/workflow`);
+    const targetPrefix =
+      currentUser.role === 'TEAM_LEADER'
+        ? '/team-leader/leads'
+        : currentUser.role === 'MANAGER'
+        ? '/manager/leads'
+        : currentUser.role === 'ADMIN'
+        ? '/admin/leads'
+        : '/sales/leads';
+    navigate(`${targetPrefix}/${lead.id || (lead as any)._id}/workflow`);
   };
 
   // Assign & Unassigned workflow action handlers
   const handleOpenSingleAssign = (lead: IEnquiry) => {
+    setIsAssignReassignment(false);
     setLeadsToAssign([lead]);
     setIsAssignModalOpen(true);
   };
 
   const handleOpenBulkAssign = (selected: IEnquiry[]) => {
+    setIsAssignReassignment(false);
     setLeadsToAssign(selected);
     setIsAssignModalOpen(true);
   };
 
+  const handleOpenQuickFollowUp = (lead: NewLeadItem) => {
+    setQuickLogUnassignedLead(lead);
+  };
+
+  const handleOpenAssignedLeadAssign = async (lead: NewLeadItem) => {
+    if (!canAccessUnassigned) return;
+    if (
+      (isTeamLeaderRole || isManagerRole) &&
+      isLeadAssignmentLockedForSupervisor(lead, currentUser)
+    ) {
+      onShowPlaceholderNotice(ASSIGNMENT_LOCKED_MESSAGE);
+      return;
+    }
+    setIsAssignReassignment(Boolean(lead.assignedTo));
+    const resolved = await resolveEnquiryForAssignment(
+      lead,
+      rawAssignedEnquiriesMapRef.current
+    );
+    if (
+      (isTeamLeaderRole || isManagerRole) &&
+      isLeadAssignmentLockedForSupervisor(resolved, currentUser)
+    ) {
+      onShowPlaceholderNotice(ASSIGNMENT_LOCKED_MESSAGE);
+      return;
+    }
+    setLeadsToAssign([resolved]);
+    setIsAssignModalOpen(true);
+  };
+
+  const handleOpenManagerLeadAssign = async (lead: NewLeadItem) => {
+    if (!isManagerRole && !isTeamLeaderRole) return;
+    if (isLeadAssignmentLockedForSupervisor(lead, currentUser)) {
+      onShowPlaceholderNotice(ASSIGNMENT_LOCKED_MESSAGE);
+      return;
+    }
+    setIsAssignReassignment(Boolean(lead.assignedTo));
+    const resolved = await resolveEnquiryForAssignment(
+      lead,
+      rawManagerLeadsMapRef.current
+    );
+    if (isLeadAssignmentLockedForSupervisor(resolved, currentUser)) {
+      onShowPlaceholderNotice(ASSIGNMENT_LOCKED_MESSAGE);
+      return;
+    }
+    setLeadsToAssign([resolved]);
+    setIsAssignModalOpen(true);
+  };
+
   const handleOpenUnassignedFollowUp = (lead: IEnquiry) => {
+    const rawStage = String((lead as any).currentStage || '').trim().toUpperCase();
+    if (!rawStage || rawStage === 'FOLLOW_UP' || rawStage === '01. FOLLOW-UP') {
+      setQuickLogUnassignedLead(mapEnquiryToNewLeadItem(lead, 0));
+      return;
+    }
     const lid = lead.id || (lead as any)._id;
     if (lid) {
-      navigate(`/sales/leads/${lid}/workflow`);
+      const targetPrefix =
+        currentUser.role === 'TEAM_LEADER'
+          ? '/team-leader/leads'
+          : currentUser.role === 'MANAGER'
+          ? '/manager/leads'
+          : currentUser.role === 'ADMIN'
+          ? '/admin/leads'
+          : '/sales/leads';
+      navigate(`${targetPrefix}/${lid}/workflow`);
     }
   };
 
@@ -542,41 +1211,460 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
       const assignedIds = new Set(
         leadsToAssign.map((l) => l.id || (l as any)._id).filter(Boolean)
       );
-      setUnassignedLeads((prev) =>
-        prev.filter((l) => !assignedIds.has(l.id || (l as any)._id))
-      );
-      setUnassignedTotalCount((prev) => Math.max(0, prev - assignedCount));
-      setUnassignedFilteredTotal((prev) => Math.max(0, prev - assignedCount));
-      setAssignedTotalCount((prev) => prev + assignedCount);
+      if (isManagerRole) {
+        const removedFromManagerLeadsCount = managerLeads.filter((l) =>
+          assignedIds.has(l.id)
+        ).length;
+        if (removedFromManagerLeadsCount > 0) {
+          setManagerLeads((prev) => prev.filter((l) => !assignedIds.has(l.id)));
+          setManagerLeadsFilteredTotal((prev) =>
+            Math.max(0, prev - removedFromManagerLeadsCount)
+          );
+          setManagerLeadsTotalCount((prev) =>
+            Math.max(0, prev - removedFromManagerLeadsCount)
+          );
+          setAssignedTotalCount((prev) => prev + removedFromManagerLeadsCount);
+        }
+      }
+      if (!isAssignReassignment) {
+        setUnassignedLeads((prev) =>
+          prev.filter((l) => !assignedIds.has(l.id || (l as any)._id))
+        );
+        setUnassignedTotalCount((prev) => Math.max(0, prev - assignedCount));
+        setUnassignedFilteredTotal((prev) => Math.max(0, prev - assignedCount));
+        setAssignedTotalCount((prev) => prev + assignedCount);
+      }
     }
 
     if (canAccessUnassigned) {
-      fetchTabBadgeCounts();
-      fetchUnassignedLeads();
+      hasAssignedBadgeCountRef.current = false;
+      hasManagerLeadsBadgeCountRef.current = false;
+      fetchTabBadgeCounts({
+        includeAssigned: true,
+        includeUnassigned: !isAssignReassignment,
+        includeManagerLeads: isManagerRole,
+      });
       fetchAssignedLeads();
+      if (isManagerRole) {
+        fetchManagerLeads();
+      }
+      if (!isAssignReassignment) {
+        fetchUnassignedLeads();
+      }
     } else {
       refreshLeads();
     }
 
+    const actionWord = isAssignReassignment ? 'reassigned' : 'assigned';
     onShowPlaceholderNotice(
       leadsToAssign.length === 1
-        ? `Lead "${leadsToAssign[0].name}" assigned successfully.`
-        : `${leadsToAssign.length} leads assigned successfully.`
+        ? `Lead "${leadsToAssign[0].name}" ${actionWord} successfully.`
+        : `${leadsToAssign.length} leads ${actionWord} successfully.`
     );
   };
 
   const handleRefreshAll = () => {
+    hasAssignedBadgeCountRef.current = false;
+    hasManagerLeadsBadgeCountRef.current = false;
+    hasLoadedProjectsRef.current = false;
     fetchDuplicateSummary();
     fetchRejectedLeads();
     if (canAccessUnassigned) {
       fetchFilterMeta();
-      fetchTabBadgeCounts();
-      fetchUnassignedLeads();
+      if (activeTab === 'MANAGER_LEADS' && isManagerRole) {
+        fetchManagerLeads();
+        fetchTabBadgeCounts({ includeAssigned: true, includeUnassigned: true, includeManagerLeads: false });
+      } else if (activeTab === 'UNASSIGNED') {
+        fetchUnassignedLeads();
+        fetchTabBadgeCounts({ includeAssigned: true, includeUnassigned: false, includeManagerLeads: isManagerRole });
+      } else {
+        fetchAssignedLeads();
+        fetchTabBadgeCounts({
+          includeAssigned: activeTab !== 'ACTIVE' || stageFilter !== 'ALL' || projectFilter !== 'ALL',
+          includeUnassigned: true,
+          includeManagerLeads: isManagerRole,
+        });
+      }
+    } else if (stageFilter !== 'ALL' || projectFilter !== 'ALL') {
       fetchAssignedLeads();
     } else {
       refreshLeads();
     }
   };
+
+  const handleExportAssignedLeads = useCallback(
+    async (tableFilters: TableFilterState) => {
+      setIsExportingAssigned(true);
+      try {
+        const effectiveStage =
+          tableFilters.stage && tableFilters.stage !== 'ALL' ? tableFilters.stage : stageFilter;
+        const effectiveProject =
+          tableFilters.project && tableFilters.project !== 'ALL'
+            ? tableFilters.project
+            : projectFilter;
+        const isDealDoneStage = effectiveStage === 'DEAL_DONE';
+
+        const candidateRows: NewLeadItem[] = [];
+        if (isDemoMode) {
+          candidateRows.push(...(useServerStageLeads ? assignedLeads : newLeads));
+        } else {
+          const exportPageSize = 100;
+          let currentPage = 1;
+          let totalPagesToFetch = 1;
+
+          do {
+            const res = await enquiryService.getEnquiries({
+              assignedOnly: true,
+              unassigned: false,
+              ...(isDealDoneStage
+                ? { completedDeals: true, excludeCompletedDeals: false }
+                : { status: 'ACTIVE', excludeCompletedDeals: true }),
+              currentStage: effectiveStage !== 'ALL' ? effectiveStage : undefined,
+              project: effectiveProject !== 'ALL' ? effectiveProject : undefined,
+              page: currentPage,
+              limit: exportPageSize,
+              managerId:
+                canAccessUnassigned &&
+                currentUser.role === 'ADMIN' &&
+                assignedManagerFilter !== 'ALL'
+                  ? assignedManagerFilter
+                  : undefined,
+              assignedTo:
+                canAccessUnassigned && assignedAgentFilter !== 'ALL'
+                  ? assignedAgentFilter
+                  : undefined,
+              sortBy:
+                canAccessUnassigned && sortMode === 'RECENTLY_UPDATED'
+                  ? 'updatedAt'
+                  : 'createdAt',
+              sortOrder: 'desc',
+              dateField:
+                canAccessUnassigned && (startDateFilter || endDateFilter)
+                  ? dateFieldFilter
+                  : undefined,
+              startDate: canAccessUnassigned && startDateFilter ? startDateFilter : undefined,
+              endDate: canAccessUnassigned && endDateFilter ? endDateFilter : undefined,
+            });
+
+            if (!res.success || !res.data) {
+              throw new Error(res.message || 'Failed to fetch assigned leads for export.');
+            }
+
+            const rawRows = res.data.enquiries || [];
+            const validRows = rawRows.filter(matchesAssignedLeadScope);
+            const srOffset = (currentPage - 1) * exportPageSize;
+            candidateRows.push(
+              ...validRows.map((e, idx) => mapAssignedEnquiryRow(e, idx, srOffset))
+            );
+
+            const total =
+              res.data.pagination?.total ??
+              res.data.pagination?.totalCount ??
+              candidateRows.length;
+            totalPagesToFetch = Math.max(
+              1,
+              res.data.pagination?.totalPages ?? Math.ceil(total / exportPageSize)
+            );
+            if (rawRows.length === 0) break;
+            currentPage += 1;
+          } while (currentPage <= totalPagesToFetch);
+        }
+
+        const filteredRows = candidateRows.filter((lead) =>
+          matchesTableFilters(lead, {
+            ...tableFilters,
+            agent: currentUser.role === 'SALES' ? 'ALL' : tableFilters.agent,
+          })
+        );
+
+        if (filteredRows.length === 0) {
+          onShowPlaceholderNotice('No assigned leads match the selected filters to export.');
+          return;
+        }
+
+        const headers = [
+          'Sr. No.',
+          'Lead Name',
+          'Mobile',
+          'Project',
+          'Assigned Agent',
+          'Assigned Role',
+          'Team Leader',
+          'Reporting Manager',
+          'Current Stage',
+          'Status',
+          'Follow-up Outcome',
+          'Next Follow-up',
+          'Remark',
+          'Latest Remark',
+          'Created At',
+        ];
+
+        const csvLines = [
+          headers.map(escapeCsvCell).join(','),
+          ...filteredRows.map((lead, idx) => {
+            const stageLabel =
+              getWorkflowStageMeta(lead.currentStage)?.label || lead.currentStage || '';
+            const outcomeLabel = lead.lastFollowUpOutcome
+              ? getFollowUpOutcomeMeta(lead.lastFollowUpOutcome)?.label ||
+                lead.lastFollowUpOutcome
+              : '';
+            const nextFollowUpLabel = lead.nextFollowUpDate
+              ? `${new Date(lead.nextFollowUpDate).toLocaleDateString()}${
+                  lead.nextFollowUpTime ? ` ${lead.nextFollowUpTime}` : ''
+                }`
+              : '';
+            const createdAtLabel = lead.createdAt
+              ? new Date(lead.createdAt).toLocaleString()
+              : '';
+            const hierarchy = resolveLeadHierarchyDisplay(lead);
+
+            return [
+              idx + 1,
+              lead.name || '',
+              lead.mobile || '',
+              lead.projectName || '',
+              lead.assignedTo?.name || '',
+              hierarchy.assignedUserRole || (lead.assignedTo as any)?.role || '',
+              hierarchy.teamLeaderName || '',
+              hierarchy.managerName || '',
+              stageLabel,
+              lead.status || 'ACTIVE',
+              outcomeLabel,
+              nextFollowUpLabel,
+              lead.enquiryRemark || '',
+              lead.remark || '',
+              createdAtLabel,
+            ]
+              .map(escapeCsvCell)
+              .join(',');
+          }),
+        ];
+
+        const csvContent = `\uFEFF${csvLines.join('\r\n')}`;
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        const dateStamp = new Date().toISOString().slice(0, 10);
+        const cleanedSlug =
+          effectiveProject !== 'ALL'
+            ? effectiveProject
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-|-$/g, '')
+            : '';
+        const projectSlug = cleanedSlug ? `-${cleanedSlug}` : '';
+        link.href = url;
+        link.download = `assigned-leads${projectSlug}-${dateStamp}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+      } catch (err: unknown) {
+        onShowPlaceholderNotice(
+          err instanceof Error ? err.message : 'Failed to export assigned leads.'
+        );
+      } finally {
+        setIsExportingAssigned(false);
+      }
+    },
+    [
+      assignedAgentFilter,
+      assignedLeads,
+      assignedManagerFilter,
+      canAccessUnassigned,
+      currentUser.role,
+      dateFieldFilter,
+      endDateFilter,
+      isDemoMode,
+      matchesAssignedLeadScope,
+      newLeads,
+      onShowPlaceholderNotice,
+      projectFilter,
+      sortMode,
+      stageFilter,
+      startDateFilter,
+      useServerStageLeads,
+    ]
+  );
+
+  const handleExportManagerLeads = useCallback(
+    async (tableFilters: TableFilterState) => {
+      if (!isManagerRole) return;
+      setIsExportingManagerLeads(true);
+      try {
+        const effectiveStage =
+          tableFilters.stage && tableFilters.stage !== 'ALL'
+            ? tableFilters.stage
+            : managerLeadsStageFilter;
+        const effectiveProject =
+          tableFilters.project && tableFilters.project !== 'ALL'
+            ? tableFilters.project
+            : managerLeadsProjectFilter;
+
+        const candidateRows: NewLeadItem[] = [];
+        if (isDemoMode) {
+          candidateRows.push(...managerLeads);
+        } else {
+          const exportPageSize = 100;
+          let currentPage = 1;
+          let totalPagesToFetch = 1;
+
+          do {
+            const res = await enquiryService.getEnquiries({
+              ...buildManagerLeadsFilterParams(effectiveStage),
+              currentStage: effectiveStage !== 'ALL' ? effectiveStage : undefined,
+              project: effectiveProject !== 'ALL' ? effectiveProject : undefined,
+              search: debouncedManagerLeadsSearch || undefined,
+              page: currentPage,
+              limit: exportPageSize,
+              sortBy:
+                managerLeadsSortMode === 'RECENTLY_UPDATED' ? 'updatedAt' : 'createdAt',
+              sortOrder: 'desc',
+              dateField:
+                managerLeadsStartDateFilter || managerLeadsEndDateFilter
+                  ? managerLeadsDateFieldFilter
+                  : undefined,
+              startDate: managerLeadsStartDateFilter || undefined,
+              endDate: managerLeadsEndDateFilter || undefined,
+            });
+
+            if (!res.success || !res.data) {
+              throw new Error(res.message || "Failed to fetch Manager's Leads for export.");
+            }
+
+            const rawRows = res.data.enquiries || [];
+            const validRows = rawRows.filter(matchesManagerLeadScope);
+            const srOffset = (currentPage - 1) * exportPageSize;
+            candidateRows.push(
+              ...validRows.map((e, idx) => mapAssignedEnquiryRow(e, idx, srOffset))
+            );
+
+            const total =
+              res.data.pagination?.total ??
+              res.data.pagination?.totalCount ??
+              candidateRows.length;
+            totalPagesToFetch = Math.max(
+              1,
+              res.data.pagination?.totalPages ?? Math.ceil(total / exportPageSize)
+            );
+            if (rawRows.length === 0) break;
+            currentPage += 1;
+          } while (currentPage <= totalPagesToFetch);
+        }
+
+        const filteredRows = candidateRows.filter((lead) =>
+          matchesTableFilters(lead, tableFilters)
+        );
+
+        if (filteredRows.length === 0) {
+          onShowPlaceholderNotice("No Manager's Leads match the selected filters to export.");
+          return;
+        }
+
+        const headers = [
+          'Sr. No.',
+          'Lead Name',
+          'Mobile',
+          'Project',
+          'Assigned Agent',
+          'Assigned Role',
+          'Team Leader',
+          'Reporting Manager',
+          'Current Stage',
+          'Status',
+          'Follow-up Outcome',
+          'Next Follow-up',
+          'Remark',
+          'Latest Remark',
+          'Created At',
+        ];
+
+        const csvLines = [
+          headers.map(escapeCsvCell).join(','),
+          ...filteredRows.map((lead, idx) => {
+            const stageLabel =
+              getWorkflowStageMeta(lead.currentStage)?.label || lead.currentStage || '';
+            const outcomeLabel = lead.lastFollowUpOutcome
+              ? getFollowUpOutcomeMeta(lead.lastFollowUpOutcome)?.label ||
+                lead.lastFollowUpOutcome
+              : '';
+            const nextFollowUpLabel = lead.nextFollowUpDate
+              ? `${new Date(lead.nextFollowUpDate).toLocaleDateString()}${
+                  lead.nextFollowUpTime ? ` ${lead.nextFollowUpTime}` : ''
+                }`
+              : '';
+            const createdAtLabel = lead.createdAt
+              ? new Date(lead.createdAt).toLocaleString()
+              : '';
+            const hierarchy = resolveLeadHierarchyDisplay(lead);
+
+            return [
+              idx + 1,
+              lead.name || '',
+              lead.mobile || '',
+              lead.projectName || '',
+              lead.assignedTo?.name || '',
+              hierarchy.assignedUserRole || (lead.assignedTo as any)?.role || '',
+              hierarchy.teamLeaderName || '',
+              hierarchy.managerName || '',
+              stageLabel,
+              lead.status || 'ACTIVE',
+              outcomeLabel,
+              nextFollowUpLabel,
+              lead.enquiryRemark || '',
+              lead.remark || '',
+              createdAtLabel,
+            ]
+              .map(escapeCsvCell)
+              .join(',');
+          }),
+        ];
+
+        const csvContent = `\uFEFF${csvLines.join('\r\n')}`;
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        const dateStamp = new Date().toISOString().slice(0, 10);
+        const cleanedSlug =
+          effectiveProject !== 'ALL'
+            ? effectiveProject
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-|-$/g, '')
+            : '';
+        const projectSlug = cleanedSlug ? `-${cleanedSlug}` : '';
+        link.href = url;
+        link.download = `${isTeamLeaderRole ? 'team-leaders-leads' : 'managers-leads'}${projectSlug}-${dateStamp}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+      } catch (err: unknown) {
+        onShowPlaceholderNotice(
+          err instanceof Error ? err.message : "Failed to export Manager's Leads."
+        );
+      } finally {
+        setIsExportingManagerLeads(false);
+      }
+    },
+    [
+      isManagerRole,
+      isDemoMode,
+      managerLeads,
+      managerLeadsStageFilter,
+      managerLeadsProjectFilter,
+      debouncedManagerLeadsSearch,
+      managerLeadsSortMode,
+      managerLeadsDateFieldFilter,
+      managerLeadsStartDateFilter,
+      managerLeadsEndDateFilter,
+      buildManagerLeadsFilterParams,
+      matchesManagerLeadScope,
+      isTeamLeaderRole,
+      onShowPlaceholderNotice,
+    ]
+  );
 
   const visibleFilterAgents = useMemo(() => {
     if (currentUser.role === 'ADMIN' && assignedManagerFilter !== 'ALL') {
@@ -586,8 +1674,70 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
   }, [currentUser.role, assignedManagerFilter, filterAgents]);
 
   const isGlobalLoading =
-    (canAccessUnassigned ? isLoadingAssigned || isLoadingUnassigned : isLoadingLeads) ||
-    isLoadingRejected;
+    (activeTab === 'MANAGER_LEADS' && isLoadingManagerLeads) ||
+    (activeTab === 'ACTIVE' && (useServerStageLeads ? isLoadingAssigned : isLoadingLeads)) ||
+    (activeTab === 'UNASSIGNED' && isLoadingUnassigned) ||
+    (activeTab === 'REJECTED' && isLoadingRejected);
+
+  const renderSortAndDateControls = (ariaPrefix: string) => (
+    <>
+      <select
+        aria-label={`${ariaPrefix} sort order`}
+        value={sortMode}
+        onChange={(e) => {
+          setSortMode(e.target.value as 'UPLOAD_ORDER' | 'RECENTLY_UPDATED');
+          setAssignedPage(1);
+          setUnassignedPage(1);
+        }}
+        className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
+      >
+        <option value="UPLOAD_ORDER">Sort: Upload Order</option>
+        <option value="RECENTLY_UPDATED">Sort: Recently Updated</option>
+      </select>
+
+      <select
+        aria-label={`${ariaPrefix} date field`}
+        value={dateFieldFilter}
+        onChange={(e) => {
+          setDateFieldFilter(e.target.value as 'createdAt' | 'updatedAt');
+          if (startDateFilter || endDateFilter) {
+            setAssignedPage(1);
+            setUnassignedPage(1);
+          }
+        }}
+        className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
+      >
+        <option value="createdAt">Upload Date</option>
+        <option value="updatedAt">Update Date</option>
+      </select>
+
+      <input
+        type="date"
+        aria-label={`${ariaPrefix} from date`}
+        title="From date"
+        value={startDateFilter}
+        onChange={(e) => {
+          setStartDateFilter(e.target.value);
+          setAssignedPage(1);
+          setUnassignedPage(1);
+        }}
+        className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
+      />
+
+      <input
+        type="date"
+        aria-label={`${ariaPrefix} to date`}
+        title="To date"
+        value={endDateFilter}
+        onChange={(e) => {
+          setEndDateFilter(e.target.value);
+          setAssignedPage(1);
+          setUnassignedPage(1);
+        }}
+        className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
+      />
+    </>
+  );
 
   return (
     <div className="space-y-6">
@@ -605,7 +1755,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
           <p className="text-xs sm:text-sm text-content-muted mt-1 max-w-2xl leading-relaxed">
             {currentUser.role === 'ADMIN'
               ? 'Organization-wide lead pipeline, unassigned pool, duplicate matches and rejected enquiries directory.'
-              : currentUser.role === 'MANAGER'
+              : currentUser.role === 'MANAGER' || currentUser.role === 'TEAM_LEADER'
               ? `Team lead pipeline, unassigned pool, duplicate matches and rejected enquiries for ${currentUser.name}'s sales team.`
               : `Active pipeline enquiries assigned to ${currentUser.name}. Continue follow-up workflows and track customer requirements.`}
           </p>
@@ -647,8 +1797,32 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
         </div>
       </div>
 
-      {/* Pipeline View Tabs (Tab 1: Assigned Leads, Tab 2: Unassigned Leads) */}
+      {/* Pipeline View Tabs (Manager's Leads [Manager only], Assigned Leads, Unassigned Leads, Duplicates, Rejected) */}
       <div className="flex items-center gap-2 border-b border-edge pb-2 overflow-x-auto scrollbar-none min-w-0">
+        {/* 0. Manager's Leads Tab (Manager Only - positioned before Assigned Leads) */}
+        {isManagerRole && (
+          <button
+            type="button"
+            data-testid="tab-managers-leads"
+            onClick={() => handleTabChange('MANAGER_LEADS')}
+            className={`px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors flex items-center gap-2 cursor-pointer shrink-0 ${
+              activeTab === 'MANAGER_LEADS'
+                ? 'bg-brand-primary text-white shadow-xs'
+                : 'text-content-muted hover:text-content-primary hover:bg-slate-100'
+            }`}
+          >
+            <Briefcase className="w-3.5 h-3.5" />
+            <span>{isTeamLeaderRole ? "Team Leader's Leads" : "Manager's Leads"}</span>
+            <span
+              className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                activeTab === 'MANAGER_LEADS' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+              }`}
+            >
+              {managerLeadsTotalCount}
+            </span>
+          </button>
+        )}
+
         {/* 1. Assigned Leads Tab (Default Active for Admin/Manager) / Active Pipeline Tab (Sales) */}
         <button
           type="button"
@@ -666,7 +1840,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
               activeTab === 'ACTIVE' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
             }`}
           >
-            {canAccessUnassigned ? assignedTotalCount : newLeads.length}
+            {useServerStageLeads ? assignedTotalCount : newLeads.length}
           </span>
         </button>
 
@@ -737,6 +1911,142 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
       </div>
 
       {/* Main Tab Views */}
+      {activeTab === 'MANAGER_LEADS' && isManagerRole && (
+        <div className="space-y-4">
+          <div className="bg-surface-card border border-edge rounded-2xl p-3.5 sm:px-5 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-content-secondary font-medium">
+              <Briefcase className="w-4 h-4 text-brand-primary shrink-0" />
+              <span>Leads currently assigned to {currentUser.name}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative flex items-center">
+                <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-content-subtle">
+                  <Search className="h-3.5 w-3.5" />
+                </div>
+                <input
+                  type="text"
+                  aria-label="Search Manager's Leads"
+                  value={managerLeadsSearch}
+                  onChange={(e) => setManagerLeadsSearch(e.target.value)}
+                  placeholder="Search name, mobile, project..."
+                  className="pl-8 pr-7 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary placeholder:text-content-muted focus:outline-none focus:border-brand-primary w-48 sm:w-56"
+                />
+                {managerLeadsSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setManagerLeadsSearch('')}
+                    aria-label="Clear Manager's Leads search"
+                    className="absolute inset-y-0 right-0 pr-2 flex items-center text-content-muted hover:text-content-primary"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <select
+                aria-label="Manager's Leads sort order"
+                value={managerLeadsSortMode}
+                onChange={(e) => {
+                  setManagerLeadsSortMode(e.target.value as 'UPLOAD_ORDER' | 'RECENTLY_UPDATED');
+                  setManagerLeadsPage(1);
+                }}
+                className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
+              >
+                <option value="UPLOAD_ORDER">Sort: Upload Order</option>
+                <option value="RECENTLY_UPDATED">Sort: Recently Updated</option>
+              </select>
+
+              <select
+                aria-label="Manager's Leads date field"
+                value={managerLeadsDateFieldFilter}
+                onChange={(e) => {
+                  setManagerLeadsDateFieldFilter(e.target.value as 'createdAt' | 'updatedAt');
+                  if (managerLeadsStartDateFilter || managerLeadsEndDateFilter) {
+                    setManagerLeadsPage(1);
+                  }
+                }}
+                className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
+              >
+                <option value="createdAt">Upload Date</option>
+                <option value="updatedAt">Update Date</option>
+              </select>
+
+              <input
+                type="date"
+                aria-label="Manager's Leads from date"
+                title="From date"
+                value={managerLeadsStartDateFilter}
+                onChange={(e) => {
+                  setManagerLeadsStartDateFilter(e.target.value);
+                  setManagerLeadsPage(1);
+                }}
+                className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
+              />
+
+              <input
+                type="date"
+                aria-label="Manager's Leads to date"
+                title="To date"
+                value={managerLeadsEndDateFilter}
+                onChange={(e) => {
+                  setManagerLeadsEndDateFilter(e.target.value);
+                  setManagerLeadsPage(1);
+                }}
+                className="px-3 py-1.5 bg-surface-subtle border border-edge rounded-xl text-xs text-content-primary focus:outline-none focus:border-brand-primary"
+              />
+            </div>
+          </div>
+
+          <NewLeadTable
+            title="Leads"
+            leads={managerLeads}
+            isLoading={isLoadingManagerLeads}
+            error={managerLeadsError}
+            isDemoMode={isDemoMode}
+            onRetry={fetchManagerLeads}
+            onLeadClick={handleFollowUpClick}
+            onFollowUpClick={handleOpenQuickFollowUp}
+            onAssignLeadClick={handleOpenManagerLeadAssign}
+            onShowNotice={onShowPlaceholderNotice}
+            hideAgentFilter={false}
+            initialStageFilter={managerLeadsStageFilter}
+            onStageFilterChange={(nextStage) => {
+              setManagerLeadsStageFilter(parseStageParam(nextStage));
+              setManagerLeadsPage(1);
+            }}
+            showProjectFilter={true}
+            projectOptions={availableProjects}
+            initialProjectFilter={managerLeadsProjectFilter}
+            onProjectFilterChange={(nextProject) => {
+              setManagerLeadsProjectFilter(parseProjectParam(nextProject));
+              setManagerLeadsPage(1);
+            }}
+            onResetServerFilters={() => {
+              setManagerLeadsSearch('');
+              setManagerLeadsStageFilter('ALL');
+              setManagerLeadsProjectFilter('ALL');
+              setManagerLeadsStartDateFilter('');
+              setManagerLeadsEndDateFilter('');
+              setManagerLeadsPage(1);
+            }}
+            onExport={handleExportManagerLeads}
+            isExporting={isExportingManagerLeads}
+            serverPagination={{
+              page: managerLeadsPage,
+              limit: managerLeadsLimit,
+              total: managerLeadsFilteredTotal,
+              totalPages: managerLeadsTotalPages,
+              pageSizeOptions: PAGE_SIZE_OPTIONS,
+              onPageChange: (nextPage) => setManagerLeadsPage(nextPage),
+              onPageSizeChange: (nextLimit) => {
+                setManagerLeadsLimit(nextLimit);
+                setManagerLeadsPage(1);
+              },
+            }}
+          />
+        </div>
+      )}
+
       {activeTab === 'ACTIVE' && (
         <div className="space-y-4">
           {canAccessUnassigned && (
@@ -784,27 +2094,39 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
                   </option>
                   {visibleFilterAgents.map((agent) => (
                     <option key={agent.id} value={agent.id}>
-                      {agent.name}
+                      {agent.name}{agent.role === 'TEAM_LEADER' ? ' (Team Leader)' : ''}
                     </option>
                   ))}
                 </select>
+
+                {renderSortAndDateControls('Assigned leads')}
               </div>
             </div>
           )}
 
           <NewLeadTable
             title={canAccessUnassigned ? 'Assigned Leads' : 'New Lead'}
-            leads={canAccessUnassigned ? assignedLeads : newLeads}
-            isLoading={canAccessUnassigned ? isLoadingAssigned : isLoadingLeads}
-            error={canAccessUnassigned ? assignedError : leadsError}
+            leads={useServerStageLeads ? assignedLeads : newLeads}
+            isLoading={useServerStageLeads ? isLoadingAssigned : isLoadingLeads}
+            error={useServerStageLeads ? assignedError : leadsError}
             isDemoMode={isDemoMode}
-            onRetry={canAccessUnassigned ? fetchAssignedLeads : refreshLeads}
-            onFollowUpClick={handleFollowUpClick}
+            onRetry={useServerStageLeads ? fetchAssignedLeads : refreshLeads}
+            onLeadClick={handleFollowUpClick}
+            onFollowUpClick={handleOpenQuickFollowUp}
+            onAssignLeadClick={canAccessUnassigned ? handleOpenAssignedLeadAssign : undefined}
             onShowNotice={onShowPlaceholderNotice}
             hideAgentFilter={currentUser.role === 'SALES'}
             initialStageFilter={stageFilter}
+            onStageFilterChange={handleStageFilterChange}
+            showProjectFilter={true}
+            projectOptions={availableProjects}
+            initialProjectFilter={projectFilter}
+            onProjectFilterChange={handleProjectFilterChange}
+            onResetServerFilters={handleResetTableFilters}
+            onExport={handleExportAssignedLeads}
+            isExporting={isExportingAssigned}
             serverPagination={
-              canAccessUnassigned
+              useServerStageLeads
                 ? {
                     page: assignedPage,
                     limit: assignedLimit,
@@ -824,35 +2146,41 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
       )}
 
       {activeTab === 'UNASSIGNED' && canAccessUnassigned && (
-        <UnassignedLeadTable
-          leads={unassignedLeads}
-          isLoading={isLoadingUnassigned}
-          error={unassignedError}
-          onRetry={fetchUnassignedLeads}
-          onAssignClick={handleOpenSingleAssign}
-          onBulkAssignClick={handleOpenBulkAssign}
-          onFollowUpClick={handleOpenUnassignedFollowUp}
-          onLogCallClick={handleOpenUnassignedLogCall}
-          serverPagination={{
-            page: unassignedPage,
-            limit: unassignedLimit,
-            total: unassignedFilteredTotal,
-            totalPages: unassignedTotalPages,
-            searchTerm: unassignedSearch,
-            onSearchChange: (val) => setUnassignedSearch(val),
-            selectedReason: unassignedReason,
-            onReasonChange: (val) => {
-              setUnassignedReason(val);
-              setUnassignedPage(1);
-            },
-            pageSizeOptions: PAGE_SIZE_OPTIONS,
-            onPageChange: (nextPage) => setUnassignedPage(nextPage),
-            onPageSizeChange: (nextLimit) => {
-              setUnassignedLimit(nextLimit);
-              setUnassignedPage(1);
-            },
-          }}
-        />
+        <div className="space-y-4">
+          <div className="bg-surface-card border border-edge rounded-2xl p-3.5 sm:px-5 shadow-xs flex flex-wrap items-center justify-end gap-2.5 text-xs">
+            {renderSortAndDateControls('Unassigned leads')}
+          </div>
+
+          <UnassignedLeadTable
+            leads={unassignedLeads}
+            isLoading={isLoadingUnassigned}
+            error={unassignedError}
+            onRetry={fetchUnassignedLeads}
+            onAssignClick={handleOpenSingleAssign}
+            onBulkAssignClick={handleOpenBulkAssign}
+            onFollowUpClick={handleOpenUnassignedFollowUp}
+            onLogCallClick={handleOpenUnassignedLogCall}
+            serverPagination={{
+              page: unassignedPage,
+              limit: unassignedLimit,
+              total: unassignedFilteredTotal,
+              totalPages: unassignedTotalPages,
+              searchTerm: unassignedSearch,
+              onSearchChange: (val) => setUnassignedSearch(val),
+              selectedReason: unassignedReason,
+              onReasonChange: (val) => {
+                setUnassignedReason(val);
+                setUnassignedPage(1);
+              },
+              pageSizeOptions: PAGE_SIZE_OPTIONS,
+              onPageChange: (nextPage) => setUnassignedPage(nextPage),
+              onPageSizeChange: (nextLimit) => {
+                setUnassignedLimit(nextLimit);
+                setUnassignedPage(1);
+              },
+            }}
+          />
+        </div>
       )}
 
       {activeTab === 'DUPLICATES' && (
@@ -865,17 +2193,19 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
           isLoading={isLoadingRejected}
           error={rejectedError}
           totalCount={rejectedTotalCount}
+          initialOutcomeFilter={rejectedClosureParam}
           onRetry={fetchRejectedLeads}
           onViewDetails={handleViewRejectedDetails}
         />
       )}
 
-      {/* Assign Lead Modal (Single & Bulk Allocation on Unassigned Leads) */}
+      {/* Assign / Reassign Lead Modal */}
       <AssignLeadModal
         isOpen={isAssignModalOpen}
         onClose={() => setIsAssignModalOpen(false)}
         selectedLeads={leadsToAssign}
         currentUser={currentUser}
+        isReassignment={isAssignReassignment}
         onSuccess={handleAssignSuccess}
       />
 
@@ -885,9 +2215,23 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
         isOpen={Boolean(quickLogUnassignedLead)}
         onClose={() => setQuickLogUnassignedLead(null)}
         onLogged={() => {
-          fetchUnassignedLeads();
-          fetchTabBadgeCounts();
-          onShowPlaceholderNotice('Call attempt logged successfully.');
+          if (canAccessUnassigned) {
+            fetchUnassignedLeads();
+            fetchTabBadgeCounts({
+              includeAssigned: true,
+              includeUnassigned: true,
+              includeManagerLeads: isManagerRole,
+            });
+            fetchAssignedLeads();
+            if (isManagerRole) {
+              fetchManagerLeads();
+            }
+          } else {
+            if (useServerStageLeads) {
+              fetchAssignedLeads();
+            }
+            refreshLeads();
+          }
         }}
       />
 
@@ -897,11 +2241,24 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
         onClose={() => setIsNewEnquiryModalOpen(false)}
         isDemoMode={isDemoMode}
         onEnquiryCreated={(lead, rawEnquiry) => {
+          hasLoadedProjectsRef.current = false;
           if (canAccessUnassigned) {
-            fetchTabBadgeCounts();
+            hasAssignedBadgeCountRef.current = false;
+            hasManagerLeadsBadgeCountRef.current = false;
+            fetchTabBadgeCounts({
+              includeAssigned: true,
+              includeUnassigned: true,
+              includeManagerLeads: isManagerRole,
+            });
             fetchAssignedLeads();
             fetchUnassignedLeads();
+            if (isManagerRole) {
+              fetchManagerLeads();
+            }
           } else {
+            if (useServerStageLeads) {
+              fetchAssignedLeads();
+            }
             refreshLeads();
           }
           const assignedId =

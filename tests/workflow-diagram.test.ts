@@ -112,7 +112,10 @@ test("Sales Dashboard: Workflow diagram is removed from dashboard view per stric
 
   // Invariant: Do not display workflow diagram as large cards on the dashboard
   assert.ok(!content.includes("<WorkflowDiagram"), "SalesDashboardPage must NOT mount <WorkflowDiagram />");
-  assert.ok(content.includes("FollowUpModal"), "SalesDashboardPage mounts FollowUpModal for selected lead workflow");
+  assert.ok(
+    content.includes("/sales/leads/${lead.id}/workflow") && content.includes("handleOpenLeadDetails"),
+    "SalesDashboardPage navigates to inline Lead Details workflow when clicking a lead"
+  );
 });
 
 test("Sequential Lead Workflow Modal: FollowUpModal implements 4-step pipeline with progression guards", () => {

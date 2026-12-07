@@ -31,7 +31,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return sessionStorage.getItem(DEMO_MODE_KEY) === 'true';
   });
 
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isInitializing, setIsInitializing] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
 
   // Centralized logout: Clears client-side session and invalidates server-side cookie
   const logout = useCallback(() => {
@@ -56,7 +57,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const restoreSession = async () => {
       // If user is currently in demo mode, preserve demo context
       if (sessionStorage.getItem(DEMO_MODE_KEY) === 'true') {
-        if (isMounted) setIsLoading(false);
+        if (isMounted) setIsInitializing(false);
         return;
       }
 
@@ -97,7 +98,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.removeItem(TOKEN_KEY);
       } finally {
         if (isMounted) {
-          setIsLoading(false);
+          setIsInitializing(false);
         }
       }
     };
@@ -222,7 +223,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const clearMustChangePassword = useCallback(() => {
+  const clearMustChangePassword = useCallback((newToken?: string) => {
+    if (newToken) {
+      api.setToken(newToken);
+      setToken(newToken);
+    }
     setUser((prev) => {
       if (!prev) return null;
       const updated = { ...prev, mustChangePassword: false };
@@ -238,7 +243,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser({
       id: 'demo-agent',
       name: 'Demo Sales Agent',
-      email: 'sales.agent@nueways.local',
+      email: 'sales.agent@neuways.local',
       role: 'SALES',
       isActive: true,
     });
@@ -261,6 +266,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         token,
         isAuthenticated,
         isDemoMode,
+        isInitializing,
         isLoading,
         login,
         loginWithGoogle,

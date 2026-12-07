@@ -31,42 +31,24 @@ test('Lead Qualification UI: Components exist and export proper React components
   );
 });
 
-test('Lead Qualification UI: LeadQualificationTable supports unscored and populated states', () => {
+test('Lead Qualification UI: LeadQualificationTable renders direct 6-stage table without popups or Pipeline Unpopulated card', () => {
   const tablePath = path.join(
     __dirname,
     '../src/features/sales-dashboard/components/LeadQualificationTable.tsx'
   );
   const content = fs.readFileSync(tablePath, 'utf-8');
 
-  // Unscored state checks
-  assert.ok(
-    content.includes('Pipeline Unpopulated'),
-    'Preserves Pipeline Unpopulated badge in unscored state'
-  );
-  assert.ok(
-    content.includes('Lead Readiness Scoring Awaiting Configuration'),
-    'Preserves Lead Readiness Scoring Awaiting Configuration title in unscored state'
-  );
+  // Popup and misleading empty state removed from LeadQualificationTable
+  assert.ok(!content.includes('Pipeline Unpopulated'), 'Removes misleading Pipeline Unpopulated message');
+  assert.ok(!content.includes('Lead Readiness Scoring Awaiting Configuration'), 'Removes Awaiting Configuration message');
+  assert.ok(!content.includes('<QualifyLeadModal'), 'Removes QualifyLeadModal popup trigger from LeadQualificationTable');
 
-  // Populated matrix checks
-  assert.ok(
-    content.includes('matrix.percentages.map'),
-    'Maps across exact readiness percentage columns'
-  );
-  assert.ok(
-    content.includes('matrix.hotRow.values.map'),
-    'Renders Hot row numeric values'
-  );
-  assert.ok(
-    content.includes('matrix.possRow.values.map'),
-    'Renders Poss. row numeric values'
-  );
-
-  // Scored prospects breakdown
-  assert.ok(
-    content.includes('Qualified Active Prospects'),
-    'Displays qualified prospects breakdown panel'
-  );
+  // Direct stage-wise table & inline filtered navigation
+  assert.ok(content.includes('Qualification Stage'), 'Displays Qualification Stage column header');
+  assert.ok(content.includes('Lead Count'), 'Displays Lead Count column header');
+  assert.ok(content.includes('stageRows.map'), 'Maps across all 6 qualification stage rows');
+  assert.ok(content.includes('qual-stage-btn-'), 'Makes stage lead counts clickable');
+  assert.ok(content.includes('Back to Lead Qualification'), 'Provides inline Back to Lead Qualification navigation');
 });
 
 test('Lead Qualification UI: QualifyLeadModal implements BANT 4-dimension scoring', () => {

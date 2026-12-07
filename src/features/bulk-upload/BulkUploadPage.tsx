@@ -224,9 +224,11 @@ export const BulkUploadPage: React.FC = () => {
   // Preview Data
   const [previewData, setPreviewData] = useState<PreviewImportResult | null>(null);
 
+  const isSupervisor = user?.role === 'MANAGER' || user?.role === 'TEAM_LEADER';
+
   // Assignment Configuration
   const [assignmentMethod, setAssignmentMethod] = useState<'ROUND_ROBIN' | 'MANUAL' | 'SELF'>(
-    user?.role === 'SALES' ? 'SELF' : user?.role === 'MANAGER' ? 'MANUAL' : 'ROUND_ROBIN'
+    user?.role === 'SALES' ? 'SELF' : isSupervisor ? 'MANUAL' : 'ROUND_ROBIN'
   );
   const [assignedToId, setAssignedToId] = useState<string>('');
   const [availableAgents, setAvailableAgents] = useState<Array<{ id: string; name: string }>>([]);
@@ -237,7 +239,7 @@ export const BulkUploadPage: React.FC = () => {
 
   // Load available sales agents and existing history on mount
   useEffect(() => {
-    if (user?.role === 'MANAGER') {
+    if (isSupervisor) {
       setAssignmentMethod('MANUAL');
     } else if (user?.role === 'SALES') {
       setAssignmentMethod('SELF');
@@ -292,7 +294,7 @@ export const BulkUploadPage: React.FC = () => {
             setAssignedToId(sales[0].id);
           }
         }
-      } else if (user?.role === 'MANAGER') {
+      } else if (user?.role === 'MANAGER' || user?.role === 'TEAM_LEADER') {
         const res = await enquiryService.getTeamRoster();
         if (res.success && res.data?.agents) {
           const agents = res.data.agents
@@ -304,7 +306,8 @@ export const BulkUploadPage: React.FC = () => {
               setAssignedToId(agents[0].id);
             }
           } else if (user?.id) {
-            const selfOption = [{ id: user.id, name: `${user.name || 'Self'} (Self — Manager)` }];
+            const roleLabel = user.role === 'TEAM_LEADER' ? 'Team Leader' : 'Manager';
+            const selfOption = [{ id: user.id, name: `${user.name || 'Self'} (Self — ${roleLabel})` }];
             setAvailableAgents(selfOption);
             setAssignedToId(user.id);
           } else {
@@ -454,7 +457,7 @@ export const BulkUploadPage: React.FC = () => {
   const handleConfirmImport = async () => {
     if (!stagedData) return;
 
-    if (user?.role === 'MANAGER' && !assignedToId) {
+    if ((user?.role === 'MANAGER' || user?.role === 'TEAM_LEADER') && !assignedToId) {
       setErrorMessage('Please select an active Sales Agent from your team.');
       return;
     }
@@ -1116,10 +1119,12 @@ export const BulkUploadPage: React.FC = () => {
               </div>
             )}
 
-            {user?.role === 'MANAGER' && (
+            {(user?.role === 'MANAGER' || user?.role === 'TEAM_LEADER') && (
               <div className="space-y-3">
                 <p className="text-xs text-content-secondary">
-                  Managers may assign leads to eligible active Sales Agents within their own team.
+                  {user.role === 'TEAM_LEADER'
+                    ? 'Team Leaders may assign leads to eligible active Sales Agents within their own team.'
+                    : 'Managers may assign leads to eligible active Sales Agents within their own team.'}
                 </p>
                 <div>
                   <label className="block text-xs font-semibold text-content-primary mb-1.5">

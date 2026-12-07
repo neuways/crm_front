@@ -1,11 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate, useOutletContext } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import {
   Users,
-  Filter,
   Clock,
-  Calendar,
-  CheckCircle2,
   XCircle,
   RefreshCw,
   Plus,
@@ -13,118 +10,466 @@ import {
   ArrowUpRight,
   Layers,
   FileSpreadsheet,
-  Inbox,
+  Handshake,
+  AlertTriangle,
 } from 'lucide-react';
 import { UserProfile } from '../../types/auth.types.js';
 import { Button } from '../../components/ui/Button.js';
 import { Card } from '../../components/ui/Card.js';
-import { MetricCard } from '../../components/ui/MetricCard.js';
-import { PeriodSelector } from '../../components/ui/PeriodSelector.js';
 import { LoadingState } from '../../components/ui/LoadingState.js';
 import { ErrorState } from '../../components/ui/ErrorState.js';
 import { EmptyState } from '../../components/ui/EmptyState.js';
-import {
-  PendingFollowUpTable,
-  FutureFollowUpTable,
-} from '../sales-dashboard/components/FollowUpSummaryTable.js';
+import { SalesFollowUpManager } from '../sales-dashboard/components/SalesFollowUpManager.js';
+import { LeadQualificationMatrix } from '../sales-dashboard/components/LeadQualificationMatrix.js';
+import { useLeadQualificationOverview } from '../sales-dashboard/hooks/useLeadQualificationOverview.js';
+import { NewLeadTable } from '../sales-dashboard/components/NewLeadTable.js';
+import { WorkloadRecordsDrilldown } from './components/WorkloadRecordsDrilldown.js';
 import { NewEnquiryModal } from '../sales-dashboard/components/NewEnquiryModal.js';
-import { TeamActivityAccountabilityPanel } from '../reporting/components/TeamActivityAccountabilityPanel.js';
+import { QuickCallLogModal } from '../sales-dashboard/components/QuickCallLogModal.js';
+import { AssignLeadModal } from '../leads/components/AssignLeadModal.js';
 import {
-  DashboardPeriod,
-  PendingFollowUpData,
-  FutureFollowUpData,
+  mapEnquiryToNewLeadItem,
+} from '../sales-dashboard/hooks/useSalesDashboard.js';
+import {
+  matchesTableFilters,
+  TableFilterState,
+} from '../sales-dashboard/utils/dashboardFilters.js';
+import {
+  NewLeadItem,
 } from '../sales-dashboard/types/dashboard.types.js';
+import { downloadNewLeadsCsv } from '../../utils/leadCsvExport.js';
+import { resolveEnquiryForAssignment } from '../../utils/resolveEnquiryForAssignment.js';
+import {
+  ASSIGNMENT_LOCKED_MESSAGE,
+  isLeadAssignmentLockedForSupervisor,
+} from '../../utils/leadAssignment.js';
 import { enquiryService } from '../../services/enquiry.service.js';
 import {
   ClientDashboardSummaryData,
+  IEnquiry,
+  SalesFollowUpScheduleData,
   TeamMemberPerformance,
+  AgentWorkloadCategory,
 } from '../../types/enquiry.types.js';
+
+const DEFAULT_MANAGER_SCHEDULE: SalesFollowUpScheduleData = {
+  businessTimezone: 'Asia/Kolkata',
+  evaluatedAt: '',
+  counts: { pending: 0, today: 0, future: 0 },
+  stageCounts: {
+    pending: { connected: 0, details: 0, meeting: 0, siteVisitPlanned: 0 },
+    today: { connected: 0, details: 0, meeting: 0, siteVisitPlanned: 0 },
+    future: { connected: 0, details: 0, meeting: 0, siteVisitPlanned: 0 },
+  },
+  sevenStageCounts: {
+    pending: { connected: 0, detailsShared: 0, meetingPlanned: 0, meetingDone: 0, siteVisitPlanned: 0, siteVisitDone: 0, dealDone: 0 },
+    today: { connected: 0, detailsShared: 0, meetingPlanned: 0, meetingDone: 0, siteVisitPlanned: 0, siteVisitDone: 0, dealDone: 0 },
+    future: { connected: 0, detailsShared: 0, meetingPlanned: 0, meetingDone: 0, siteVisitPlanned: 0, siteVisitDone: 0, dealDone: 0 },
+  },
+  outcomesSummary: { negotiation: 0, dealLost: 0, bookedOuterSide: 0, junk: 0 },
+  pending: [],
+  today: [],
+  future: [],
+};
 
 interface OutletContextType {
   currentUser: UserProfile;
   onShowPlaceholderNotice: (featureName: string) => void;
 }
 
+const hasAssignedAgent = (enquiry: IEnquiry): boolean => {
+  if (!enquiry.assignedTo) return false;
+  if (typeof enquiry.assignedTo === 'string') return enquiry.assignedTo.trim().length > 0;
+  return Boolean(enquiry.assignedTo._id || enquiry.assignedTo.id || enquiry.assignedTo.name);
+};
+
 export const ManagerDashboardPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [workloadRefreshToken, setWorkloadRefreshToken] = useState<number>(0);
   const { currentUser, onShowPlaceholderNotice } = useOutletContext<OutletContextType>();
+  const isTeamLeader = currentUser.role === 'TEAM_LEADER';
   const [isNewEnquiryModalOpen, setIsNewEnquiryModalOpen] = useState<boolean>(false);
-  const [selectedPeriod, setSelectedPeriod] = useState<DashboardPeriod>('today');
 
   // Manager metrics & team performance state
   const [summary, setSummary] = useState<ClientDashboardSummaryData | null>(null);
+  const [followUpSchedule, setFollowUpSchedule] = useState<SalesFollowUpScheduleData>(
+    DEFAULT_MANAGER_SCHEDULE
+  );
   const [team, setTeam] = useState<TeamMemberPerformance[]>([]);
-  const [unassignedCount, setUnassignedCount] = useState<number>(0);
   const [isLoadingSummary, setIsLoadingSummary] = useState<boolean>(true);
   const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [reassignTargetLeads, setReassignTargetLeads] = useState<IEnquiry[]>([]);
+  const [isReassignModalOpen, setIsReassignModalOpen] = useState<boolean>(false);
+  const [isReassignModalMode, setIsReassignModalMode] = useState<boolean>(true);
+  const [quickFollowUpLead, setQuickFollowUpLead] = useState<NewLeadItem | null>(null);
+  const fetchSeqRef = useRef<number>(0);
+  const rawManagerEnquiriesMapRef = useRef<Map<string, IEnquiry>>(new Map());
+
+  // Manager dedicated New Leads table state (team-assigned active leads)
+  const [managerNewLeads, setManagerNewLeads] = useState<NewLeadItem[]>([]);
+  const [isLoadingManagerLeads, setIsLoadingManagerLeads] = useState<boolean>(true);
+  const [managerLeadsError, setManagerLeadsError] = useState<string | null>(null);
+  const [leadsPage, setLeadsPage] = useState<number>(1);
+  const [leadsLimit, setLeadsLimit] = useState<number>(10);
+  const [leadsTotal, setLeadsTotal] = useState<number>(0);
+  const [leadsTotalPages, setLeadsTotalPages] = useState<number>(1);
+  const [projectOptions, setProjectOptions] = useState<string[]>([]);
+  const [tableStageFilter, setTableStageFilter] = useState<string>('ALL');
+  const [tableProjectFilter, setTableProjectFilter] = useState<string>('ALL');
+  const [isExportingTeamLeads, setIsExportingTeamLeads] = useState<boolean>(false);
+  const leadsFetchSeqRef = useRef<number>(0);
+  const hasLoadedProjectsRef = useRef<boolean>(false);
+
+  const {
+    overview: qualificationOverview,
+    isLoading: isLoadingQualification,
+    error: qualificationError,
+    refresh: refreshQualification,
+  } = useLeadQualificationOverview({ enabled: true, isDemoMode: false });
+
+  const mergeProjectOptions = useCallback((incoming?: string[]) => {
+    if (!Array.isArray(incoming) || incoming.length === 0) return;
+    setProjectOptions((prev) => {
+      const byLower = new Map<string, string>();
+      const addOpt = (raw?: string) => {
+        if (typeof raw !== 'string') return;
+        const trimmed = raw.trim();
+        if (!trimmed || trimmed.toUpperCase() === 'ALL') return;
+        const lower = trimmed.toLowerCase();
+        if (!byLower.has(lower)) {
+          byLower.set(lower, trimmed);
+        }
+      };
+      prev.forEach(addOpt);
+      incoming.forEach(addOpt);
+      return Array.from(byLower.values()).sort((a, b) =>
+        a.localeCompare(b, undefined, { sensitivity: 'base' })
+      );
+    });
+  }, []);
 
   const fetchManagerData = useCallback(async () => {
+    const reqSeq = ++fetchSeqRef.current;
     setIsLoadingSummary(true);
     setSummaryError(null);
     try {
-      const [sumRes, teamRes, unassignedRes] = await Promise.all([
+      const [sumRes, teamRes, scheduleRes] = await Promise.all([
         enquiryService.getDashboardSummary(),
         enquiryService.getTeamPerformance(),
-        enquiryService.getEnquiries({ unassigned: true, limit: 1 }).catch(() => null),
+        enquiryService
+          .getFollowUpSchedule({
+            countsOnly: true,
+            includeQualification: true,
+            classificationMode: 'manager_activity',
+          })
+          .catch((err: unknown) => ({
+            success: false as const,
+            message: err instanceof Error ? err.message : 'Failed to load follow-up schedule.',
+            data: undefined,
+          })),
       ]);
+
+      if (reqSeq !== fetchSeqRef.current) return;
+
+      const errors: string[] = [];
 
       if (sumRes.success && sumRes.data) {
         setSummary(sumRes.data);
       } else {
-        setSummaryError(sumRes.message || 'Failed to load manager dashboard summary.');
+        errors.push(sumRes.message || 'Failed to load manager dashboard summary.');
+      }
+
+      if (scheduleRes?.success && scheduleRes.data) {
+        setFollowUpSchedule(scheduleRes.data);
+      } else if (scheduleRes) {
+        errors.push(scheduleRes.message || 'Failed to load follow-up schedule.');
       }
 
       if (teamRes.success && teamRes.data?.team) {
         setTeam(teamRes.data.team);
+      } else if (!teamRes.success) {
+        errors.push(teamRes.message || 'Failed to load team performance breakdown.');
       }
 
-      if (unassignedRes?.success && unassignedRes.data) {
-        setUnassignedCount(
-          unassignedRes.data.pagination?.total ??
-            unassignedRes.data.pagination?.totalCount ??
-            (unassignedRes.data.enquiries || []).length
-        );
+      if (errors.length > 0) {
+        setSummaryError(errors[0]);
       }
     } catch (err: unknown) {
+      if (reqSeq !== fetchSeqRef.current) return;
       setSummaryError(
         err instanceof Error
           ? err.message
           : 'An unexpected error occurred while loading manager dashboard.'
       );
     } finally {
-      setIsLoadingSummary(false);
+      if (reqSeq === fetchSeqRef.current) {
+        setIsLoadingSummary(false);
+      }
     }
   }, []);
 
+  const fetchManagerNewLeads = useCallback(async () => {
+    const reqSeq = ++leadsFetchSeqRef.current;
+    setIsLoadingManagerLeads(true);
+    setManagerLeadsError(null);
+    try {
+      const res = await enquiryService.getEnquiries({
+        assignedOnly: true,
+        unassigned: false,
+        newLeadsOnly: true,
+        status: 'ACTIVE',
+        excludeCompletedDeals: true,
+        currentStage: tableStageFilter !== 'ALL' ? tableStageFilter : undefined,
+        project: tableProjectFilter !== 'ALL' ? tableProjectFilter : undefined,
+        includeProjects: !hasLoadedProjectsRef.current ? true : undefined,
+        page: leadsPage,
+        limit: leadsLimit,
+        sortBy: 'createdAt',
+        sortOrder: 'desc',
+      });
+
+      if (reqSeq !== leadsFetchSeqRef.current) return;
+
+      if (res.success && res.data) {
+        if (Array.isArray((res.data as any).availableProjects)) {
+          hasLoadedProjectsRef.current = true;
+          mergeProjectOptions((res.data as any).availableProjects);
+        }
+
+        const rawRows = (res.data.enquiries || []).filter(
+          hasAssignedAgent
+        );
+        const serverTotal =
+          res.data.pagination?.total ??
+          res.data.pagination?.totalCount ??
+          rawRows.length;
+        const effectiveTotal =
+          (res.data.enquiries || []).length > 0 && rawRows.length === 0 ? 0 : serverTotal;
+        const computedTotalPages =
+          effectiveTotal === 0
+            ? 1
+            : (res.data.pagination?.totalPages ?? Math.max(1, Math.ceil(effectiveTotal / leadsLimit)));
+
+        if (rawRows.length === 0 && effectiveTotal > 0 && leadsPage > computedTotalPages && computedTotalPages >= 1) {
+          setLeadsPage(computedTotalPages);
+          return;
+        }
+
+        rawRows.forEach((e) => {
+          const eid = e.id || (e as any)._id;
+          if (eid) {
+            rawManagerEnquiriesMapRef.current.set(eid.toString(), e);
+          }
+        });
+        const srOffset = (leadsPage - 1) * leadsLimit;
+        setManagerNewLeads(rawRows.map((e, idx) => mapEnquiryToNewLeadItem(e, idx, srOffset)));
+        setLeadsTotal(effectiveTotal);
+        setLeadsTotalPages(Math.max(1, computedTotalPages));
+      } else {
+        setManagerLeadsError(res.message || 'Failed to load team New Leads.');
+      }
+    } catch (err: unknown) {
+      if (reqSeq !== leadsFetchSeqRef.current) return;
+      setManagerLeadsError(
+        err instanceof Error ? err.message : 'Unable to load team New Leads.'
+      );
+    } finally {
+      if (reqSeq === leadsFetchSeqRef.current) {
+        setIsLoadingManagerLeads(false);
+      }
+    }
+  }, [leadsPage, leadsLimit, tableStageFilter, tableProjectFilter, mergeProjectOptions]);
+
   useEffect(() => {
     fetchManagerData();
   }, [fetchManagerData]);
 
-  // Auto-refresh when network connectivity is restored
+  useEffect(() => {
+    fetchManagerNewLeads();
+  }, [fetchManagerNewLeads]);
+
+  // Auto-refresh when network connectivity is restored or follow-up updates occur
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const handleReconnected = () => {
+    const handleSync = () => {
       fetchManagerData();
+      fetchManagerNewLeads();
+      setWorkloadRefreshToken((prev) => prev + 1);
     };
 
-    window.addEventListener('nueways:reconnected', handleReconnected);
-    return () => window.removeEventListener('nueways:reconnected', handleReconnected);
-  }, [fetchManagerData]);
+    window.addEventListener('nueways:reconnected', handleSync);
+    window.addEventListener('nueways:followup-updated', handleSync);
+    return () => {
+      window.removeEventListener('nueways:reconnected', handleSync);
+      window.removeEventListener('nueways:followup-updated', handleSync);
+    };
+  }, [fetchManagerData, fetchManagerNewLeads]);
 
   const handleRefreshAll = () => {
     fetchManagerData();
+    fetchManagerNewLeads();
+    void refreshQualification();
+    setWorkloadRefreshToken((prev) => prev + 1);
   };
 
-  // Metric Computations
-  const activeAgentsCount = summary?.activeAgentsCount ?? team.filter((a) => a.isActive).length;
-  const activeLeadCount = summary?.activePipelineCount ?? 0;
-  const pendingFollowUpCount = summary?.pendingFollowUpsCount ?? 0;
-  const futureFollowUpCount = summary?.futureFollowUpsCount ?? 0;
+  const workloadAgentParam = searchParams.get('workloadAgent') || '';
+  const rawWorkloadCategoryParam = (searchParams.get('workloadCategory') || '').toUpperCase();
+  const activeWorkloadSelection = useMemo(() => {
+    const validCategories: AgentWorkloadCategory[] = [
+      'ACTIVE_LEADS',
+      'TODAY_LEADS',
+      'PENDING_TASKS',
+      'FUTURE_TASKS',
+      'COMPLETED_DEALS',
+    ];
+    if (
+      !workloadAgentParam ||
+      !validCategories.includes(rawWorkloadCategoryParam as AgentWorkloadCategory)
+    ) {
+      return null;
+    }
+    const matchedMember = team.find((m) => m.id === workloadAgentParam);
+    return {
+      agentId: workloadAgentParam,
+      agentName:
+        matchedMember?.name || searchParams.get('workloadAgentName') || 'Sales Agent',
+      category: rawWorkloadCategoryParam as AgentWorkloadCategory,
+    };
+  }, [workloadAgentParam, rawWorkloadCategoryParam, team, searchParams]);
+
+  const handleSelectWorkloadCount = (
+    member: TeamMemberPerformance,
+    category: AgentWorkloadCategory
+  ) => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('workloadAgent', member.id);
+    nextParams.set('workloadCategory', category);
+    nextParams.set('workloadAgentName', member.name);
+    setSearchParams(nextParams);
+  };
+
+  const handleCloseWorkloadDrilldown = () => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('workloadAgent');
+    nextParams.delete('workloadCategory');
+    nextParams.delete('workloadAgentName');
+    setSearchParams(nextParams);
+  };
+
+  const handleOpenLeadDetails = (lead: NewLeadItem) => {
+    navigate(
+      isTeamLeader
+        ? `/team-leader/leads/${lead.id}/workflow`
+        : `/manager/leads/${lead.id}/workflow`
+    );
+  };
+
+  const handleExportTeamLeads = async (filters: TableFilterState) => {
+    if (isExportingTeamLeads) return;
+    setIsExportingTeamLeads(true);
+    try {
+      const effectiveStage = filters.stage || tableStageFilter || 'ALL';
+      const effectiveProject = filters.project || tableProjectFilter || 'ALL';
+      const exportPageSize = 100;
+      let currentPage = 1;
+      let totalPagesToFetch = 1;
+      const candidateRows: NewLeadItem[] = [];
+
+      do {
+        const res = await enquiryService.getEnquiries({
+          assignedOnly: true,
+          unassigned: false,
+          newLeadsOnly: true,
+          status: 'ACTIVE',
+          excludeCompletedDeals: true,
+          currentStage: effectiveStage !== 'ALL' ? effectiveStage : undefined,
+          project: effectiveProject !== 'ALL' ? effectiveProject : undefined,
+          page: currentPage,
+          limit: exportPageSize,
+          sortBy: 'createdAt',
+          sortOrder: 'desc',
+        });
+
+        if (!res.success || !res.data) {
+          throw new Error(res.message || 'Failed to fetch team leads for export.');
+        }
+
+        const validRows = (res.data.enquiries || []).filter(
+          hasAssignedAgent
+        );
+        const srOffset = (currentPage - 1) * exportPageSize;
+        candidateRows.push(...validRows.map((e, idx) => mapEnquiryToNewLeadItem(e, idx, srOffset)));
+
+        const total =
+          res.data.pagination?.total ??
+          res.data.pagination?.totalCount ??
+          candidateRows.length;
+        totalPagesToFetch = Math.max(
+          1,
+          res.data.pagination?.totalPages ?? Math.ceil(total / exportPageSize)
+        );
+        if ((res.data.enquiries || []).length === 0) break;
+        currentPage += 1;
+      } while (currentPage <= totalPagesToFetch);
+
+      const filteredRows = candidateRows.filter((lead) =>
+        matchesTableFilters(lead, filters)
+      );
+
+      if (filteredRows.length === 0) {
+        onShowPlaceholderNotice('No team leads match the selected filters to export.');
+        return;
+      }
+
+      downloadNewLeadsCsv(
+        filteredRows,
+        'team-new-leads',
+        effectiveProject !== 'ALL' ? effectiveProject : undefined
+      );
+      onShowPlaceholderNotice(
+        `Exported ${filteredRows.length} team lead${filteredRows.length === 1 ? '' : 's'} to CSV.`
+      );
+    } catch (err: unknown) {
+      onShowPlaceholderNotice(
+        err instanceof Error ? err.message : 'Unable to export team leads right now.'
+      );
+    } finally {
+      setIsExportingTeamLeads(false);
+    }
+  };
+
+  const handleOpenAssignFromNewLead = async (lead: NewLeadItem) => {
+    const rawCached = rawManagerEnquiriesMapRef.current.get(lead.id);
+    if (
+      isLeadAssignmentLockedForSupervisor(lead, currentUser) ||
+      (rawCached && isLeadAssignmentLockedForSupervisor(rawCached, currentUser))
+    ) {
+      onShowPlaceholderNotice(ASSIGNMENT_LOCKED_MESSAGE);
+      return;
+    }
+    setIsReassignModalMode(Boolean(lead.assignedTo));
+    const resolved = await resolveEnquiryForAssignment(
+      lead,
+      rawManagerEnquiriesMapRef.current
+    );
+    if (isLeadAssignmentLockedForSupervisor(resolved, currentUser)) {
+      onShowPlaceholderNotice(ASSIGNMENT_LOCKED_MESSAGE);
+      return;
+    }
+    setReassignTargetLeads([resolved]);
+    setIsReassignModalOpen(true);
+  };
+
+  // Preserved Outcome & Overdue Metrics
   const completedDealCount = summary?.completedDealsCount ?? 0;
-  const rejectedCount = summary?.rejectedCount ?? 0;
-  const dealLostCount = summary?.dealLostCount ?? 0;
-  const explicitRejectedCount = summary?.explicitRejectedCount ?? Math.max(0, rejectedCount - dealLostCount);
+  const dealLostCount = followUpSchedule.outcomesSummary?.dealLost ?? summary?.dealLostCount ?? 0;
+  const negotiationCount =
+    followUpSchedule.outcomesSummary?.negotiation ?? summary?.negotiationCount ?? 0;
+  const bookedOuterSideCount =
+    followUpSchedule.outcomesSummary?.bookedOuterSide ?? summary?.bookedOuterSideCount ?? 0;
+  const overdueFollowUpCount = followUpSchedule.counts?.pending ?? 0;
 
   // Stage Breakdown
   const stageFollowUp = summary?.stageBreakdown?.followUp ?? 0;
@@ -138,29 +483,6 @@ export const ManagerDashboardPage: React.FC = () => {
   const pctSiteVisit = Math.round((stageSiteVisitPlan / totalStageLeads) * 100);
   const pctDealDone = Math.round((stageDealDone / totalStageLeads) * 100);
 
-  // Follow-Up Table Data derived directly from backend summary
-  const pendingFollowUpsData: PendingFollowUpData = {
-    title: 'Pending Follow-up',
-    badgeText: pendingFollowUpCount > 0 ? '• Requires Attention' : 'Zero Backlog',
-    subtitle: 'Immediate pending follow-up backlog categorized by stage',
-    stages: summary?.pendingStages || [
-      { stage: 'Stage 1', contacted: 0, detailShared: 0, meeting: 'N/A', siteVisit: 'N/A' },
-      { stage: 'Stage 2', contacted: 'N/A', detailShared: 'N/A', meeting: 0, siteVisit: 'N/A' },
-      { stage: 'Stage 3', contacted: 'N/A', detailShared: 'N/A', meeting: 'N/A', siteVisit: 0 },
-    ],
-  };
-
-  const futureFollowUpsData: FutureFollowUpData = {
-    title: 'Future Follow-up',
-    badgeText: 'Scheduled',
-    subtitle: 'Scheduled upcoming pipeline activities for future dates',
-    stages: summary?.futureStages || [
-      { stage: 'Stage 1', contacted: 0, detailShared: 0, meeting: 'N/A', siteVisit: 'N/A' },
-      { stage: 'Stage 2', contacted: 'N/A', detailShared: 'N/A', meeting: 0, siteVisit: 'N/A' },
-      { stage: 'Stage 3', contacted: 'N/A', detailShared: 'N/A', meeting: 'N/A', siteVisit: 0 },
-    ],
-  };
-
   return (
     <div className="space-y-6">
       {/* -------------------------------------------------------------
@@ -171,11 +493,11 @@ export const ManagerDashboardPage: React.FC = () => {
           <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-brand-primary uppercase mb-1">
             <span>Neuways CRM</span>
             <span className="text-slate-300">/</span>
-            <span>Manager Dashboard</span>
+            <span>{isTeamLeader ? 'Team Leader Dashboard' : 'Manager Dashboard'}</span>
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-extrabold text-content-primary tracking-tight">
-            Manager Overview
+            {isTeamLeader ? 'Team Leader Overview' : 'Manager Overview'}
           </h1>
           <p className="text-xs sm:text-sm text-content-muted mt-1 max-w-2xl leading-relaxed">
             Welcome back,{' '}
@@ -188,11 +510,6 @@ export const ManagerDashboardPage: React.FC = () => {
 
         {/* Right: Controls & Actions */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <PeriodSelector
-            selectedPeriod={selectedPeriod}
-            onPeriodChange={setSelectedPeriod}
-          />
-
           <Button
             size="sm"
             variant="outline"
@@ -207,7 +524,7 @@ export const ManagerDashboardPage: React.FC = () => {
             size="sm"
             variant="outline"
             icon={<Users className="h-4 w-4" />}
-            onClick={() => navigate('/manager/team')}
+            onClick={() => navigate(isTeamLeader ? '/team-leader/team' : '/manager/team')}
           >
             Sales Team
           </Button>
@@ -232,125 +549,23 @@ export const ManagerDashboardPage: React.FC = () => {
             icon={<Plus className="h-4 w-4" />}
             onClick={() => setIsNewEnquiryModalOpen(true)}
             className="shadow-sm shadow-blue-500/20"
+            data-testid="manager-new-lead-btn"
           >
-            New Team Lead
+            New Lead
           </Button>
         </div>
       </div>
 
-      {/* -------------------------------------------------------------
-       * Metric Cards Grid (6 cards)
-       * ------------------------------------------------------------- */}
-      {isLoadingSummary ? (
+      {summaryError && summary && (
+        <ErrorState message={summaryError} onRetry={fetchManagerData} />
+      )}
+
+      {isLoadingSummary && !summary ? (
         <LoadingState message="Loading manager overview metrics..." rows={2} />
-      ) : summaryError ? (
+      ) : summaryError && !summary ? (
         <ErrorState message={summaryError} onRetry={fetchManagerData} />
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* 1. Active Sales Agents */}
-            <MetricCard
-              title="Active Agents"
-              subtitle="Team Roster"
-              value={activeAgentsCount}
-              badgeText={`${team.length} Total`}
-              badgeType={activeAgentsCount > 0 ? 'positive' : 'neutral'}
-              icon={<Users className="w-5 h-5" />}
-              iconBgColor="bg-blue-50 text-brand-primary"
-              isMockData={false}
-              ariaLabel="View active sales team roster"
-              onClick={() => navigate('/manager/team')}
-            />
-
-            {/* 2. Active Team Leads */}
-            <MetricCard
-              title="Active Leads"
-              subtitle="Pipeline Portfolio"
-              value={activeLeadCount}
-              badgeText="In Progress"
-              badgeType="info"
-              icon={<Filter className="w-5 h-5" />}
-              iconBgColor="bg-indigo-50 text-indigo-600"
-              isMockData={false}
-              ariaLabel="View active team leads"
-              onClick={() => navigate('/leads?tab=active')}
-            />
-
-            {/* 3. Unassigned Leads */}
-            <MetricCard
-              title="Unassigned Leads"
-              subtitle="Needs Agent Assignment"
-              value={unassignedCount}
-              badgeText={unassignedCount > 0 ? 'Assign Now' : 'All Assigned'}
-              badgeType={unassignedCount > 0 ? 'warning' : 'positive'}
-              icon={<Inbox className="w-5 h-5" />}
-              iconBgColor="bg-violet-50 text-violet-600"
-              isMockData={false}
-              ariaLabel="View unassigned leads queue"
-              onClick={() => navigate('/leads?tab=unassigned')}
-            />
-
-            {/* 4. Pending Follow-ups */}
-            <MetricCard
-              title="Pending Tasks"
-              subtitle="Due / Overdue"
-              value={pendingFollowUpCount}
-              badgeText={pendingFollowUpCount > 0 ? '• Action Due' : 'All Clear'}
-              badgeType={pendingFollowUpCount > 0 ? 'warning' : 'positive'}
-              icon={<Clock className="w-5 h-5" />}
-              iconBgColor="bg-amber-50 text-amber-600"
-              isMockData={false}
-              ariaLabel="View pending follow-ups"
-              onClick={() => navigate('/follow-ups/pending')}
-            />
-
-            {/* 5. Future Follow-ups */}
-            <MetricCard
-              title="Future Tasks"
-              subtitle="Scheduled Calls"
-              value={futureFollowUpCount}
-              badgeText="Upcoming"
-              badgeType="info"
-              icon={<Calendar className="w-5 h-5" />}
-              iconBgColor="bg-sky-50 text-sky-600"
-              isMockData={false}
-              ariaLabel="View future follow-ups"
-              onClick={() => navigate('/follow-ups/future')}
-            />
-
-            {/* 6. Completed Deals */}
-            <MetricCard
-              title="Completed Deals"
-              subtitle="Deals Won"
-              value={completedDealCount}
-              badgeText="Finalized"
-              badgeType="positive"
-              icon={<CheckCircle2 className="w-5 h-5" />}
-              iconBgColor="bg-emerald-50 text-emerald-600"
-              isMockData={false}
-              ariaLabel="View completed deals"
-              onClick={() => navigate('/completed-deals')}
-            />
-
-            {/* 7. Rejected / Lost Leads */}
-            <MetricCard
-              title="Rejected / Lost"
-              subtitle={
-                dealLostCount > 0
-                  ? `Rejected: ${explicitRejectedCount} • Lost: ${dealLostCount}`
-                  : "Dropped Leads"
-              }
-              value={rejectedCount}
-              badgeText="Closed"
-              badgeType="neutral"
-              icon={<XCircle className="w-5 h-5" />}
-              iconBgColor="bg-red-50 text-red-600"
-              isMockData={false}
-              ariaLabel="View rejected and lost leads"
-              onClick={() => navigate('/leads?tab=rejected')}
-            />
-          </div>
-
           {/* -------------------------------------------------------------
            * 4-Stage Sequential Pipeline Workload Breakdown
            * ------------------------------------------------------------- */}
@@ -371,7 +586,7 @@ export const ManagerDashboardPage: React.FC = () => {
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => navigate('/manager/leads')}
+                onClick={() => navigate(isTeamLeader ? '/team-leader/leads' : '/manager/leads')}
                 icon={<ArrowRight className="w-3.5 h-3.5" />}
               >
                 Inspect Leads
@@ -379,7 +594,7 @@ export const ManagerDashboardPage: React.FC = () => {
             </div>
 
             {/* Progress Bar Distribution */}
-            <div className="w-full h-3 rounded-full bg-slate-100 flex overflow-hidden mb-5">
+            <div className=" mb-5">
               <div
                 style={{ width: `${pctFollowUp}%` }}
                 className="bg-blue-500 transition-all duration-300"
@@ -451,7 +666,9 @@ export const ManagerDashboardPage: React.FC = () => {
                   </div>
                 </div>
                 <div className="text-2xl font-extrabold text-purple-900">{stageMeetingPlan}</div>
-                <p className="text-[11px] text-purple-700/80 mt-1">Manager-level client discussions</p>
+                <p className="text-[11px] text-purple-700/80 mt-1">
+                  {isTeamLeader ? 'Team-level client discussions' : 'Manager-level client discussions'}
+                </p>
               </div>
 
               {/* Stage 3 */}
@@ -505,134 +722,350 @@ export const ManagerDashboardPage: React.FC = () => {
               </div>
             </div>
           </Card>
+{/* -------------------------------------------------------------
+       * Simplified Team Follow-up & Outcome Visibility
+       * ------------------------------------------------------------- */}
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/leads?tab=active&outcome=NEGOTIATION')}
+            className="p-3.5 rounded-xl bg-violet-50/70 border border-violet-200 hover:border-violet-400 text-left transition-all cursor-pointer"
+          >
+            <div className="flex items-center justify-between text-xs font-bold text-violet-800">
+              <span>In Negotiation</span>
+              <Handshake className="w-4 h-4 text-violet-600" />
+            </div>
+            <div className="text-2xl font-extrabold text-violet-950 mt-1">{negotiationCount}</div>
+            <p className="text-[11px] text-violet-700 mt-0.5">Active commercial discussions</p>
+          </button>
 
+          <button
+            type="button"
+            onClick={() => navigate('/leads?tab=rejected&closureType=DEAL_LOST')}
+            className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 hover:border-amber-400 text-left transition-all cursor-pointer"
+          >
+            <div className="flex items-center justify-between text-xs font-bold text-amber-800">
+              <span>Deal Lost</span>
+              <AlertTriangle className="w-4 h-4 text-amber-600" />
+            </div>
+            <div className="text-2xl font-extrabold text-amber-950 mt-1">{dealLostCount}</div>
+            <p className="text-[11px] text-amber-700 mt-0.5">Late-stage lost opportunities</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate('/leads?tab=rejected&closureType=BOOKED_OUTER_SIDE')}
+            className="p-3.5 rounded-xl bg-yellow-50/80 border border-yellow-300 hover:border-yellow-500 text-left transition-all cursor-pointer"
+          >
+            <div className="flex items-center justify-between text-xs font-bold text-yellow-900">
+              <span>Booked in Outer Side</span>
+              <XCircle className="w-4 h-4 text-yellow-700" />
+            </div>
+            <div className="text-2xl font-extrabold text-yellow-950 mt-1">{bookedOuterSideCount}</div>
+            <p className="text-[11px] text-yellow-800 mt-0.5">Tracked separate from Deal Lost</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate('/follow-ups/pending')}
+            className="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200 hover:border-rose-400 text-left transition-all cursor-pointer"
+          >
+            <div className="flex items-center justify-between text-xs font-bold text-rose-800">
+              <span>Overdue Follow-ups</span>
+              <Clock className="w-4 h-4 text-rose-600" />
+            </div>
+            <div className="text-2xl font-extrabold text-rose-950 mt-1">{overdueFollowUpCount}</div>
+            <p className="text-[11px] text-rose-700 mt-0.5">Missed team schedule backlog</p>
+          </button>
+        </div>
+
+        {/* -------------------------------------------------------------
+         * Dedicated Team New Leads Table (Above Pending Leads)
+         * ------------------------------------------------------------- */}
+        <NewLeadTable
+          title="New Leads"
+          leads={managerNewLeads}
+          isLoading={isLoadingManagerLeads}
+          error={managerLeadsError}
+          onRetry={fetchManagerNewLeads}
+          onLeadClick={handleOpenLeadDetails}
+          onFollowUpClick={(lead) => setQuickFollowUpLead(lead)}
+          onAssignLeadClick={handleOpenAssignFromNewLead}
+          onShowNotice={onShowPlaceholderNotice}
+          hideAgentFilter={false}
+          showProjectFilter={true}
+          projectOptions={projectOptions}
+          initialStageFilter={tableStageFilter}
+          onStageFilterChange={(nextStage) => {
+            setTableStageFilter(nextStage);
+            setLeadsPage(1);
+          }}
+          initialProjectFilter={tableProjectFilter}
+          onProjectFilterChange={(nextProject) => {
+            setTableProjectFilter(nextProject);
+            setLeadsPage(1);
+          }}
+          onResetServerFilters={() => {
+            setTableStageFilter('ALL');
+            setTableProjectFilter('ALL');
+            setLeadsPage(1);
+          }}
+          onExport={handleExportTeamLeads}
+          isExporting={isExportingTeamLeads}
+          serverPagination={{
+            page: leadsPage,
+            limit: leadsLimit,
+            total: leadsTotal,
+            totalPages: leadsTotalPages,
+            pageSizeOptions: [10, 25, 50],
+            onPageChange: (nextPage) => setLeadsPage(nextPage),
+            onPageSizeChange: (nextLimit) => {
+              setLeadsLimit(nextLimit);
+              setLeadsPage(1);
+            },
+          }}
+        />
+
+        {isTeamLeader ? (
+          <SalesFollowUpManager
+            schedule={followUpSchedule}
+            isLoading={isLoadingSummary}
+            viewerRole="TEAM_LEADER"
+            classificationMode="manager_activity"
+            onRefresh={handleRefreshAll}
+          />
+        ) : (
+          <SalesFollowUpManager
+            schedule={followUpSchedule}
+            isLoading={isLoadingSummary}
+            viewerRole="MANAGER"
+            classificationMode="manager_activity"
+            onRefresh={handleRefreshAll}
+          />
+        )}
+      </div>
           {/* -------------------------------------------------------------
            * Team Workload Quick Overview Table
            * ------------------------------------------------------------- */}
           <Card noPadding>
-            <div className="p-5 sm:px-6 flex items-center justify-between border-b border-edge">
-              <div>
-                <h3 className="text-base font-bold text-content-primary">
-                  Sales Team Workload Snapshot
-                </h3>
-                <p className="text-xs text-content-muted mt-0.5">
-                  Direct reports currently active under your managerial supervision
-                </p>
-              </div>
-
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => navigate('/manager/team')}
-                icon={<ArrowRight className="w-3.5 h-3.5" />}
-              >
-                Full Team Management
-              </Button>
-            </div>
-
-            {team.length === 0 ? (
-              <div className="p-6">
-                <EmptyState
-                  title="No Team Members"
-                  description="No sales agents are currently linked to your management account."
-                />
-              </div>
+            {activeWorkloadSelection ? (
+              <WorkloadRecordsDrilldown
+                agentId={activeWorkloadSelection.agentId}
+                agentName={activeWorkloadSelection.agentName}
+                category={activeWorkloadSelection.category}
+                refreshToken={workloadRefreshToken}
+                onBack={handleCloseWorkloadDrilldown}
+                onNavigate={(path) => navigate(path)}
+                onParentRefresh={fetchManagerData}
+              />
             ) : (
-              <div className="overflow-x-auto custom-scrollbar">
-                <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                  <thead>
-                    <tr className="bg-surface-table-header border-b border-edge text-[11px] font-bold text-content-muted uppercase tracking-wider">
-                      <th className="py-3 px-6">Agent Name</th>
-                      <th className="py-3 px-3">Status</th>
-                      <th className="py-3 px-3 text-center">Active Leads</th>
-                      <th className="py-3 px-3 text-center">Pending Tasks</th>
-                      <th className="py-3 px-3 text-center">Future Tasks</th>
-                      <th className="py-3 px-3 text-center">Completed Deals</th>
-                      <th className="py-3 px-6 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-edge-subtle">
-                    {team.map((member) => (
-                      <tr key={member.id} className="hover:bg-surface-table-hover transition-colors">
-                        <td className="py-3 px-6">
-                          <div className="font-semibold text-content-primary">{member.name}</div>
-                          <div className="text-[11px] text-content-muted font-mono">{member.email}</div>
-                        </td>
-                        <td className="py-3 px-3">
-                          <span
-                            className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${
-                              member.isActive
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : 'bg-slate-100 text-slate-500'
-                            }`}
-                          >
-                            {member.isActive ? 'Active' : 'Inactive'}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 text-center font-bold text-brand-primary">
-                          {member.activeLeadsCount}
-                        </td>
-                        <td className="py-3 px-3 text-center">
-                          <span
-                            className={`px-2 py-0.5 rounded font-semibold text-xs ${
-                              member.pendingFollowUpsCount > 0
-                                ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                                : 'text-slate-500'
-                            }`}
-                          >
-                            {member.pendingFollowUpsCount}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 text-center text-slate-600">
-                          {member.futureFollowUpsCount}
-                        </td>
-                        <td className="py-3 px-3 text-center font-bold text-emerald-700">
-                          {member.completedDealsCount}
-                        </td>
-                        <td className="py-3 px-6 text-right">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => navigate('/manager/team')}
-                            className="py-1 px-2 text-xs"
-                          >
-                            Manage
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                <div className="p-5 sm:px-6 flex items-center justify-between border-b border-edge">
+                  <div>
+                    <h3 className="text-base font-bold text-content-primary">
+                      Sales Team Workload Snapshot
+                    </h3>
+                    <p className="text-xs text-content-muted mt-0.5">
+                      {isTeamLeader
+                        ? 'Sales agents reporting under your Team Leader supervision · Click any count to view records'
+                        : 'Team Leaders & Sales Agents across your managerial hierarchy · Click any count to view records'}
+                    </p>
+                  </div>
+
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => navigate(isTeamLeader ? '/team-leader/team' : '/manager/team')}
+                    icon={<ArrowRight className="w-3.5 h-3.5" />}
+                  >
+                    Full Team Management
+                  </Button>
+                </div>
+
+                {team.length === 0 ? (
+                  <div className="p-6">
+                    <EmptyState
+                      title="No Team Members"
+                      description="No sales agents are currently linked to your management account."
+                    />
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto custom-scrollbar">
+                    <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                      <thead>
+                        <tr className="bg-surface-table-header border-b border-edge text-[11px] font-bold text-content-muted uppercase tracking-wider">
+                          <th className="py-3 px-6">Agent Name</th>
+                          <th className="py-3 px-3">Status</th>
+                          <th className="py-3 px-3 text-center">Active Leads</th>
+                          <th className="py-3 px-3 text-center">Today&apos;s Leads</th>
+                          <th className="py-3 px-3 text-center">Pending Tasks</th>
+                          <th className="py-3 px-3 text-center">Future Tasks</th>
+                          <th className="py-3 px-3 text-center">Completed Deals</th>
+                          <th className="py-3 px-6 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-edge-subtle">
+                        {team.map((member) => (
+                          <tr key={member.id} className="hover:bg-surface-table-hover transition-colors">
+                            <td className="py-3 px-6">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-semibold text-content-primary">{member.name}</span>
+                                {member.role === 'TEAM_LEADER' && (
+                                  <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded bg-amber-50 text-amber-800 border border-amber-200">
+                                    Team Leader
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-content-muted font-mono">{member.email}</div>
+                              {!isTeamLeader && member.managerName && member.role !== 'TEAM_LEADER' && (
+                                <div className="text-[10px] text-content-muted">
+                                  Reports to {member.managerName}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-3 px-3">
+                              <span
+                                className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${
+                                  member.isActive
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    : 'bg-slate-100 text-slate-500'
+                                }`}
+                              >
+                                {member.isActive ? 'Active' : 'Inactive'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <button
+                                type="button"
+                                onClick={() => handleSelectWorkloadCount(member, 'ACTIVE_LEADS')}
+                                title={`View ${member.name}'s Active Leads (${member.activeLeadsCount})`}
+                                aria-label={`View Active Leads for ${member.name}: ${member.activeLeadsCount}`}
+                                className="inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-1 rounded-md font-bold text-brand-primary cursor-pointer hover:bg-blue-50 hover:underline decoration-brand-primary/60 underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary transition-colors"
+                              >
+                                {member.activeLeadsCount}
+                              </button>
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <button
+                                type="button"
+                                onClick={() => handleSelectWorkloadCount(member, 'TODAY_LEADS')}
+                                title={`View ${member.name}'s Today's Leads (${member.todayLeadsCount ?? 0})`}
+                                aria-label={`View Today's Leads for ${member.name}: ${member.todayLeadsCount ?? 0}`}
+                                className={`inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors ${
+                                  (member.todayLeadsCount ?? 0) > 0
+                                    ? 'bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100'
+                                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'
+                                }`}
+                              >
+                                {member.todayLeadsCount ?? 0}
+                              </button>
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <button
+                                type="button"
+                                onClick={() => handleSelectWorkloadCount(member, 'PENDING_TASKS')}
+                                title={`View ${member.name}'s Pending Tasks (${member.pendingFollowUpsCount})`}
+                                aria-label={`View Pending Tasks for ${member.name}: ${member.pendingFollowUpsCount}`}
+                                className={`inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-1 rounded-md font-semibold text-xs cursor-pointer underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 transition-colors ${
+                                  member.pendingFollowUpsCount > 0
+                                    ? 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+                                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'
+                                }`}
+                              >
+                                {member.pendingFollowUpsCount}
+                              </button>
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <button
+                                type="button"
+                                onClick={() => handleSelectWorkloadCount(member, 'FUTURE_TASKS')}
+                                title={`View ${member.name}'s Future Tasks (${member.futureFollowUpsCount})`}
+                                aria-label={`View Future Tasks for ${member.name}: ${member.futureFollowUpsCount}`}
+                                className="inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-1 rounded-md text-slate-600 font-medium cursor-pointer hover:bg-slate-100 hover:text-slate-900 hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 transition-colors"
+                              >
+                                {member.futureFollowUpsCount}
+                              </button>
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <button
+                                type="button"
+                                onClick={() => handleSelectWorkloadCount(member, 'COMPLETED_DEALS')}
+                                title={`View ${member.name}'s Completed Deals (${member.completedDealsCount})`}
+                                aria-label={`View Completed Deals for ${member.name}: ${member.completedDealsCount}`}
+                                className="inline-flex items-center justify-center min-w-[2.25rem] px-2.5 py-1 rounded-md font-bold text-emerald-700 cursor-pointer hover:bg-emerald-50 hover:underline decoration-emerald-600/60 underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 transition-colors"
+                              >
+                                {member.completedDealsCount}
+                              </button>
+                            </td>
+                            <td className="py-3 px-6 text-right">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => navigate(isTeamLeader ? '/team-leader/team' : '/manager/team')}
+                                className="py-1 px-2 text-xs"
+                              >
+                                Manage
+                              </Button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
             )}
           </Card>
-
-          {/* -------------------------------------------------------------
-           * Daily Work & Call Accountability
-           * ------------------------------------------------------------- */}
-          <TeamActivityAccountabilityPanel viewerRole="MANAGER" />
-
-          {/* -------------------------------------------------------------
-           * Follow-Up Summary Tables (Pending & Future)
-           * ------------------------------------------------------------- */}
-          <div className="space-y-6">
-            <PendingFollowUpTable data={pendingFollowUpsData} />
-            <FutureFollowUpTable data={futureFollowUpsData} />
-          </div>
         </>
       )}
 
+      
+
       {/* -------------------------------------------------------------
-       * New Team Lead Modal Dialog
+       * Focused Lead Qualification Matrix (10%–100% | Hot Leads & Poss Leads)
+       * ------------------------------------------------------------- */}
+      <LeadQualificationMatrix
+        overview={qualificationOverview}
+        isLoading={isLoadingQualification}
+        error={qualificationError}
+        onRetry={() => void refreshQualification()}
+        className="mb-0"
+      />
+
+      {/* Quick Follow-up Update Modal */}
+      <QuickCallLogModal
+        lead={quickFollowUpLead}
+        isOpen={Boolean(quickFollowUpLead)}
+        onClose={() => setQuickFollowUpLead(null)}
+        onLogged={handleRefreshAll}
+      />
+
+      {/* Reassign / Assign Lead Modal Dialog */}
+      <AssignLeadModal
+        isOpen={isReassignModalOpen}
+        onClose={() => {
+          setIsReassignModalOpen(false);
+          setReassignTargetLeads([]);
+        }}
+        selectedLeads={reassignTargetLeads}
+        currentUser={currentUser}
+        isReassignment={isReassignModalMode}
+        onSuccess={handleRefreshAll}
+      />
+
+      {/* -------------------------------------------------------------
+       * New Lead Enquiry Modal Dialog
        * ------------------------------------------------------------- */}
       <NewEnquiryModal
         isOpen={isNewEnquiryModalOpen}
         onClose={() => setIsNewEnquiryModalOpen(false)}
         isDemoMode={false}
         onEnquiryCreated={(lead) => {
+          hasLoadedProjectsRef.current = false;
           handleRefreshAll();
           onShowPlaceholderNotice(
-            `Lead "${lead.name}" created and assigned to ${lead.assignedTo?.name || 'team agent'} via Team Round Robin.`
+            `Lead "${lead.name}" created and assigned to ${lead.assignedTo?.name || 'team agent'} cleanly.`
           );
         }}
       />

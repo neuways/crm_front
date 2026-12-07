@@ -64,7 +64,11 @@ export const AuthorizedLandingPage: React.FC = () => {
               <Info className="h-5 w-5 text-brand-primary shrink-0 mt-0.5" />
               <div className="leading-relaxed">
                 <p className="font-semibold mb-1">
-                  {user?.role === 'ADMIN' ? 'Executive Administration Portal' : 'Sales Management Portal'}
+                  {user?.role === 'ADMIN'
+                    ? 'Executive Administration Portal'
+                    : user?.role === 'TEAM_LEADER'
+                    ? 'Team Leader Operations Portal'
+                    : 'Sales Management Portal'}
                 </p>
                 <p className="text-blue-800">
                   You are successfully authenticated. Specialized {user?.role} management dashboards (team assignments, quota analytics, and security log audits) are scheduled for upcoming development phases.
@@ -129,6 +133,27 @@ export const AuthorizedLandingPage: React.FC = () => {
                     className="w-full sm:w-auto shadow-sm"
                   >
                     Manager Dashboard
+                  </Button>
+                </>
+              ) : user?.role === 'TEAM_LEADER' ? (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={<Users className="h-3.5 w-3.5" />}
+                    onClick={() => navigate('/team-leader/team')}
+                    className="w-full sm:w-auto"
+                  >
+                    Sales Team
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    icon={<LayoutDashboard className="h-3.5 w-3.5" />}
+                    onClick={() => navigate('/team-leader/dashboard')}
+                    className="w-full sm:w-auto shadow-sm"
+                  >
+                    Team Leader Dashboard
                   </Button>
                 </>
               ) : (

@@ -7,27 +7,20 @@ import {
   RefreshCw,
   X,
   FileSpreadsheet,
-  CalendarCheck,
-  CheckCircle2,
-  XCircle,
 } from "lucide-react";
 import { UserProfile } from "../../types/auth.types.js";
 import { PeriodSelector } from "../../components/ui/PeriodSelector.js";
 import { Button } from "../../components/ui/Button.js";
-import { MetricCard } from "../../components/ui/MetricCard.js";
-import { SalesKpiCards } from "./components/SalesKpiCards.js";
 import { NewLeadTable } from "./components/NewLeadTable.js";
-import {
-  PendingFollowUpTable,
-  FutureFollowUpTable,
-} from "./components/FollowUpSummaryTable.js";
-import { LeadQualificationTable } from "./components/LeadQualificationTable.js";
+import { SalesFollowUpManager } from "./components/SalesFollowUpManager.js";
+import { LeadQualificationMatrix } from "./components/LeadQualificationMatrix.js";
+import { useLeadQualificationOverview } from "./hooks/useLeadQualificationOverview.js";
 import { NewEnquiryModal } from "./components/NewEnquiryModal.js";
-import { FollowUpModal } from "./components/FollowUpModal.js";
-import { MyDailyActivityScorecard } from "./components/MyDailyActivityScorecard.js";
+import { QuickCallLogModal } from "./components/QuickCallLogModal.js";
 import { useSalesDashboard } from "./hooks/useSalesDashboard.js";
 import { NewLeadItem } from "./types/dashboard.types.js";
-import { matchesDatePeriod, matchesGlobalFilter } from "./utils/dashboardFilters.js";
+import { isWithinPeriod, matchesDatePeriod, matchesGlobalFilter } from "./utils/dashboardFilters.js";
+import { downloadNewLeadsCsv } from "../../utils/leadCsvExport.js";
 
 interface OutletContextType {
   currentUser: UserProfile;
@@ -40,29 +33,46 @@ export const SalesDashboardPage: React.FC = () => {
     useOutletContext<OutletContextType>();
   const [isNewEnquiryModalOpen, setIsNewEnquiryModalOpen] =
     React.useState<boolean>(false);
+  const [quickFollowUpLead, setQuickFollowUpLead] =
+    React.useState<NewLeadItem | null>(null);
   const [globalFilterText, setGlobalFilterText] = React.useState<string>("");
-  const [scorecardRefreshKey, setScorecardRefreshKey] = React.useState<number>(0);
 
   const {
     selectedPeriod,
     setSelectedPeriod,
-    kpiMetrics,
-    pipelineOverview,
     newLeads,
-    pendingFollowUps,
-    futureFollowUps,
-    leadQualification,
+    followUpSchedule,
     isLoadingLeads,
     leadsError,
     isDemoMode,
-    activeFollowUpLead,
-    setActiveFollowUpLead,
-    refreshLeads,
-  } = useSalesDashboard();
+    refreshLeads: refreshSalesDashboardLeads,
+  } = useSalesDashboard({
+    includeSummary: false,
+    includeFollowUpSchedule: true,
+    scheduleCountsOnly: true,
+    includeQualification: true,
+    classificationMode: "activity",
+  });
+
+  const {
+    overview: qualificationOverview,
+    isLoading: isLoadingQualification,
+    error: qualificationError,
+    refresh: refreshQualification,
+  } = useLeadQualificationOverview({ enabled: !isDemoMode, isDemoMode });
+
+  const refreshLeads = () => {
+    refreshSalesDashboardLeads();
+    void refreshQualification();
+  };
 
   // 1. Filter leads by the selected date range period (Today, This Week, This Month)
   const periodFilteredLeads = React.useMemo(() => {
-    return newLeads.filter((lead) => matchesDatePeriod(lead, selectedPeriod));
+    return newLeads.filter(
+      (lead) =>
+        matchesDatePeriod(lead, selectedPeriod) ||
+        isWithinPeriod(lead.updatedAt, selectedPeriod)
+    );
   }, [newLeads, selectedPeriod]);
 
   // 2. Filter leads by Global Filter text across supported lead fields
@@ -72,8 +82,19 @@ export const SalesDashboardPage: React.FC = () => {
     );
   }, [periodFilteredLeads, globalFilterText]);
 
-  const handleFollowUpClick = (lead: NewLeadItem) => {
+  const handleOpenLeadDetails = (lead: NewLeadItem) => {
     navigate(`/sales/leads/${lead.id}/workflow`);
+  };
+
+  const handleExportSalesSummary = (rowsToExport: NewLeadItem[] = filteredDashboardLeads) => {
+    if (rowsToExport.length === 0) {
+      onShowPlaceholderNotice("No leads match the current view to export.");
+      return;
+    }
+    downloadNewLeadsCsv(rowsToExport, "sales-leads");
+    onShowPlaceholderNotice(
+      `Exported ${rowsToExport.length} lead${rowsToExport.length === 1 ? "" : "s"} to CSV.`
+    );
   };
 
   return (
@@ -152,7 +173,7 @@ export const SalesDashboardPage: React.FC = () => {
             size="sm"
             variant="outline"
             icon={<Download className="h-3.5 w-3.5" />}
-            onClick={() => onShowPlaceholderNotice("Export Summary")}
+            onClick={() => handleExportSalesSummary(filteredDashboardLeads)}
           >
             Export Summary
           </Button>
@@ -186,109 +207,59 @@ export const SalesDashboardPage: React.FC = () => {
       </div>
 
       {/* -------------------------------------------------------------
-       * Section 5.B: Four KPI Cards & My Today's Activity Scorecard
-       * ------------------------------------------------------------- */}
-      <SalesKpiCards metrics={kpiMetrics} />
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        <MetricCard
-          title="Meetings / Site Visits"
-          subtitle={
-            pipelineOverview.meetingPlanCount > 0 || pipelineOverview.siteVisitPlanCount > 0
-              ? `Meetings: ${pipelineOverview.meetingPlanCount} • Visits: ${pipelineOverview.siteVisitPlanCount}`
-              : "Stage 2 & Stage 3 Pipeline"
-          }
-          value={pipelineOverview.meetingsAndVisitsCount}
-          badgeText="Scheduled Milestones"
-          badgeType="info"
-          icon={<CalendarCheck className="h-5 w-5" />}
-          iconBgColor="bg-purple-50 text-purple-600"
-          isMockData={isDemoMode}
-          ariaLabel="View leads in meeting and site visit stages"
-          onClick={() => navigate("/leads?tab=active&stage=MEETING_PLAN")}
-        />
-        <MetricCard
-          title="Completed Deals"
-          subtitle="Closed & Finalized"
-          value={pipelineOverview.completedDealsCount}
-          badgeText="Deal Done"
-          badgeType="positive"
-          icon={<CheckCircle2 className="h-5 w-5" />}
-          iconBgColor="bg-emerald-50 text-emerald-600"
-          isMockData={isDemoMode}
-          ariaLabel="View completed deals"
-          onClick={() => navigate("/completed-deals")}
-        />
-        <MetricCard
-          title="Rejected / Lost"
-          subtitle={
-            pipelineOverview.dealLostCount > 0
-              ? `Rejected: ${pipelineOverview.explicitRejectedCount} • Lost: ${pipelineOverview.dealLostCount}`
-              : "Closed & Disqualified"
-          }
-          value={pipelineOverview.rejectedCount}
-          badgeText={`${pipelineOverview.rejectedCount} Lost`}
-          badgeType="neutral"
-          icon={<XCircle className="h-5 w-5" />}
-          iconBgColor="bg-red-50 text-red-600"
-          isMockData={isDemoMode}
-          ariaLabel="View rejected and lost leads"
-          onClick={() => navigate("/leads?tab=rejected")}
-        />
-      </div>
-
-      <MyDailyActivityScorecard refreshTrigger={scorecardRefreshKey} />
-
-      {/* -------------------------------------------------------------
-       * Section 6.1: Assigned Leads Table (Sequential Workflow)
+       * 1. New Leads Table (Sequential Workflow)
        * ------------------------------------------------------------- */}
       <NewLeadTable
+        title="New Leads"
         leads={filteredDashboardLeads}
         isLoading={isLoadingLeads}
         error={leadsError}
         isDemoMode={isDemoMode}
         selectedPeriod={selectedPeriod}
         onPeriodChange={setSelectedPeriod}
-        onRetry={() => {
-          refreshLeads();
-          setScorecardRefreshKey((k) => k + 1);
+        onRetry={refreshLeads}
+        onLeadClick={handleOpenLeadDetails}
+        onFollowUpClick={(lead) => setQuickFollowUpLead(lead)}
+        onExport={(filters) => {
+          void filters;
+          handleExportSalesSummary(filteredDashboardLeads);
         }}
-        onFollowUpClick={handleFollowUpClick}
         onShowNotice={onShowPlaceholderNotice}
         hideAgentFilter={true}
       />
 
       {/* -------------------------------------------------------------
-       * Section 6.2: Pending Follow-up Card (Stage, Contacted, Detail Shared, Meeting, Site Visit)
+       * 2. Pending Leads | 3. Today's Leads | 4. Future Leads
        * ------------------------------------------------------------- */}
-      <PendingFollowUpTable data={pendingFollowUps} />
-
-      {/* -------------------------------------------------------------
-       * Section 6.3: Future Follow-up Card (Stage, Contacted, Detail Shared)
-       * ------------------------------------------------------------- */}
-      <FutureFollowUpTable data={futureFollowUps} />
-
-      {/* -------------------------------------------------------------
-       * Section 6.4: Lead Qualification Card (10%, 20%, 50%, 70%, 80%, 100% | Hot, Poss.)
-       * ------------------------------------------------------------- */}
-      <LeadQualificationTable
-        matrix={leadQualification}
+      <SalesFollowUpManager
+        schedule={followUpSchedule}
+        isLoading={isLoadingLeads}
         isDemoMode={isDemoMode}
-        activeLeads={newLeads}
-        onQualificationSaved={refreshLeads}
+        searchQuery={globalFilterText}
+        viewerRole="SALES"
+        classificationMode="activity"
+        onRefresh={refreshLeads}
       />
 
       {/* -------------------------------------------------------------
-       * Section: Interactive Follow-Up & Status Modal
+       * 4B. Focused Lead Qualification Matrix (10%–100% | Hot Leads & Poss Leads)
        * ------------------------------------------------------------- */}
-      <FollowUpModal
-        lead={activeFollowUpLead}
-        isOpen={Boolean(activeFollowUpLead)}
-        onClose={() => setActiveFollowUpLead(null)}
-        onFollowUpLogged={() => {
-          refreshLeads();
-          setScorecardRefreshKey((k) => k + 1);
-        }}
+      <LeadQualificationMatrix
+        overview={qualificationOverview}
+        isLoading={isLoadingQualification}
+        error={qualificationError}
+        onRetry={() => void refreshQualification()}
+        className="mb-0"
+      />
+
+      {/* -------------------------------------------------------------
+       * Section: Quick Follow-up Update Modal (No Call Log buttons)
+       * ------------------------------------------------------------- */}
+      <QuickCallLogModal
+        lead={quickFollowUpLead}
+        isOpen={Boolean(quickFollowUpLead)}
+        onClose={() => setQuickFollowUpLead(null)}
+        onLogged={refreshLeads}
       />
 
       {/* -------------------------------------------------------------

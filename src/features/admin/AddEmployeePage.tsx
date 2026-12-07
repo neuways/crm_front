@@ -13,6 +13,7 @@ import {
   KeyRound,
   Shield,
   Briefcase,
+  Users,
 } from "lucide-react";
 import { Button } from "../../components/ui/Button.js";
 import { Card } from "../../components/ui/Card.js";
@@ -35,14 +36,15 @@ export const AddEmployeePage: React.FC = () => {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [phoneError, setPhoneError] = useState<string | null>(null);
-  const [role, setRole] = useState<"MANAGER" | "SALES">("SALES");
+  const [role, setRole] = useState<"MANAGER" | "TEAM_LEADER" | "SALES">("SALES");
   const [managerId, setManagerId] = useState<string>("");
   const [propertyIds, setPropertyIds] = useState<string[]>([]);
   const [temporaryPassword, setTemporaryPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  // Managers for supervisor dropdown
+  // Managers and Team Leaders for supervisor dropdown
   const [managers, setManagers] = useState<EmployeeProfile[]>([]);
+  const [teamLeaders, setTeamLeaders] = useState<EmployeeProfile[]>([]);
   const [isLoadingManagers, setIsLoadingManagers] = useState(false);
 
   // Form submission state
@@ -63,6 +65,7 @@ export const AddEmployeePage: React.FC = () => {
       const res = await userService.listEmployees();
       if (res.success && Array.isArray(res.data)) {
         setManagers(res.data.filter((e) => e.role === "MANAGER" && e.isActive));
+        setTeamLeaders(res.data.filter((e) => e.role === "TEAM_LEADER" && e.isActive));
       }
     } catch {
       // Graceful fallback
@@ -156,8 +159,12 @@ export const AddEmployeePage: React.FC = () => {
         role,
         temporaryPassword,
         managerId:
-          role === 'SALES' ? managerId || currentUser?.id || null : null,
-        propertyIds: role === 'SALES' ? propertyIds : undefined,
+          role === "SALES"
+            ? managerId || currentUser?.id || null
+            : role === "TEAM_LEADER"
+            ? managerId || "UNASSIGNED"
+            : null,
+        propertyIds: role === "SALES" ? propertyIds : undefined,
       };
 
       const res = await userService.createEmployee(payload);
@@ -463,7 +470,7 @@ export const AddEmployeePage: React.FC = () => {
                 <label className="block text-xs font-semibold text-content-primary mb-1.5">
                   Role Assignment <span className="text-status-danger">*</span>
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <label
                     className={`flex flex-col p-3.5 border rounded-xl cursor-pointer transition-all ${
                       role === "SALES"
@@ -485,13 +492,49 @@ export const AddEmployeePage: React.FC = () => {
                         name="role"
                         value="SALES"
                         checked={role === "SALES"}
-                        onChange={() => setRole("SALES")}
+                        onChange={() => {
+                          setRole("SALES");
+                          setManagerId("");
+                        }}
                         className="text-brand-primary focus:ring-brand-primary"
                       />
                     </div>
                     <span className="text-[11px] text-content-muted leading-relaxed">
-                      Sales Agent dashboard, pipeline follow-ups & round robin
+                      Sales Agent dashboard, pipeline follow-ups &amp; round robin
                       assignment.
+                    </span>
+                  </label>
+
+                  <label
+                    className={`flex flex-col p-3.5 border rounded-xl cursor-pointer transition-all ${
+                      role === "TEAM_LEADER"
+                        ? "border-brand-primary bg-blue-50/50 ring-1 ring-brand-primary"
+                        : "border-edge hover:bg-surface-subtle"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <div className="flex items-center gap-2">
+                        <Users
+                          className={`h-4 w-4 ${role === "TEAM_LEADER" ? "text-brand-primary" : "text-content-subtle"}`}
+                        />
+                        <span className="text-xs font-bold text-content-primary">
+                          TEAM LEADER
+                        </span>
+                      </div>
+                      <input
+                        type="radio"
+                        name="role"
+                        value="TEAM_LEADER"
+                        checked={role === "TEAM_LEADER"}
+                        onChange={() => {
+                          setRole("TEAM_LEADER");
+                          setManagerId("");
+                        }}
+                        className="text-brand-primary focus:ring-brand-primary"
+                      />
+                    </div>
+                    <span className="text-[11px] text-content-muted leading-relaxed">
+                      Team Leader overseeing Sales Agents &amp; unassigned lead allocation.
                     </span>
                   </label>
 
@@ -524,7 +567,7 @@ export const AddEmployeePage: React.FC = () => {
                       />
                     </div>
                     <span className="text-[11px] text-content-muted leading-relaxed">
-                      Team supervision, meeting approvals & manager analytics.
+                      Team supervision, Team Leader hierarchy &amp; analytics.
                     </span>
                   </label>
                 </div>
@@ -539,11 +582,13 @@ export const AddEmployeePage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Assigned Manager Dropdown (Only for Sales Agents) */}
-              {role === "SALES" && (
+              {/* Assigned Parent Supervisor Dropdown */}
+              {(role === "SALES" || role === "TEAM_LEADER") && (
                 <div>
                   <label className="block text-xs font-semibold text-content-primary mb-1.5">
-                    Assign to Manager (Supervisor)
+                    {role === "TEAM_LEADER"
+                      ? "Assign to Manager"
+                      : "Assign to Team Leader / Manager (Supervisor)"}
                   </label>
                   <select
                     value={managerId}
@@ -551,26 +596,48 @@ export const AddEmployeePage: React.FC = () => {
                     disabled={isLoadingManagers}
                     className="w-full px-3.5 py-2.5 bg-surface-card border border-edge rounded-lg text-xs text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
                   >
-                    <option value="">
-                      {currentUser?.name
-                        ? `Direct Admin — ${currentUser.name} (Reports to Admin)`
-                        : "Direct Admin (Reports to Admin)"}
-                    </option>
-                    {managers.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} ({m.email})
-                      </option>
-                    ))}
+                    {role === "TEAM_LEADER" ? (
+                      <>
+                        <option value="">Unassigned (Assign to Manager later)</option>
+                        {managers.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            Manager — {m.name} ({m.email})
+                          </option>
+                        ))}
+                      </>
+                    ) : (
+                      <>
+                        <option value="">
+                          {currentUser?.name
+                            ? `Direct Admin — ${currentUser.name} (Reports to Admin)`
+                            : "Direct Admin (Reports to Admin)"}
+                        </option>
+                        <option value="UNASSIGNED">
+                          Unassigned (Assign to Team Leader later)
+                        </option>
+                        {teamLeaders.map((tl) => (
+                          <option key={tl.id} value={tl.id}>
+                            Team Leader — {tl.name} ({tl.email}){tl.managerName ? ` [Mgr: ${tl.managerName}]` : ''}
+                          </option>
+                        ))}
+                        {managers.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            Manager — {m.name} ({m.email})
+                          </option>
+                        ))}
+                      </>
+                    )}
                   </select>
                   <span className="text-[10px] text-content-muted mt-1 block">
-                    Select a reporting manager, or leave as Direct Admin to assign
-                    this sales agent directly under Admin oversight.
+                    {role === "TEAM_LEADER"
+                      ? "Select the reporting Manager for this Team Leader, or leave Unassigned so a Manager can add them later."
+                      : "Select a reporting Team Leader (recommended), Manager, Unassigned, or Direct Admin."}
                   </span>
                 </div>
               )}
 
               {/* Properties to Handle (Only for Sales Agents) */}
-              {role === 'SALES' && (
+              {role === "SALES" && (
                 <PropertiesSelect
                   selectedPropertyIds={propertyIds}
                   onChange={setPropertyIds}
@@ -645,7 +712,7 @@ export const AddEmployeePage: React.FC = () => {
                   icon={<UserPlus className="h-3.5 w-3.5" />}
                   className="shadow-sm shadow-blue-500/20"
                 >
-                  Provision Account
+                  Create Account
                 </Button>
               </div>
             </form>

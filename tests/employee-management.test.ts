@@ -15,8 +15,13 @@
 
 import assert from 'node:assert';
 import { test } from 'node:test';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { userService } from '../src/services/user.service.js';
 import { authService } from '../src/services/auth.service.js';
+import { api } from '../src/services/api.js';
+import { AuthProvider } from '../src/context/AuthContext.js';
+import { ChangePasswordModal } from '../src/components/auth/ChangePasswordModal.js';
 import { UserRole } from '../src/types/auth.types.js';
 
 test('User Service: listEmployees hits GET /api/v1/users with Bearer header', async () => {
@@ -268,6 +273,134 @@ test('Auth Service: changePassword sends POST to /api/v1/auth/change-password', 
     assert.strictEqual(interceptedMethod, 'POST', 'Uses HTTP POST');
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test('Auth Service: skipPasswordChange posts to /api/v1/auth/skip-password-change and updates in-memory token', async () => {
+  const originalFetch = globalThis.fetch;
+  let interceptedUrl = '';
+  let interceptedMethod = '';
+  let interceptedCredentials = '';
+  let subsequentAuthHeader: string | undefined;
+
+  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = String(input);
+    const headers = (init?.headers as Record<string, string>) || {};
+
+    if (url.endsWith('/api/v1/auth/skip-password-change')) {
+      interceptedUrl = url;
+      interceptedMethod = init?.method || 'GET';
+      interceptedCredentials = (init?.credentials as string) || '';
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          message: 'Password setup skipped for now.',
+          data: {
+            token: 'skipped-session-jwt-token',
+            user: {
+              id: 'emp-99',
+              name: 'Jane Sales',
+              email: 'jane@nueways.com',
+              role: 'SALES',
+              mustChangePassword: false,
+            },
+          },
+        }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
+    }
+
+    subsequentAuthHeader = headers['Authorization'];
+    return new Response(JSON.stringify({ success: true, data: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+
+  try {
+    const result = await authService.skipPasswordChange();
+
+    assert.strictEqual(result.success, true, 'skipPasswordChange call succeeds');
+    assert.ok(interceptedUrl.endsWith('/api/v1/auth/skip-password-change'), 'Posts to /auth/skip-password-change');
+    assert.strictEqual(interceptedMethod, 'POST', 'Uses HTTP POST');
+    assert.strictEqual(interceptedCredentials, 'include', 'Includes cookies for persistent session update');
+    assert.strictEqual(result.data?.user.mustChangePassword, false, 'Clears session mustChangePassword flag');
+
+    await api.get('/enquiries');
+    assert.strictEqual(
+      subsequentAuthHeader,
+      'Bearer skipped-session-jwt-token',
+      'Refreshes in-memory Bearer token for immediate dashboard requests'
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    api.setToken(null);
+  }
+});
+
+test('Set Permanent Password Modal: Renders Skip for Now on the left of Save New Password and preserves form controls', () => {
+  const originalLocalStorage = (globalThis as any).localStorage;
+  const originalSessionStorage = (globalThis as any).sessionStorage;
+  const createMemoryStorage = () => {
+    const store = new Map<string, string>();
+    return {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, val: string) => {
+        store.set(key, String(val));
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+    };
+  };
+
+  (globalThis as any).localStorage = createMemoryStorage();
+  (globalThis as any).sessionStorage = createMemoryStorage();
+
+  try {
+    const mandatoryHtml = renderToStaticMarkup(
+      React.createElement(
+        AuthProvider,
+        null,
+        React.createElement(ChangePasswordModal, { isOpen: true, isMandatory: true })
+      )
+    );
+
+    assert.ok(mandatoryHtml.includes('Set Permanent Password'), 'Preserves Set Permanent Password heading');
+    assert.ok(mandatoryHtml.includes('Temporary / Current Password'), 'Preserves current/temporary password field');
+    assert.ok(mandatoryHtml.includes('New Private Password (min 8 chars)'), 'Preserves new password field');
+    assert.ok(mandatoryHtml.includes('Confirm New Password'), 'Preserves confirm password field');
+    assert.ok(mandatoryHtml.includes('Show passwords'), 'Preserves Show passwords toggle');
+
+    const skipIdx = mandatoryHtml.indexOf('Skip for Now');
+    const saveIdx = mandatoryHtml.indexOf('Save New Password');
+    assert.ok(skipIdx !== -1 && saveIdx !== -1, 'Renders both Skip for Now and Save New Password buttons');
+    assert.ok(skipIdx < saveIdx, 'Skip for Now is rendered to the left of Save New Password');
+    assert.ok(
+      mandatoryHtml.includes('type="button"') && mandatoryHtml.includes('border-edge bg-surface-card'),
+      'Skip for Now uses non-submitting secondary/outline button styling'
+    );
+    assert.ok(
+      mandatoryHtml.includes('type="submit"') && mandatoryHtml.includes('bg-brand-primary text-white'),
+      'Save New Password keeps primary blue submit button styling'
+    );
+
+    const optionalHtml = renderToStaticMarkup(
+      React.createElement(
+        AuthProvider,
+        null,
+        React.createElement(ChangePasswordModal, { isOpen: true, isMandatory: false, onClose: () => {} })
+      )
+    );
+    assert.ok(optionalHtml.includes('Change Password'), 'Non-mandatory modal preserves Change Password heading');
+    assert.ok(optionalHtml.includes('Cancel') && !optionalHtml.includes('Skip for Now'), 'Non-mandatory modal keeps Cancel button');
+  } finally {
+    (globalThis as any).localStorage = originalLocalStorage;
+    (globalThis as any).sessionStorage = originalSessionStorage;
   }
 });
 

@@ -1,14 +1,12 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   DashboardPeriod,
-  DashboardKpiMetric,
   NewLeadItem,
   PendingFollowUpData,
   FutureFollowUpData,
   LeadQualificationMatrix,
 } from "../types/dashboard.types.js";
 import {
-  mockKpiMetrics,
   mockNewLeads,
   mockPendingFollowUps,
   mockFutureFollowUps,
@@ -16,7 +14,11 @@ import {
 } from "../data/mockDashboardData.js";
 import { enquiryService } from "../../../services/enquiry.service.js";
 import { useAuth } from "../../../context/AuthContext.js";
-import { IEnquiry, TaskStatusCounts } from "../../../types/enquiry.types.js";
+import {
+  IEnquiry,
+  SalesFollowUpScheduleData,
+  TaskStatusCounts,
+} from "../../../types/enquiry.types.js";
 
 const AVATAR_COLORS = [
   "bg-purple-100 text-purple-700",
@@ -25,6 +27,15 @@ const AVATAR_COLORS = [
   "bg-indigo-100 text-indigo-700",
   "bg-slate-200 text-slate-700",
 ];
+
+const normalizeWorkflowStage = (rawStage: unknown): NewLeadItem["currentStage"] => {
+  if (typeof rawStage !== "string") return "FOLLOW_UP";
+  const upper = rawStage.trim().toUpperCase();
+  if (upper === "MEETING_PLAN" || upper === "02. MEETING PLAN") return "MEETING_PLAN";
+  if (upper === "SITE_VISIT_PLAN" || upper === "03. SITE VISIT PLAN") return "SITE_VISIT_PLAN";
+  if (upper === "DEAL_DONE" || upper === "04. DEAL DONE") return "DEAL_DONE";
+  return "FOLLOW_UP";
+};
 
 /** Map a backend enquiry record into a UI `NewLeadItem` row model. */
 export const mapEnquiryToNewLeadItem = (
@@ -50,6 +61,13 @@ export const mapEnquiryToNewLeadItem = (
       ? `${cleanMobile.slice(0, cleanMobile.length - 4)}••••`
       : cleanMobile;
 
+  const latestRemark =
+    typeof (e as any).latestRemark === "string"
+      ? (e as any).latestRemark.trim()
+      : "";
+  const enquiryRemark =
+    typeof e.remark === "string" && e.remark.trim() ? e.remark.trim() : undefined;
+
   return {
     id: e.id || (e as any)._id,
     srNo: String(srOffset + index + 1).padStart(2, "0"),
@@ -57,51 +75,61 @@ export const mapEnquiryToNewLeadItem = (
     initials: initials.toUpperCase(),
     avatarColor: AVATAR_COLORS[index % AVATAR_COLORS.length],
     mobile: maskedMobile,
+    rawMobile: typeof e.mobile === "string" && e.mobile.trim() ? e.mobile.trim() : undefined,
+    normalizedMobile:
+      typeof (e as any).normalizedMobile === "string" && (e as any).normalizedMobile.trim()
+        ? (e as any).normalizedMobile.trim()
+        : undefined,
     price: priceStr,
-    remark: e.requirement || e.projectName || "Active prospective enquiry",
+    remark:
+      latestRemark ||
+      enquiryRemark ||
+      e.requirement ||
+      e.projectName ||
+      "Active prospective enquiry",
+    enquiryRemark,
     isMockData: false,
     createdAt: e.createdAt,
     updatedAt: e.updatedAt,
     assignedTo: (e as any).assignedTo,
+    reportingHierarchy: (e as any).reportingHierarchy,
+    isAssignmentLocked: Boolean((e as any).isAssignmentLocked),
+    assignedBy:
+      typeof (e as any).assignedBy === 'string'
+        ? (e as any).assignedBy
+        : (e as any).assignedBy?.id || (e as any).assignedBy?._id || null,
+    assignedAt: (e as any).assignedAt || null,
+    createdById:
+      typeof (e as any).createdById === 'string'
+        ? (e as any).createdById
+        : (e as any).createdById?.id || (e as any).createdById?._id || null,
     status: e.status,
-    currentStage: (e as any).currentStage || "FOLLOW_UP",
+    currentStage: normalizeWorkflowStage((e as any).currentStage),
     nextFollowUpDate: (e as any).nextFollowUpDate,
     nextFollowUpTime: (e as any).nextFollowUpTime,
     lastFollowUpOutcome: (e as any).lastFollowUpOutcome,
     lastFollowUpAt: (e as any).lastFollowUpAt,
-    projectName: e.projectName,
+    journeyProgress: typeof (e as any).journeyProgress === "number" ? (e as any).journeyProgress : undefined,
+    journeyProgressStage: (e as any).journeyProgressStage,
+    journeyMilestones: Array.isArray((e as any).journeyMilestones) ? (e as any).journeyMilestones : undefined,
+    negotiation: (e as any).negotiation,
+    dealDone: (e as any).dealDone,
+    projectName:
+      e.projectName?.trim() ||
+      (e as any).siteVisitPlan?.projectName?.trim() ||
+      (e as any).dealDone?.project?.trim() ||
+      undefined,
     isDoNotContact: e.isDoNotContact,
   };
-};
-
-export interface SalesPipelineOverview {
-  meetingsAndVisitsCount: number;
-  meetingPlanCount: number;
-  siteVisitPlanCount: number;
-  completedDealsCount: number;
-  rejectedCount: number;
-  explicitRejectedCount: number;
-  dealLostCount: number;
-}
-
-const defaultPipelineOverview: SalesPipelineOverview = {
-  meetingsAndVisitsCount: 0,
-  meetingPlanCount: 0,
-  siteVisitPlanCount: 0,
-  completedDealsCount: 0,
-  rejectedCount: 0,
-  explicitRejectedCount: 0,
-  dealLostCount: 0,
 };
 
 export interface UseSalesDashboardReturn {
   selectedPeriod: DashboardPeriod;
   setSelectedPeriod: (period: DashboardPeriod) => void;
-  kpiMetrics: DashboardKpiMetric[];
-  pipelineOverview: SalesPipelineOverview;
   newLeads: NewLeadItem[];
   pendingFollowUps: PendingFollowUpData;
   futureFollowUps: FutureFollowUpData;
+  followUpSchedule: SalesFollowUpScheduleData;
   leadQualification: LeadQualificationMatrix;
   taskStatusCounts: TaskStatusCounts | null;
   isLoadingLeads: boolean;
@@ -115,44 +143,24 @@ export interface UseSalesDashboardReturn {
   refreshLeads: () => void;
 }
 
-const defaultKpiMetrics: DashboardKpiMetric[] = [
-  {
-    id: "kpi-daily-velocity",
-    title: "New enquiries",
-    subtitle: "Daily Velocity",
-    value: 0,
-    badgeText: "0 Today",
-    badgeType: "neutral",
-    isMockData: false,
+const defaultFollowUpSchedule: SalesFollowUpScheduleData = {
+  businessTimezone: "Asia/Kolkata",
+  evaluatedAt: "",
+  counts: { pending: 0, today: 0, future: 0 },
+  stageCounts: {
+    pending: { connected: 0, details: 0, meeting: 0, siteVisitPlanned: 0 },
+    today: { connected: 0, details: 0, meeting: 0, siteVisitPlanned: 0 },
+    future: { connected: 0, details: 0, meeting: 0, siteVisitPlanned: 0 },
   },
-  {
-    id: "kpi-action-pipeline",
-    title: "Pending follow-ups",
-    subtitle: "Action Pipeline",
-    value: 0,
-    badgeText: "All Caught Up",
-    badgeType: "positive",
-    isMockData: false,
+  sevenStageCounts: {
+    pending: { connected: 0, detailsShared: 0, meetingPlanned: 0, meetingDone: 0, siteVisitPlanned: 0, siteVisitDone: 0, dealDone: 0 },
+    today: { connected: 0, detailsShared: 0, meetingPlanned: 0, meetingDone: 0, siteVisitPlanned: 0, siteVisitDone: 0, dealDone: 0 },
+    future: { connected: 0, detailsShared: 0, meetingPlanned: 0, meetingDone: 0, siteVisitPlanned: 0, siteVisitDone: 0, dealDone: 0 },
   },
-  {
-    id: "kpi-calendar-bookings",
-    title: "Scheduled future calls",
-    subtitle: "Calendar Bookings",
-    value: 0,
-    badgeText: "Scheduled",
-    badgeType: "info",
-    isMockData: false,
-  },
-  {
-    id: "kpi-portfolio-scope",
-    title: "Total active lead pipeline",
-    subtitle: "Portfolio Scope",
-    value: 0,
-    badgeText: "0 Active Leads",
-    badgeType: "neutral",
-    isMockData: false,
-  },
-];
+  pending: [],
+  today: [],
+  future: [],
+};
 
 const defaultPendingFollowUps: PendingFollowUpData = {
   title: "Pending Follow-up",
@@ -186,9 +194,26 @@ const defaultLeadQualification: LeadQualificationMatrix = {
 };
 
 export const useSalesDashboard = (
-  options?: { enabled?: boolean },
+  options?: {
+    enabled?: boolean;
+    includeSummary?: boolean;
+    includeFollowUpSchedule?: boolean;
+    scheduleCountsOnly?: boolean;
+    includeQualification?: boolean;
+    includeProjects?: boolean;
+    classificationMode?: 'default' | 'manager_activity' | 'activity';
+    onProjectsLoaded?: (projects: string[]) => void;
+  },
 ): UseSalesDashboardReturn => {
   const isEnabled = options?.enabled ?? true;
+  const includeSummary = options?.includeSummary ?? true;
+  const includeFollowUpSchedule = options?.includeFollowUpSchedule ?? false;
+  const scheduleCountsOnly = options?.scheduleCountsOnly ?? false;
+  const includeQualification = options?.includeQualification ?? true;
+  const includeProjects = options?.includeProjects ?? false;
+  const classificationMode = options?.classificationMode ?? 'activity';
+  const onProjectsLoadedRef = useRef(options?.onProjectsLoaded);
+  onProjectsLoadedRef.current = options?.onProjectsLoaded;
   const {
     isDemoMode: authDemoMode,
     enterDemoMode,
@@ -217,11 +242,10 @@ export const useSalesDashboard = (
     }
   };
 
-  const [dynamicKpis, setDynamicKpis] = useState<DashboardKpiMetric[]>(defaultKpiMetrics);
-  const [pipelineOverview, setPipelineOverview] = useState<SalesPipelineOverview>(defaultPipelineOverview);
   const [newLeads, setNewLeads] = useState<NewLeadItem[]>([]);
   const [pendingFollowUps, setPendingFollowUps] = useState<PendingFollowUpData>(defaultPendingFollowUps);
   const [futureFollowUps, setFutureFollowUps] = useState<FutureFollowUpData>(defaultFutureFollowUps);
+  const [followUpSchedule, setFollowUpSchedule] = useState<SalesFollowUpScheduleData>(defaultFollowUpSchedule);
   const [leadQualification, setLeadQualification] = useState<LeadQualificationMatrix>(defaultLeadQualification);
   const [isLoadingLeads, setIsLoadingLeads] = useState<boolean>(false);
   const [leadsError, setLeadsError] = useState<string | null>(null);
@@ -229,26 +253,16 @@ export const useSalesDashboard = (
   const [taskStatusCounts, setTaskStatusCounts] = useState<TaskStatusCounts | null>(null);
   const [activeFollowUpLead, setActiveFollowUpLead] =
     useState<NewLeadItem | null>(null);
+  const fetchSeqRef = useRef<number>(0);
 
   const fetchLiveEnquiries = useCallback(async () => {
+    const reqSeq = ++fetchSeqRef.current;
     setIsLoadingLeads(true);
     setLeadsError(null);
 
     try {
-      const isHealthy = await enquiryService.checkBackendHealth();
-      setIsBackendConnected(isHealthy);
-
-      if (!isHealthy) {
-        setLeadsError(
-          "Backend service is unreachable. Ensure the backend server is running on http://localhost:5000.",
-        );
-        setNewLeads([]);
-        setIsLoadingLeads(false);
-        return;
-      }
-
-      // Fetch live enquiries and dashboard summary in parallel
-      const [res, summaryRes] = await Promise.all([
+      // Fetch live enquiries and optional summary / simplified follow-up schedule in parallel
+      const [res, summaryRes, scheduleRes] = await Promise.all([
         enquiryService.getEnquiries({
           page: 1,
           limit: 100,
@@ -257,87 +271,29 @@ export const useSalesDashboard = (
           excludeCompletedDeals: true,
           assignedOnly: true,
           unassigned: false,
+          ...(includeProjects ? { includeProjects: true } : {}),
         }),
-        enquiryService.getDashboardSummary(),
+        includeSummary ? enquiryService.getDashboardSummary() : Promise.resolve(null),
+        includeFollowUpSchedule
+          ? enquiryService.getFollowUpSchedule({
+              includeQualification,
+              ...(scheduleCountsOnly ? { countsOnly: true } : {}),
+              ...(classificationMode !== 'default' ? { classificationMode } : {}),
+            })
+          : Promise.resolve(null),
       ]);
 
-      // Explicitly handle HTTP error codes - never silently display mock data as live data
-      if (res.statusCode === 401 || res.error === "Unauthorized") {
-        setLeadsError(
-          "Authentication required (HTTP 401). No valid employee session was found. Please log in to view live enquiry data.",
-        );
-        setNewLeads([]);
-        return;
-      }
+      if (reqSeq !== fetchSeqRef.current) return;
 
-      if (res.statusCode === 403 || res.error === "Forbidden") {
-        setLeadsError(
-          "Access denied (HTTP 403). Your account role is not authorized to retrieve live enquiries.",
-        );
-        setNewLeads([]);
-        return;
-      }
+      const reachable =
+        (res.statusCode !== 0 && res.statusCode !== 503) ||
+        Boolean(summaryRes && summaryRes.statusCode !== 0 && summaryRes.statusCode !== 503) ||
+        Boolean(scheduleRes && scheduleRes.statusCode !== 0 && scheduleRes.statusCode !== 503);
+      setIsBackendConnected(reachable);
 
-      if (!res.success) {
-        setLeadsError(
-          res.message || "Failed to retrieve live enquiries from backend.",
-        );
-        setNewLeads([]);
-        return;
-      }
-
-      // 1. Process Enquiries - strictly exclude rejected / closed enquiries
-      if (res.data && Array.isArray(res.data.enquiries)) {
-        const liveLeads: NewLeadItem[] = res.data.enquiries
-          .filter((e) => e.status !== "CLOSED" && !e.rejection?.reason)
-          .map((e, index) => mapEnquiryToNewLeadItem(e, index));
-
-        setNewLeads(liveLeads);
-        setLeadsError(null);
-      }
-
-      // 2. Process Summary Metrics
-      if (summaryRes.success && summaryRes.data) {
+      // Process Summary Metrics independently for shared pages (Pending/Future follow-ups pages)
+      if (summaryRes && summaryRes.success && summaryRes.data) {
         const s = summaryRes.data;
-
-        setDynamicKpis([
-          {
-            id: "kpi-daily-velocity",
-            title: "New enquiries",
-            subtitle: "Daily Velocity",
-            value: s.dailyVelocity,
-            badgeText: s.dailyVelocity > 0 ? "+1 Today" : "0 Today",
-            badgeType: "positive",
-            isMockData: false,
-          },
-          {
-            id: "kpi-action-pipeline",
-            title: "Pending follow-ups",
-            subtitle: "Action Pipeline",
-            value: s.pendingFollowUpsCount,
-            badgeText: s.pendingFollowUpsCount > 0 ? "• Requires Attention" : "All Caught Up",
-            badgeType: s.pendingFollowUpsCount > 0 ? "warning" : "positive",
-            isMockData: false,
-          },
-          {
-            id: "kpi-calendar-bookings",
-            title: "Scheduled future calls",
-            subtitle: "Calendar Bookings",
-            value: s.futureFollowUpsCount,
-            badgeText: "Scheduled",
-            badgeType: "info",
-            isMockData: false,
-          },
-          {
-            id: "kpi-portfolio-scope",
-            title: "Total active lead pipeline",
-            subtitle: "Portfolio Scope",
-            value: s.activePipelineCount,
-            badgeText: `${s.activePipelineCount} Active Leads`,
-            badgeType: "neutral",
-            isMockData: false,
-          },
-        ]);
 
         setPendingFollowUps({
           title: "Pending Follow-up",
@@ -372,33 +328,87 @@ export const useSalesDashboard = (
         if (s.taskStatusCounts) {
           setTaskStatusCounts(s.taskStatusCounts);
         }
+      }
 
-        const meetingPlanCount = s.stageBreakdown?.meetingPlan ?? 0;
-        const siteVisitPlanCount = s.stageBreakdown?.siteVisitPlan ?? 0;
-        const rejectedCount = s.rejectedCount ?? 0;
-        const dealLostCount = s.dealLostCount ?? 0;
-        setPipelineOverview({
-          meetingsAndVisitsCount: meetingPlanCount + siteVisitPlanCount,
-          meetingPlanCount,
-          siteVisitPlanCount,
-          completedDealsCount: s.completedDealsCount ?? s.stageBreakdown?.dealDone ?? 0,
-          rejectedCount,
-          explicitRejectedCount:
-            s.explicitRejectedCount ?? Math.max(0, rejectedCount - dealLostCount),
-          dealLostCount,
-        });
+      if (scheduleRes && scheduleRes.success && scheduleRes.data) {
+        setFollowUpSchedule(scheduleRes.data);
+        if (scheduleRes.data.qualificationMatrix) {
+          const qm = scheduleRes.data.qualificationMatrix;
+          setLeadQualification({
+            title: "Lead Qualification",
+            subtitle: "Matrix distribution across company milestones and buyer readiness",
+            percentages: qm.percentages,
+            hotRow: qm.hotRow,
+            possRow: qm.possRow,
+            isPopulated: qm.isPopulated,
+            totalActiveLeads: qm.totalActiveLeads,
+            scoredLeadsCount: qm.scoredLeadsCount,
+            unscoredLeadsCount: qm.unscoredLeadsCount,
+            hotCount: qm.hotCount,
+            possCount: qm.possCount,
+            scoredPercentage: qm.scoredPercentage,
+            leads: qm.leads,
+          });
+        }
+      } else if (scheduleRes && !scheduleRes.success && res.success) {
+        setLeadsError(
+          scheduleRes.message || "Failed to retrieve live follow-up schedule from backend.",
+        );
+      } else if (summaryRes && !summaryRes.success && res.success) {
+        setLeadsError(
+          summaryRes.message || "Failed to retrieve live dashboard metrics from backend.",
+        );
+      }
+
+      // Explicitly handle HTTP error codes - never silently display mock data as live data
+      if (res.statusCode === 401 || res.error === "Unauthorized") {
+        setLeadsError(
+          "Authentication required (HTTP 401). No valid employee session was found. Please log in to view live enquiry data.",
+        );
+        setNewLeads([]);
+        return;
+      }
+
+      if (res.statusCode === 403 || res.error === "Forbidden") {
+        setLeadsError(
+          "Access denied (HTTP 403). Your account role is not authorized to retrieve live enquiries.",
+        );
+        setNewLeads([]);
+        return;
+      }
+
+      if (!res.success) {
+        setLeadsError(
+          res.message || "Failed to retrieve live enquiries from backend.",
+        );
+        return;
+      }
+
+      // 1. Process Enquiries - strictly exclude rejected / closed enquiries
+      if (res.data && Array.isArray((res.data as any).availableProjects)) {
+        onProjectsLoadedRef.current?.((res.data as any).availableProjects);
+      }
+      if (res.data && Array.isArray(res.data.enquiries)) {
+        const liveLeads: NewLeadItem[] = res.data.enquiries
+          .filter((e) => e.status !== "CLOSED" && !e.rejection?.reason)
+          .map((e, index) => mapEnquiryToNewLeadItem(e, index));
+
+        setNewLeads(liveLeads);
+        setLeadsError(null);
       }
     } catch (err: unknown) {
+      if (reqSeq !== fetchSeqRef.current) return;
       setLeadsError(
         err instanceof Error
           ? err.message
           : "Unexpected connection error while querying backend.",
       );
-      setNewLeads([]);
     } finally {
-      setIsLoadingLeads(false);
+      if (reqSeq === fetchSeqRef.current) {
+        setIsLoadingLeads(false);
+      }
     }
-  }, []);
+  }, [includeSummary, includeFollowUpSchedule, scheduleCountsOnly, includeQualification, includeProjects, classificationMode]);
 
   const addNewLead = useCallback((lead: NewLeadItem) => {
     setNewLeads((prev) => {
@@ -417,10 +427,9 @@ export const useSalesDashboard = (
     if (isDemoMode) {
       // In explicit demo mode: display verified demonstration dataset
       setNewLeads(mockNewLeads);
-      setDynamicKpis(mockKpiMetrics);
-      setPipelineOverview(defaultPipelineOverview);
       setPendingFollowUps(mockPendingFollowUps);
       setFutureFollowUps(mockFutureFollowUps);
+      setFollowUpSchedule(defaultFollowUpSchedule);
       setLeadQualification(mockLeadQualification);
       setLeadsError(null);
       setIsLoadingLeads(false);
@@ -430,26 +439,29 @@ export const useSalesDashboard = (
     }
   }, [isEnabled, isDemoMode, fetchLiveEnquiries]);
 
-  // Auto-refresh live dashboard data safely when connectivity is restored
+  // Auto-refresh live dashboard data cleanly when connectivity is restored or follow-up updates occur
   useEffect(() => {
     if (!isEnabled || typeof window === "undefined" || isDemoMode) return;
 
-    const handleReconnected = () => {
+    const handleSync = () => {
       fetchLiveEnquiries();
     };
 
-    window.addEventListener("nueways:reconnected", handleReconnected);
-    return () => window.removeEventListener("nueways:reconnected", handleReconnected);
+    window.addEventListener("nueways:reconnected", handleSync);
+    window.addEventListener("nueways:followup-updated", handleSync);
+    return () => {
+      window.removeEventListener("nueways:reconnected", handleSync);
+      window.removeEventListener("nueways:followup-updated", handleSync);
+    };
   }, [isEnabled, isDemoMode, fetchLiveEnquiries]);
 
   return {
     selectedPeriod,
     setSelectedPeriod,
-    kpiMetrics: dynamicKpis,
-    pipelineOverview,
     newLeads,
     pendingFollowUps,
     futureFollowUps,
+    followUpSchedule,
     leadQualification,
     taskStatusCounts,
     isLoadingLeads,
@@ -463,9 +475,9 @@ export const useSalesDashboard = (
     refreshLeads: isDemoMode
       ? () => {
           setNewLeads(mockNewLeads);
-          setDynamicKpis(mockKpiMetrics);
           setPendingFollowUps(mockPendingFollowUps);
           setFutureFollowUps(mockFutureFollowUps);
+          setFollowUpSchedule(defaultFollowUpSchedule);
           setLeadQualification(mockLeadQualification);
         }
       : fetchLiveEnquiries,

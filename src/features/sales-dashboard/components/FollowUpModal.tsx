@@ -66,16 +66,12 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
   // -------------------------------------------------------------
   const [purpose, setPurpose] = useState<'CALL' | 'WHATSAPP' | 'EMAIL'>('CALL');
   const [outcome, setOutcome] = useState<
-    'CONNECTED' | 'NO_ANSWER' | 'CALL_BACK_REQUESTED' | 'MEETING_SCHEDULED' | 'NOT_INTERESTED' | 'OTHER'
+    'CONNECTED' | 'NO_ANSWER' | 'SWITCHED_OFF' | 'CALL_BACK_REQUESTED' | 'MEETING_SCHEDULED' | 'NOT_INTERESTED' | 'OTHER'
   >('CONNECTED');
   const followUpDate = new Date().toISOString().split('T')[0];
   const now = new Date();
   const followUpTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  const [nextFollowUpDate, setNextFollowUpDate] = useState<string>(() => {
-    const tmr = new Date();
-    tmr.setDate(tmr.getDate() + 1);
-    return tmr.toISOString().split('T')[0];
-  });
+  const [nextFollowUpDate, setNextFollowUpDate] = useState<string>('');
   const [nextFollowUpTime, setNextFollowUpTime] = useState<string>('10:00');
   const [notes, setNotes] = useState<string>('');
   const [enquiryProjectName, setEnquiryProjectName] = useState<string>('');
@@ -139,6 +135,11 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
   const [closingReason, setClosingReason] = useState<string>('');
   const [historyList, setHistoryList] = useState<any[]>([]);
   const [activityList, setActivityList] = useState<any[]>([]);
+  const [activityPage, setActivityPage] = useState<number>(1);
+  const [activityTotal, setActivityTotal] = useState<number>(0);
+  const [isLoadingMoreActivities, setIsLoadingMoreActivities] = useState<boolean>(false);
+  const [inlineRemark, setInlineRemark] = useState<string>('');
+  const [isSavingInlineRemark, setIsSavingInlineRemark] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<'workflow' | 'history'>('workflow');
 
   // Submit / Feedback
@@ -194,6 +195,7 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
     if (isOpen && lead) {
       setErrorMessage(null);
       setSuccessMessage(null);
+      setInlineRemark('');
       setActiveTab('workflow');
       loadAllLeadData(lead.id);
     }
@@ -206,7 +208,7 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
         enquiryService.getEnquiryById(leadId),
         enquiryService.getActiveManagers(),
         enquiryService.getFollowUps(leadId),
-        enquiryService.getActivities(leadId),
+        enquiryService.getActivities(leadId, { page: 1, limit: 20 }),
       ]);
 
       if (mgrRes.success && mgrRes.data?.managers) {
@@ -221,8 +223,12 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
 
       if (actsRes.success && actsRes.data?.activities) {
         setActivityList(actsRes.data.activities);
+        setActivityPage(1);
+        setActivityTotal(actsRes.data.pagination?.total ?? actsRes.data.activities.length);
       } else {
         setActivityList([]);
+        setActivityPage(1);
+        setActivityTotal(0);
       }
 
       if (leadRes.success && leadRes.data?.enquiry) {
@@ -405,6 +411,90 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
   const isSiteVisitUnlocked = Boolean(leadDetail?.meetingPlan?.isCompleted || isMeetingCompleted);
   const isDealDoneUnlocked = Boolean(leadDetail?.siteVisitPlan?.isCompleted || isSiteVisitCompleted);
 
+  const handleSaveInlineRemark = async () => {
+    if (!lead?.id || isSavingInlineRemark) return;
+    const trimmed = inlineRemark.trim();
+    if (!trimmed) {
+      showWarningPopup('Please enter feedback or a remark before saving.');
+      return;
+    }
+
+    setIsSavingInlineRemark(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      let res = await enquiryService.addRemark(lead.id, { remark: trimmed });
+      if (!res.success && res.requiresConfirmation) {
+        const confirmRes = await Swal.fire({
+          icon: 'warning',
+          title: 'Contact Details Detected',
+          text:
+            res.message ||
+            'Contact details were detected in this remark. Do you confirm saving it?',
+          showCancelButton: true,
+          confirmButtonText: 'Save Remark',
+          cancelButtonText: 'Cancel',
+          confirmButtonColor: '#2563eb',
+        });
+        if (!confirmRes.isConfirmed) {
+          return;
+        }
+        res = await enquiryService.addRemark(lead.id, {
+          remark: trimmed,
+          confirmContactDetails: true,
+        });
+      }
+
+      if (!res.success) {
+        const msg = res.message || 'Failed to save remark.';
+        setErrorMessage(msg);
+        showErrorPopup(msg);
+        return;
+      }
+
+      setInlineRemark('');
+      setSuccessMessage('Feedback / remark saved successfully.');
+      showSuccessPopup('Feedback / remark saved successfully.');
+      const actsRes = await enquiryService.getActivities(lead.id, { page: 1, limit: 20 });
+      if (actsRes.success && actsRes.data?.activities) {
+        setActivityList(actsRes.data.activities);
+        setActivityPage(1);
+        setActivityTotal(actsRes.data.pagination?.total ?? actsRes.data.activities.length);
+      }
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to save remark.';
+      setErrorMessage(msg);
+      showErrorPopup(msg);
+    } finally {
+      setIsSavingInlineRemark(false);
+    }
+  };
+
+  const handleLoadMoreActivities = async () => {
+    if (!lead?.id || isLoadingMoreActivities || activityList.length >= activityTotal) return;
+    setIsLoadingMoreActivities(true);
+    try {
+      const nextPage = activityPage + 1;
+      const actsRes = await enquiryService.getActivities(lead.id, { page: nextPage, limit: 20 });
+      if (actsRes.success && actsRes.data?.activities) {
+        setActivityList((prev) => {
+          const seen = new Set(prev.map((a) => String(a._id || a.id || '')));
+          const nextItems = actsRes.data!.activities.filter((a: any) => {
+            const key = String(a._id || a.id || '');
+            return !key || !seen.has(key);
+          });
+          return [...prev, ...nextItems];
+        });
+        setActivityPage(nextPage);
+        if (typeof actsRes.data.pagination?.total === 'number') {
+          setActivityTotal(actsRes.data.pagination.total);
+        }
+      }
+    } finally {
+      setIsLoadingMoreActivities(false);
+    }
+  };
+
   // -------------------------------------------------------------
   // Submit Step Handler
   // -------------------------------------------------------------
@@ -531,22 +621,35 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
         payload.followUpDate = followUpDate;
         payload.followUpTime = followUpTime;
         payload.notes = notes.trim();
-        payload.nextFollowUpDate = outcome === 'CALL_BACK_REQUESTED' ? nextFollowUpDate : undefined;
-        payload.nextFollowUpTime = outcome === 'CALL_BACK_REQUESTED' ? nextFollowUpTime : undefined;
+        payload.nextFollowUpDate =
+          outcome === 'CALL_BACK_REQUESTED' || nextFollowUpDate.trim()
+            ? nextFollowUpDate.trim()
+            : undefined;
+        payload.nextFollowUpTime =
+          outcome === 'CALL_BACK_REQUESTED' || (nextFollowUpDate.trim() && nextFollowUpTime.trim())
+            ? nextFollowUpTime.trim()
+            : undefined;
         payload.enquiryUpdate = {
           projectName: enquiryProjectName.trim() || undefined,
           requirement: enquiryRequirement.trim() || undefined,
           budgetMin: budgetMin ? parseFloat(budgetMin) : undefined,
           budgetMax: budgetMax ? parseFloat(budgetMax) : undefined,
         };
-        if (hasQualificationUpdated || budgetStatus !== 'UNCONFIRMED' || timeline !== 'ABOVE_90_DAYS' || decisionMaker !== 'INFLUENCER_ONLY' || needClarity !== 'EXPLORATORY') {
+        if (
+          hasQualificationUpdated ||
+          budgetStatus !== 'UNCONFIRMED' ||
+          timeline !== 'ABOVE_90_DAYS' ||
+          decisionMaker !== 'INFLUENCER_ONLY' ||
+          needClarity !== 'EXPLORATORY' ||
+          priority !== 'POSSIBLE'
+        ) {
           payload.qualification = {
             budgetStatus,
             timeline,
             decisionMaker,
             needClarity,
             priority,
-            notes: notes.trim() || undefined,
+            notes: notes.trim() || leadDetail?.qualification?.notes || undefined,
           };
         }
       } else if (activeStep === 2) {
@@ -556,8 +659,8 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
         payload.meetingTime = meetingTime;
         payload.projectDetails = meetingProject.trim();
         payload.managerId = meetingManagerId || null;
-        payload.remarks = meetingRemarks.trim();
-        payload.meetingResult = meetingResult.trim();
+        payload.remarks = meetingRemarks.trim() || undefined;
+        payload.meetingResult = meetingResult.trim() || undefined;
         payload.isCompleted = isMeetingCompleted;
       } else if (activeStep === 3) {
         payload.step = 'SITE_VISIT_PLAN';
@@ -566,8 +669,8 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
         payload.siteVisitTime = siteVisitTime;
         payload.projectName = siteVisitProject.trim();
         payload.managerId = siteVisitManagerId || null;
-        payload.remarks = siteVisitRemarks.trim();
-        payload.visitOutcome = siteVisitOutcome.trim();
+        payload.remarks = siteVisitRemarks.trim() || undefined;
+        payload.visitOutcome = siteVisitOutcome.trim() || undefined;
         payload.isCompleted = isSiteVisitCompleted;
       } else if (activeStep === 4) {
         payload.step = 'DEAL_DONE';
@@ -575,7 +678,7 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
         payload.propertyType = propertyType.trim();
         payload.price = parseFloat(dealPrice);
         payload.size = dealSize.trim();
-        payload.remarks = dealRemarks.trim();
+        payload.remarks = dealRemarks.trim() || undefined;
         payload.isConfirmed = isDealConfirmed;
       }
 
@@ -881,20 +984,47 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
                       key={act._id || act.id}
                       className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs space-y-1"
                     >
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-bold text-brand-primary">
-                          {act.type}
+                      <div className="flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                        <span className="font-bold text-brand-primary flex items-center gap-1.5 flex-wrap">
+                          <span>{act.type}</span>
+                          {act.outcome && (
+                            <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded text-[10px] font-semibold">
+                              {getFollowUpOutcomeMeta(act.outcome)?.label || act.outcome}
+                            </span>
+                          )}
                         </span>
                         <span className="text-content-muted font-mono">
                           {new Date(act.createdAt).toLocaleString()}
                         </span>
                       </div>
                       <p className="text-content-primary font-normal">{act.note}</p>
-                      <span className="text-[10px] text-content-subtle block">
-                        Actor: {act.performedByName || 'Authorized Employee'}
-                      </span>
+                      <div className="flex items-center gap-2 flex-wrap text-[10px] text-content-subtle">
+                        <span>Actor: {act.performedByName || 'Authorized Employee'}</span>
+                        {act.actorRole && (
+                          <span className="px-1.5 py-0.2 bg-slate-200/70 text-slate-700 rounded font-medium">
+                            {act.actorRole}
+                          </span>
+                        )}
+                        {typeof act.callDurationSeconds === 'number' && (
+                          <span>Duration: {act.callDurationSeconds}s</span>
+                        )}
+                      </div>
                     </div>
                   ))}
+                  {activityTotal > activityList.length && (
+                    <div className="pt-2 flex justify-center">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={handleLoadMoreActivities}
+                        disabled={isLoadingMoreActivities}
+                      >
+                        {isLoadingMoreActivities
+                          ? 'Loading...'
+                          : `Load More (${activityTotal - activityList.length} remaining)`}
+                      </Button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -903,6 +1033,26 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
              * TAB 1: WORKFLOW FORM (Displaying One Step at a Time)
              * ========================================================= */
             <div className="space-y-5">
+              {/* Inline Feedback / Remark Bar (does not advance workflow stage) */}
+              <div className="p-3 bg-slate-50 border border-edge rounded-lg flex flex-col sm:flex-row sm:items-center gap-2">
+                <input
+                  type="text"
+                  value={inlineRemark}
+                  onChange={(e) => setInlineRemark(e.target.value)}
+                  placeholder="Add inline feedback / remark (saves without advancing stage)..."
+                  aria-label="Inline feedback or remark"
+                  disabled={isSavingInlineRemark}
+                  className="flex-1 px-3 py-1.5 bg-white border border-edge rounded-lg text-xs text-content-primary focus:outline-none focus:ring-1 focus:ring-brand-primary"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleSaveInlineRemark}
+                  disabled={isSavingInlineRemark || !inlineRemark.trim()}
+                >
+                  {isSavingInlineRemark ? 'Saving...' : 'Save Remark'}
+                </Button>
+              </div>
               
               {/* -------------------------------------------------------
                * STEP 1: FOLLOW-UP / CUSTOMER DISCUSSION
@@ -1161,10 +1311,18 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
                     <select
                       id="modal-follow-up-outcome"
                       value={outcome}
-                      onChange={(e) => setOutcome(e.target.value as any)}
+                      onChange={(e) => {
+                        const nextVal = e.target.value as any;
+                        setOutcome(nextVal);
+                        if (nextVal === 'CALL_BACK_REQUESTED' && !nextFollowUpDate) {
+                          const tmr = new Date();
+                          tmr.setDate(tmr.getDate() + 1);
+                          setNextFollowUpDate(tmr.toISOString().split('T')[0]);
+                        }
+                      }}
                       className="w-full p-2 bg-surface-card border border-edge rounded-lg text-xs font-medium text-content-primary focus:outline-none focus:border-brand-primary"
                     >
-                      <option value="CONNECTED">Connected & Discussed</option>
+                      <option value="CONNECTED">Connected &amp; Discussed</option>
                       <option value="CALL_BACK_REQUESTED">Call Back Requested</option>
                       <option value="NO_ANSWER">No Answer / Busy</option>
                       <option value="SWITCHED_OFF">Switched Off / Not Reachable</option>
@@ -1184,37 +1342,58 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
                     )}
                   </div>
 
-                  {/* Conditional Next Follow-Up Schedule */}
-                  {outcome === 'CALL_BACK_REQUESTED' && (
-                    <div className="p-3 bg-blue-50/60 border border-blue-200 rounded-lg space-y-2">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-brand-primary">
-                        <Calendar className="h-3.5 w-3.5" />
-                        <span>Scheduled Next Callback Required</span>
+                  {/* Conditional / Optional Next Follow-Up Schedule */}
+                  {outcome !== 'NOT_INTERESTED' && (
+                    <div
+                      className={`p-3 rounded-lg border space-y-2 ${
+                        outcome === 'CALL_BACK_REQUESTED'
+                          ? 'bg-blue-50/60 border-blue-200'
+                          : 'bg-surface-subtle/50 border-edge'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs font-bold text-brand-primary">
+                        <div className="flex items-center gap-1.5">
+                          <Calendar className="h-3.5 w-3.5" />
+                          <span>
+                            {outcome === 'CALL_BACK_REQUESTED'
+                              ? 'Scheduled Next Callback Required'
+                              : 'Schedule Next Follow-Up Date & Time (Optional)'}
+                          </span>
+                        </div>
+                        {outcome !== 'CALL_BACK_REQUESTED' && nextFollowUpDate && (
+                          <button
+                            type="button"
+                            onClick={() => setNextFollowUpDate('')}
+                            className="text-[11px] font-semibold text-content-muted hover:text-status-danger cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        )}
                       </div>
                       <div className="grid grid-cols-2 gap-3">
                         <div>
                           <label className="block text-[11px] font-semibold text-content-secondary mb-1">
-                            Next Follow-Up Date <span className="text-red-500">*</span>
+                            Next Follow-Up Date {outcome === 'CALL_BACK_REQUESTED' ? <span className="text-red-500">*</span> : '(Optional)'}
                           </label>
                           <input
                             id="modal-next-follow-up-date"
                             type="date"
                             value={nextFollowUpDate}
                             onChange={(e) => setNextFollowUpDate(e.target.value)}
-                            required
+                            required={outcome === 'CALL_BACK_REQUESTED'}
                             className="w-full p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
                           />
                         </div>
                         <div>
                           <label className="block text-[11px] font-semibold text-content-secondary mb-1">
-                            Next Follow-Up Time <span className="text-red-500">*</span>
+                            Next Follow-Up Time {outcome === 'CALL_BACK_REQUESTED' ? <span className="text-red-500">*</span> : '(Optional)'}
                           </label>
                           <input
                             id="modal-next-follow-up-time"
                             type="time"
                             value={nextFollowUpTime}
                             onChange={(e) => setNextFollowUpTime(e.target.value)}
-                            required
+                            required={outcome === 'CALL_BACK_REQUESTED'}
                             className="w-full p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
                           />
                         </div>

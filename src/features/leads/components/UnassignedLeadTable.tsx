@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { IEnquiry } from '../../../types/enquiry.types.js';
 import { Button } from '../../../components/ui/Button.js';
+import { LeadMobileContactActions } from '../../../components/ui/LeadMobileContactActions.js';
 
 export interface UnassignedLeadServerPagination {
   page: number;
@@ -362,8 +363,14 @@ export const UnassignedLeadTable: React.FC<UnassignedLeadTableProps> = ({
                       <td className="py-3 px-4 min-w-[180px]">
                         <div className="font-bold text-content-primary">{lead.name}</div>
                         <div className="flex items-center gap-1.5 text-content-secondary text-[11px] mt-0.5">
-                          <Phone className="w-3 h-3 text-content-muted" />
-                          <span>{lead.mobile}</span>
+                          <Phone className="w-3 h-3 text-content-muted shrink-0" />
+                          <LeadMobileContactActions
+                            displayMobile={lead.mobile}
+                            rawMobile={lead.mobile}
+                            normalizedMobile={lead.normalizedMobile}
+                            leadName={lead.name}
+                            className="text-[11px]"
+                          />
                         </div>
                         {lead.email && (
                           <div className="flex items-center gap-1.5 text-content-muted text-[11px]">

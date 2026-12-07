@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Users,
@@ -21,58 +21,157 @@ import {
   XCircle,
   Building,
   FileSpreadsheet,
+  Handshake,
+  AlertTriangle,
 } from "lucide-react";
 import { Button } from "../../components/ui/Button.js";
 import { Card } from "../../components/ui/Card.js";
 import { MetricCard } from "../../components/ui/MetricCard.js";
 import { LoadingState } from "../../components/ui/LoadingState.js";
 import { ErrorState } from "../../components/ui/ErrorState.js";
-import { PendingFollowUpTable } from "../sales-dashboard/components/FollowUpSummaryTable.js";
+import { SalesFollowUpManager } from "../sales-dashboard/components/SalesFollowUpManager.js";
+import { LeadQualificationMatrix } from "../sales-dashboard/components/LeadQualificationMatrix.js";
+import { useLeadQualificationOverview } from "../sales-dashboard/hooks/useLeadQualificationOverview.js";
 import { NewEnquiryModal } from "../sales-dashboard/components/NewEnquiryModal.js";
+import { AssignLeadModal } from "../leads/components/AssignLeadModal.js";
 import { PropertyMappingModal } from "./components/PropertyMappingModal.js";
 import { TeamActivityAccountabilityPanel } from "../reporting/components/TeamActivityAccountabilityPanel.js";
 import { userService } from "../../services/user.service.js";
 import { enquiryService } from "../../services/enquiry.service.js";
+import { useAuth } from "../../context/AuthContext.js";
 import { EmployeeProfile } from "../../types/user.types.js";
-import { ClientDashboardSummaryData } from "../../types/enquiry.types.js";
+import {
+  ClientDashboardSummaryData,
+  IEnquiry,
+  SalesFollowUpItem,
+  SalesFollowUpScheduleData,
+} from "../../types/enquiry.types.js";
+
+const DEFAULT_ADMIN_SCHEDULE: SalesFollowUpScheduleData = {
+  businessTimezone: "Asia/Kolkata",
+  evaluatedAt: "",
+  counts: { pending: 0, today: 0, future: 0 },
+  stageCounts: {
+    pending: { connected: 0, details: 0, meeting: 0, siteVisitPlanned: 0 },
+    today: { connected: 0, details: 0, meeting: 0, siteVisitPlanned: 0 },
+    future: { connected: 0, details: 0, meeting: 0, siteVisitPlanned: 0 },
+  },
+  sevenStageCounts: {
+    pending: {
+      connected: 0,
+      detailsShared: 0,
+      meetingPlanned: 0,
+      meetingDone: 0,
+      siteVisitPlanned: 0,
+      siteVisitDone: 0,
+      dealDone: 0,
+    },
+    today: {
+      connected: 0,
+      detailsShared: 0,
+      meetingPlanned: 0,
+      meetingDone: 0,
+      siteVisitPlanned: 0,
+      siteVisitDone: 0,
+      dealDone: 0,
+    },
+    future: {
+      connected: 0,
+      detailsShared: 0,
+      meetingPlanned: 0,
+      meetingDone: 0,
+      siteVisitPlanned: 0,
+      siteVisitDone: 0,
+      dealDone: 0,
+    },
+  },
+  outcomesSummary: { negotiation: 0, dealLost: 0, bookedOuterSide: 0, junk: 0 },
+  pending: [],
+  today: [],
+  future: [],
+};
 
 export const AdminDashboardPage: React.FC = () => {
   const navigate = useNavigate();
+  const { user: currentUser } = useAuth();
   const [employees, setEmployees] = useState<EmployeeProfile[]>([]);
   const [summary, setSummary] = useState<ClientDashboardSummaryData | null>(
     null,
+  );
+  const [followUpSchedule, setFollowUpSchedule] = useState<SalesFollowUpScheduleData>(
+    DEFAULT_ADMIN_SCHEDULE,
   );
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isNewEnquiryModalOpen, setIsNewEnquiryModalOpen] = useState(false);
   const [isPropertyMappingModalOpen, setIsPropertyMappingModalOpen] = useState(false);
+  const [reassignTargetLeads, setReassignTargetLeads] = useState<IEnquiry[]>([]);
+  const [isReassignModalOpen, setIsReassignModalOpen] = useState(false);
+  const fetchSeqRef = useRef<number>(0);
+
+  const {
+    overview: qualificationOverview,
+    isLoading: isLoadingQualification,
+    error: qualificationError,
+    refresh: refreshQualification,
+  } = useLeadQualificationOverview({ enabled: true, isDemoMode: false });
 
   const fetchDashboardData = useCallback(async () => {
+    const reqSeq = ++fetchSeqRef.current;
     setIsLoading(true);
     setError(null);
     try {
-      const [empRes, summaryRes] = await Promise.all([
+      const [empRes, summaryRes, scheduleRes] = await Promise.all([
         userService.listEmployees(),
         enquiryService.getDashboardSummary(),
+        enquiryService
+          .getFollowUpSchedule({
+            countsOnly: true,
+            classificationMode: "manager_activity",
+          })
+          .catch((err: unknown) => ({
+            success: false as const,
+            message: err instanceof Error ? err.message : "Failed to load follow-up schedule",
+            data: undefined,
+          })),
       ]);
+
+      if (reqSeq !== fetchSeqRef.current) return;
+
+      const errors: string[] = [];
 
       if (empRes.success && empRes.data) {
         setEmployees(empRes.data);
+      } else {
+        errors.push(empRes.message || "Failed to load employee roster");
+      }
+
+      if (scheduleRes?.success && scheduleRes.data) {
+        setFollowUpSchedule(scheduleRes.data);
+      } else if (scheduleRes) {
+        errors.push(scheduleRes.message || "Failed to load follow-up schedule");
       }
 
       if (summaryRes.success && summaryRes.data) {
         setSummary(summaryRes.data);
       } else {
-        setError(summaryRes.message || "Failed to compute dashboard metrics");
+        errors.push(summaryRes.message || "Failed to compute dashboard metrics");
+      }
+
+      if (errors.length > 0) {
+        setError(errors[0]);
       }
     } catch (err: unknown) {
+      if (reqSeq !== fetchSeqRef.current) return;
       setError(
         err instanceof Error
           ? err.message
           : "An unexpected error occurred while loading dashboard data.",
       );
     } finally {
-      setIsLoading(false);
+      if (reqSeq === fetchSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
@@ -92,10 +191,42 @@ export const AdminDashboardPage: React.FC = () => {
     return () => window.removeEventListener("nueways:reconnected", handleReconnected);
   }, [fetchDashboardData]);
 
+  const handleOpenQuickReassign = async (item: SalesFollowUpItem) => {
+    try {
+      const res = await enquiryService.getEnquiryById(item.enquiryId);
+      if (res.success && res.data?.enquiry) {
+        setReassignTargetLeads([res.data.enquiry]);
+        setIsReassignModalOpen(true);
+        return;
+      }
+    } catch {
+      // Fallback minimal object for reassignment modal
+    }
+    setReassignTargetLeads([
+      {
+        id: item.enquiryId,
+        _id: item.enquiryId,
+        name: item.customerName,
+        mobile: item.mobile,
+        normalizedMobile: item.mobile,
+        projectName: item.projectName,
+        status: "ACTIVE",
+        isActive: true,
+        currentStage: item.currentStage,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ]);
+    setIsReassignModalOpen(true);
+  };
+
   // Organization-wide Headcount Metrics
   const activeEmployeeCount = employees.filter((e) => e.isActive).length;
   const managerCount = employees.filter(
     (e) => e.role === "MANAGER" && e.isActive,
+  ).length;
+  const teamLeaderCount = employees.filter(
+    (e) => e.role === "TEAM_LEADER" && e.isActive,
   ).length;
   const activeSalesCount = employees.filter(
     (e) => e.role === "SALES" && e.isActive,
@@ -109,7 +240,11 @@ export const AdminDashboardPage: React.FC = () => {
   const completedDealCount =
     summary?.completedDealsCount ?? summary?.stageBreakdown?.dealDone ?? 0;
   const rejectedLeadCount = summary?.rejectedCount ?? 0;
-  const dealLostCount = summary?.dealLostCount ?? 0;
+  const dealLostCount = summary?.dealLostCount ?? followUpSchedule.outcomesSummary?.dealLost ?? 0;
+  const negotiationCount = summary?.negotiationCount ?? followUpSchedule.outcomesSummary?.negotiation ?? 0;
+  const bookedOuterSideCount =
+    summary?.bookedOuterSideCount ?? followUpSchedule.outcomesSummary?.bookedOuterSide ?? 0;
+  const overdueFollowUpCount = followUpSchedule.counts?.pending ?? pendingFollowUpCount;
   const explicitRejectedCount = summary?.explicitRejectedCount ?? Math.max(0, rejectedLeadCount - dealLostCount);
 
   // Leads Grouped by Stage
@@ -157,7 +292,10 @@ export const AdminDashboardPage: React.FC = () => {
                 className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`}
               />
             }
-            onClick={fetchDashboardData}
+            onClick={() => {
+              fetchDashboardData();
+              void refreshQualification();
+            }}
             disabled={isLoading}
           >
             Refresh
@@ -189,9 +327,17 @@ export const AdminDashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {isLoading ? (
+      {error && summary && (
+        <ErrorState
+          title="Failed to Refresh Overview Data"
+          message={error}
+          onRetry={fetchDashboardData}
+        />
+      )}
+
+      {isLoading && !summary ? (
         <LoadingState message="Aggregating live organization-wide intelligence..." />
-      ) : error ? (
+      ) : error && !summary ? (
         <ErrorState
           title="Failed to Load Overview Data"
           message={error}
@@ -218,7 +364,7 @@ export const AdminDashboardPage: React.FC = () => {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
               <MetricCard
                 title="Active Employees"
                 subtitle="Authorized Staff"
@@ -240,6 +386,17 @@ export const AdminDashboardPage: React.FC = () => {
                 isMockData={false}
                 ariaLabel="View managers in employee directory"
                 onClick={() => navigate("/admin/employees?role=MANAGER")}
+              />
+              <MetricCard
+                title="Team Leaders"
+                subtitle="Sales Squad Leads"
+                value={teamLeaderCount}
+                badgeText="Team Lead Role"
+                badgeType="info"
+                icon={<Users className="h-5 w-5 text-amber-600" />}
+                isMockData={false}
+                ariaLabel="View team leaders in employee directory"
+                onClick={() => navigate("/admin/employees?role=TEAM_LEADER")}
               />
               <MetricCard
                 title="Active Sales Agents"
@@ -511,39 +668,90 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
 
           {/* Section 4: Pending Follow-up Breakdown Table */}
-          {summary?.pendingStages && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between px-1">
-                <div className="flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-brand-primary" />
-                  <h3 className="text-xs font-bold text-content-subtle uppercase tracking-wider">
-                    Organization-wide Pending Activity Backlog
-                  </h3>
-                </div>
-                <span className="text-[11px] text-content-muted">
-                  Overdue or Due Today
-                </span>
-              </div>
-              <PendingFollowUpTable
-                data={{
-                  title: "Pending Follow-up Backlog",
-                  subtitle:
-                    "Stage-wise incomplete tasks across all sales agents",
-                  badgeText:
-                    pendingFollowUpCount === 0
-                      ? "Caught Up"
-                      : `${pendingFollowUpCount} Pending`,
-                  stages: summary.pendingStages,
-                }}
-              />
+          
+        </>
+      )}
+
+      {/* Section 4A: Organization Simplified Follow-up & Outcome Visibility */}
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <button
+            type="button"
+            onClick={() => navigate("/leads?tab=active&outcome=NEGOTIATION")}
+            className="p-3.5 rounded-xl bg-violet-50/70 border border-violet-200 hover:border-violet-400 text-left transition-all cursor-pointer"
+          >
+            <div className="flex items-center justify-between text-xs font-bold text-violet-800">
+              <span>In Negotiation</span>
+              <Handshake className="w-4 h-4 text-violet-600" />
             </div>
-          )}
+            <div className="text-2xl font-extrabold text-violet-950 mt-1">{negotiationCount}</div>
+            <p className="text-[11px] text-violet-700 mt-0.5">Org-wide active commercial negotiations</p>
+          </button>
 
-          {/* Section 4B: Daily Work & Call Accountability */}
-          <TeamActivityAccountabilityPanel viewerRole="ADMIN" />
+          <button
+            type="button"
+            onClick={() => navigate("/leads?tab=rejected&closureType=DEAL_LOST")}
+            className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 hover:border-amber-400 text-left transition-all cursor-pointer"
+          >
+            <div className="flex items-center justify-between text-xs font-bold text-amber-800">
+              <span>Deal Lost</span>
+              <AlertTriangle className="w-4 h-4 text-amber-600" />
+            </div>
+            <div className="text-2xl font-extrabold text-amber-950 mt-1">{dealLostCount}</div>
+            <p className="text-[11px] text-amber-700 mt-0.5">Lost late-stage opportunities</p>
+          </button>
 
-          {/* Section 5: Quick Administration Navigation */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+          <button
+            type="button"
+            onClick={() => navigate("/leads?tab=rejected&closureType=BOOKED_OUTER_SIDE")}
+            className="p-3.5 rounded-xl bg-yellow-50/80 border border-yellow-300 hover:border-yellow-500 text-left transition-all cursor-pointer"
+          >
+            <div className="flex items-center justify-between text-xs font-bold text-yellow-900">
+              <span>Booked in Outer Side</span>
+              <XCircle className="w-4 h-4 text-yellow-700" />
+            </div>
+            <div className="text-2xl font-extrabold text-yellow-950 mt-1">{bookedOuterSideCount}</div>
+            <p className="text-[11px] text-yellow-800 mt-0.5">Booked outside company inventory</p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate("/follow-ups/pending")}
+            className="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200 hover:border-rose-400 text-left transition-all cursor-pointer"
+          >
+            <div className="flex items-center justify-between text-xs font-bold text-rose-800">
+              <span>Overdue Follow-ups</span>
+              <Clock className="w-4 h-4 text-rose-600" />
+            </div>
+            <div className="text-2xl font-extrabold text-rose-950 mt-1">{overdueFollowUpCount}</div>
+            <p className="text-[11px] text-rose-700 mt-0.5">Overdue scheduled follow-ups</p>
+          </button>
+        </div>
+
+        <SalesFollowUpManager
+          schedule={followUpSchedule}
+          isLoading={isLoading}
+          viewerRole="ADMIN"
+          classificationMode="manager_activity"
+          onReassignClick={handleOpenQuickReassign}
+          onRefresh={fetchDashboardData}
+        />
+      </div>
+
+      {/* Section 4A2: Focused Lead Qualification Matrix (10%–100% | Hot Leads & Poss Leads) */}
+      <LeadQualificationMatrix
+        overview={qualificationOverview}
+        isLoading={isLoadingQualification}
+        error={qualificationError}
+        onRetry={() => void refreshQualification()}
+        className="mb-0"
+      />
+
+      {/* Section 4B: Daily Work & Call Accountability (loads independently in parallel) */}
+      <TeamActivityAccountabilityPanel viewerRole="ADMIN" />
+
+      {/* Section 5: Quick Administration Navigation */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
             <Card
               className="p-4 hover:border-brand-primary transition-colors cursor-pointer group"
               onClick={() => navigate("/admin/employees")}
@@ -558,8 +766,8 @@ export const AdminDashboardPage: React.FC = () => {
                 Employee Management
               </h4>
               <p className="text-xs text-content-muted">
-                Provision Managers and Sales Agents, edit details, assign
-                supervisors, and manage access.
+                Provision Managers, Team Leaders, and Sales Agents, edit details,
+                assign supervisors, and manage access.
               </p>
             </Card>
 
@@ -600,9 +808,7 @@ export const AdminDashboardPage: React.FC = () => {
                 unit sizes and final deal pricing.
               </p>
             </Card>
-          </div>
-        </>
-      )}
+      </div>
 
       {/* New Enquiry Modal */}
       <NewEnquiryModal
@@ -619,6 +825,21 @@ export const AdminDashboardPage: React.FC = () => {
         isOpen={isPropertyMappingModalOpen}
         onClose={() => setIsPropertyMappingModalOpen(false)}
       />
+
+      {/* Reassign Lead Modal */}
+      {currentUser && (
+        <AssignLeadModal
+          isOpen={isReassignModalOpen}
+          onClose={() => {
+            setIsReassignModalOpen(false);
+            setReassignTargetLeads([]);
+          }}
+          selectedLeads={reassignTargetLeads}
+          currentUser={currentUser}
+          isReassignment={true}
+          onSuccess={fetchDashboardData}
+        />
+      )}
     </div>
   );
 };

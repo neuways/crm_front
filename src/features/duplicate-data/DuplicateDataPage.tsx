@@ -22,6 +22,7 @@ import { UserProfile } from '../../types/auth.types.js';
 import { enquiryService } from '../../services/enquiry.service.js';
 import { DuplicateRecordItem } from '../../types/enquiry.types.js';
 import { Button } from '../../components/ui/Button.js';
+import { LeadHierarchyDisplay } from '../../components/ui/LeadHierarchyDisplay.js';
 
 interface OutletContextType {
   currentUser: UserProfile;
@@ -102,7 +103,7 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
     if (currentUser?.role === 'ADMIN') {
       return 'Company-wide duplicate records across all teams, including manual entries and bulk uploads.';
     }
-    if (currentUser?.role === 'MANAGER') {
+    if (currentUser?.role === 'MANAGER' || currentUser?.role === 'TEAM_LEADER') {
       return 'Duplicate records belonging only to your team members.';
     }
     return 'Duplicate records scoped strictly to your assigned leads.';
@@ -112,7 +113,7 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
     if (currentUser?.role === 'ADMIN') {
       return { label: 'Company-Wide Scope', className: 'bg-purple-50 text-purple-700 border-purple-200' };
     }
-    if (currentUser?.role === 'MANAGER') {
+    if (currentUser?.role === 'MANAGER' || currentUser?.role === 'TEAM_LEADER') {
       return { label: 'My Team Scope', className: 'bg-blue-50 text-blue-700 border-blue-200' };
     }
     return { label: 'My Leads Scope', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
@@ -398,17 +399,14 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
                         </div>
                       </td>
 
-                      {/* Lead Owner */}
+                      {/* Lead Owner & Reporting Hierarchy */}
                       <td className="py-3 px-4 whitespace-nowrap">
                         {item.previousEnquiry.assignedTo ? (
-                          <div>
-                            <div className="font-semibold text-content-primary">
-                              {item.previousEnquiry.assignedTo.name}
-                            </div>
-                            <div className="text-[10px] text-content-muted">
-                              {item.previousEnquiry.assignedTo.role}
-                            </div>
-                          </div>
+                          <LeadHierarchyDisplay
+                            lead={item.previousEnquiry}
+                            variant="stacked"
+                            unassignedText="Unassigned"
+                          />
                         ) : (
                           <span className="text-content-muted italic">Unassigned</span>
                         )}

@@ -25,10 +25,17 @@ import {
 import { getFollowUpOutcomeMeta } from '../../../utils/followUpOutcome.js';
 
 export interface TeamActivityAccountabilityPanelProps {
-  viewerRole: 'ADMIN' | 'MANAGER';
+  viewerRole: 'ADMIN' | 'MANAGER' | 'TEAM_LEADER';
   title?: string;
   subtitle?: string;
+  initialReportData?: {
+    employees: EmployeeWorkSummary[];
+    managers?: Array<{ id: string; name: string }>;
+    summary?: TeamActivityReportSummary | null;
+  };
 }
+
+const EMPLOYEES_PER_PAGE = 5;
 
 const PERIOD_OPTIONS: Array<{ value: ReportPeriod; label: string }> = [
   { value: 'today', label: 'Today' },
@@ -42,18 +49,26 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
   viewerRole,
   title = 'Team Work & Call Accountability',
   subtitle = 'Live per-employee call attempts, follow-up outcomes, pipeline conversions, and idle tracking',
+  initialReportData,
 }) => {
   const navigate = useNavigate();
   const [period, setPeriod] = useState<ReportPeriod>('today');
   const [startDate, setStartDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [endDate, setEndDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [managerFilter, setManagerFilter] = useState<string>('ALL');
-  const [roleFilter, setRoleFilter] = useState<'ALL' | 'SALES' | 'MANAGER'>('ALL');
+  const [roleFilter, setRoleFilter] = useState<'ALL' | 'SALES' | 'TEAM_LEADER' | 'MANAGER'>('ALL');
+  const [currentPage, setCurrentPage] = useState<number>(1);
 
-  const [employees, setEmployees] = useState<EmployeeWorkSummary[]>([]);
-  const [managers, setManagers] = useState<Array<{ id: string; name: string }>>([]);
-  const [summary, setSummary] = useState<TeamActivityReportSummary | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [employees, setEmployees] = useState<EmployeeWorkSummary[]>(
+    () => initialReportData?.employees || []
+  );
+  const [managers, setManagers] = useState<Array<{ id: string; name: string }>>(
+    () => initialReportData?.managers || []
+  );
+  const [summary, setSummary] = useState<TeamActivityReportSummary | null>(
+    () => initialReportData?.summary ?? null
+  );
+  const [isLoading, setIsLoading] = useState<boolean>(() => !initialReportData);
   const [error, setError] = useState<string | null>(null);
   const [isSubmittingReport, setIsSubmittingReport] = useState<boolean>(false);
 
@@ -150,6 +165,13 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
       ? employees.filter((e) => e.role === roleFilter)
       : employees;
 
+  const totalEmployees = filteredEmployees.length;
+  const totalPages = Math.max(1, Math.ceil(totalEmployees / EMPLOYEES_PER_PAGE));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const startIndex = (safeCurrentPage - 1) * EMPLOYEES_PER_PAGE;
+  const endIndex = Math.min(startIndex + EMPLOYEES_PER_PAGE, totalEmployees);
+  const visibleEmployees = filteredEmployees.slice(startIndex, endIndex);
+
   const getActivityStatusBadge = (status: EmployeeWorkSummary['activityStatus']) => {
     if (status === 'ACTIVE_TODAY') {
       return {
@@ -184,7 +206,12 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
     });
   };
 
-  const targetActivitiesRoute = viewerRole === 'MANAGER' ? '/manager/activities' : '/admin/activities';
+  const targetActivitiesRoute =
+    viewerRole === 'TEAM_LEADER'
+      ? '/team-leader/activities'
+      : viewerRole === 'MANAGER'
+      ? '/manager/activities'
+      : '/admin/activities';
 
   return (
     <>
@@ -213,7 +240,10 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
                 <button
                   key={opt.value}
                   type="button"
-                  onClick={() => setPeriod(opt.value)}
+                  onClick={() => {
+                    setPeriod(opt.value);
+                    setCurrentPage(1);
+                  }}
                   className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                     period === opt.value
                       ? 'bg-brand-primary text-white shadow-xs'
@@ -225,7 +255,7 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
               ))}
             </div>
 
-            {viewerRole === 'MANAGER' && (
+            {(viewerRole === 'MANAGER' || viewerRole === 'TEAM_LEADER') && (
               <Button
                 size="sm"
                 variant="primary"
@@ -258,14 +288,20 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
                 <input
                   type="date"
                   value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
+                  onChange={(e) => {
+                    setStartDate(e.target.value);
+                    setCurrentPage(1);
+                  }}
                   className="px-2 py-1 bg-white border border-edge rounded text-xs"
                 />
                 <span className="text-content-muted">to</span>
                 <input
                   type="date"
                   value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
+                  onChange={(e) => {
+                    setEndDate(e.target.value);
+                    setCurrentPage(1);
+                  }}
                   className="px-2 py-1 bg-white border border-edge rounded text-xs"
                 />
               </div>
@@ -277,11 +313,15 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
                   <span className="font-semibold text-content-secondary">Role:</span>
                   <select
                     value={roleFilter}
-                    onChange={(e) => setRoleFilter(e.target.value as any)}
+                    onChange={(e) => {
+                      setRoleFilter(e.target.value as any);
+                      setCurrentPage(1);
+                    }}
                     className="px-2.5 py-1 bg-white border border-edge rounded text-xs font-semibold"
                   >
-                    <option value="ALL">All Managers &amp; Sales</option>
+                    <option value="ALL">All Roles</option>
                     <option value="SALES">Sales Agents Only</option>
+                    <option value="TEAM_LEADER">Team Leaders Only</option>
                     <option value="MANAGER">Managers Only</option>
                   </select>
                 </div>
@@ -291,7 +331,10 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
                     <span className="font-semibold text-content-secondary">Team / Manager:</span>
                     <select
                       value={managerFilter}
-                      onChange={(e) => setManagerFilter(e.target.value)}
+                      onChange={(e) => {
+                        setManagerFilter(e.target.value);
+                        setCurrentPage(1);
+                      }}
                       className="px-2.5 py-1 bg-white border border-edge rounded text-xs font-semibold"
                     >
                       <option value="ALL">All Organization Teams</option>
@@ -354,28 +397,31 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
             No matching employees found for the selected filter.
           </div>
         ) : (
-          <div className="overflow-x-auto custom-scrollbar">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-surface-table-header border-b border-edge text-[10px] font-bold text-content-muted uppercase tracking-wider">
-                  <th className="py-3 pl-6 pr-3 min-w-[180px]">Employee</th>
-                  <th className="py-3 px-2.5 text-center">Calls</th>
-                  <th className="py-3 px-2.5 text-center">Connected</th>
-                  <th className="py-3 px-2.5 text-center">No Ans / Busy</th>
-                  <th className="py-3 px-2.5 text-center">Switched Off</th>
-                  <th className="py-3 px-2.5 text-center">Callbacks</th>
-                  <th className="py-3 px-2.5 text-center">Meetings</th>
-                  <th className="py-3 px-2.5 text-center">Site Visits</th>
-                  <th className="py-3 px-2.5 text-center">Deals</th>
-                  <th className="py-3 px-2.5 text-center">Overdue</th>
-                  <th className="py-3 px-3 min-w-[175px]">Activity Status</th>
-                  <th className="py-3 pl-2.5 pr-6 text-right">Audit Log</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-edge-subtle">
-                {filteredEmployees.map((emp) => {
+          <>
+            <div className="overflow-x-auto custom-scrollbar">
+              <table className="w-full text-left border-collapse text-xs" data-testid="team-accountability-table">
+                <thead>
+                  <tr className="bg-surface-table-header border-b border-edge text-[10px] font-bold text-content-muted uppercase tracking-wider">
+                    <th className="py-3 pl-6 pr-3 min-w-[180px]">Employee</th>
+                    <th className="py-3 px-2.5 text-center">Calls</th>
+                    <th className="py-3 px-2.5 text-center">Connected</th>
+                    <th className="py-3 px-2.5 text-center">No Ans / Busy</th>
+                    <th className="py-3 px-2.5 text-center">Switched Off</th>
+                    <th className="py-3 px-2.5 text-center">Callbacks</th>
+                    <th className="py-3 px-2.5 text-center">Meetings</th>
+                    <th className="py-3 px-2.5 text-center">Site Visits</th>
+                    <th className="py-3 px-2.5 text-center">Deals</th>
+                    <th className="py-3 px-2.5 text-center">Overdue</th>
+                    <th className="py-3 px-3 min-w-[175px]">Activity Status</th>
+                    <th className="py-3 pl-2.5 pr-6 text-right">Audit Log</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-edge-subtle">
+                  {visibleEmployees.map((emp) => {
                   const statusBadge = getActivityStatusBadge(emp.activityStatus);
-                  const totalMeetings = emp.meetingsScheduledCount + emp.meetingsCompletedCount + emp.meetingAgreedCount;
+                  const totalMeetings =
+                    emp.meetingsCount ??
+                    emp.meetingsScheduledCount + emp.meetingsCompletedCount + emp.meetingAgreedCount;
                   return (
                     <tr key={emp.employeeId} className="hover:bg-surface-table-hover transition-colors">
                       <td className="py-3 pl-6 pr-3">
@@ -385,14 +431,22 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
                             className={`text-[9px] font-bold uppercase px-1.5 py-0.2 rounded border ${
                               emp.role === 'MANAGER'
                                 ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                : emp.role === 'TEAM_LEADER'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
                                 : 'bg-sky-50 text-sky-700 border-sky-200'
                             }`}
                           >
-                            {emp.role}
+                            {emp.role === 'TEAM_LEADER' ? 'TEAM LEADER' : emp.role}
                           </span>
                         </div>
                         <div className="text-[11px] text-content-muted mt-0.5">
-                          {emp.managerName ? `Reports to ${emp.managerName}` : emp.role === 'MANAGER' ? 'Team Supervisor' : 'Direct Admin'}
+                          {emp.managerName
+                            ? `Reports to ${emp.managerName}`
+                            : emp.role === 'MANAGER'
+                            ? 'Team Supervisor'
+                            : emp.role === 'TEAM_LEADER'
+                            ? 'Team Leader'
+                            : 'Direct Admin'}
                         </div>
                       </td>
                       <td className="py-3 px-2.5 text-center font-extrabold text-brand-primary">
@@ -460,9 +514,44 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
                     </tr>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
+                </tbody>
+              </table>
+            </div>
+            {totalPages > 1 && (
+              <div
+                data-testid="team-accountability-pagination"
+                className="px-5 sm:px-6 py-3 border-t border-edge bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+              >
+                <span className="text-content-muted">
+                  Showing <strong className="text-content-primary">{startIndex + 1}</strong>–
+                  <strong className="text-content-primary">{endIndex}</strong> of{' '}
+                  <strong className="text-content-primary">{totalEmployees}</strong> employees
+                  {' · '}Page <strong className="text-content-primary">{safeCurrentPage}</strong> of{' '}
+                  <strong className="text-content-primary">{totalPages}</strong>
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={safeCurrentPage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    data-testid="team-accountability-prev-btn"
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={safeCurrentPage >= totalPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    data-testid="team-accountability-next-btn"
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </Card>
 

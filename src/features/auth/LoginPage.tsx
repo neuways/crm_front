@@ -30,15 +30,24 @@ export const LoginPage: React.FC = () => {
     // Validate if fromLocation is authorized for the authenticated role
     const isSales = role === 'SALES';
     const isManager = role === 'MANAGER';
+    const isTeamLeader = role === 'TEAM_LEADER';
 
-    const isRestrictedForSales = fromLocation?.startsWith('/manager') || fromLocation?.startsWith('/admin');
-    const isRestrictedForManager = fromLocation?.startsWith('/admin');
+    const isRestrictedForSales =
+      fromLocation?.startsWith('/manager') ||
+      fromLocation?.startsWith('/team-leader') ||
+      fromLocation?.startsWith('/admin');
+    const isRestrictedForManager =
+      fromLocation?.startsWith('/admin') || fromLocation?.startsWith('/team-leader');
+    const isRestrictedForTeamLeader =
+      fromLocation?.startsWith('/admin') || fromLocation?.startsWith('/manager');
 
     if (fromLocation && fromLocation !== '/login' && fromLocation !== '/') {
       if (isSales && isRestrictedForSales) {
         navigate('/sales/dashboard', { replace: true });
       } else if (isManager && isRestrictedForManager) {
         navigate('/manager/dashboard', { replace: true });
+      } else if (isTeamLeader && isRestrictedForTeamLeader) {
+        navigate('/team-leader/dashboard', { replace: true });
       } else {
         navigate(fromLocation, { replace: true });
       }
@@ -46,6 +55,8 @@ export const LoginPage: React.FC = () => {
       navigate('/sales/dashboard', { replace: true });
     } else if (role === 'MANAGER') {
       navigate('/manager/dashboard', { replace: true });
+    } else if (role === 'TEAM_LEADER') {
+      navigate('/team-leader/dashboard', { replace: true });
     } else if (role === 'ADMIN') {
       navigate('/admin/dashboard', { replace: true });
     } else {
@@ -199,7 +210,7 @@ export const LoginPage: React.FC = () => {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="agent@nueways.com"
+                  placeholder="agent@neuways.com"
                   className="block w-full pl-9 pr-3 py-2 bg-surface-subtle/50 focus:bg-surface-card border border-edge rounded-lg text-sm text-content-primary placeholder:text-content-subtle focus:outline-none focus:ring-2 focus:ring-brand-primary focus:border-brand-primary transition-colors"
                 />
               </div>

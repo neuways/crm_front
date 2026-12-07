@@ -1,4 +1,9 @@
-import { FollowUpOutcome } from '../../../types/enquiry.types.js';
+import {
+  FollowUpOutcome,
+  IDealDone,
+  IJourneyMilestoneRecord,
+  INegotiationDetails,
+} from '../../../types/enquiry.types.js';
 
 /**
  * Sales Dashboard Data Contracts
@@ -24,8 +29,11 @@ export interface NewLeadItem {
   initials: string;
   avatarColor: string;
   mobile: string;
+  rawMobile?: string;
+  normalizedMobile?: string;
   price: string;
   remark: string;
+  enquiryRemark?: string;
   isMockData: boolean;
   createdAt?: string;
   updatedAt?: string;
@@ -36,12 +44,27 @@ export interface NewLeadItem {
     managerName?: string | null;
     managerId?: string | { id?: string; _id?: string; name?: string; role?: string } | null;
   } | null;
+  isAssignmentLocked?: boolean;
+  reportingHierarchy?: {
+    assignedUserRole?: string | null;
+    salesAgent: { id: string; name: string; role: string } | null;
+    teamLeader: { id: string; name: string; role: string } | null;
+    manager: { id: string; name: string; role: string } | null;
+  };
+  assignedBy?: string | null;
+  assignedAt?: string | null;
+  createdById?: string | null;
   status?: 'ACTIVE' | 'CLOSED';
   currentStage?: 'FOLLOW_UP' | 'MEETING_PLAN' | 'SITE_VISIT_PLAN' | 'DEAL_DONE';
   nextFollowUpDate?: string;
   nextFollowUpTime?: string;
   lastFollowUpOutcome?: FollowUpOutcome;
   lastFollowUpAt?: string;
+  journeyProgress?: number;
+  journeyProgressStage?: string;
+  journeyMilestones?: IJourneyMilestoneRecord[];
+  negotiation?: INegotiationDetails;
+  dealDone?: IDealDone;
   projectName?: string;
   isDoNotContact?: boolean;
 }
@@ -98,5 +121,7 @@ export interface LeadQualificationMatrix {
     decisionMaker?: string;
     needClarity?: string;
     notes?: string;
+    journeyProgress?: number;
+    journeyProgressStage?: string;
   }>;
 }
