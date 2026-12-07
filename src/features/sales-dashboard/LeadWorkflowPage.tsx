@@ -36,7 +36,6 @@ import { LeadHierarchyDisplay } from '../../components/ui/LeadHierarchyDisplay.j
 import {
   IEnquiry,
   ActiveManagerSummary,
-  FollowUpOutcome,
   PREDEFINED_REJECTION_REASONS,
   DEAL_LOST_REASONS,
   DNC_ACTIVATION_REASONS,

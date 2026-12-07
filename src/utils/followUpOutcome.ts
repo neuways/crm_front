@@ -1,6 +1,7 @@
 import {
   FollowUpOutcome,
   IEnquiry,
+  IJourneyMilestoneRecord,
   JourneyMilestoneKey,
   WorkflowStage,
 } from '../types/enquiry.types.js';
@@ -199,6 +200,20 @@ const JOURNEY_PERCENTAGES_BY_MILESTONE: Array<{
   { key: 'DEAL_DONE', label: 'Deal Done', percentage: 100 },
 ];
 
+export function buildJourneyMilestoneRecord(
+  outcome: FollowUpOutcome,
+  completedAt: string = new Date().toISOString()
+): IJourneyMilestoneRecord | null {
+  const milestoneDef = JOURNEY_PERCENTAGES_BY_MILESTONE.find((m) => m.key === outcome);
+  if (!milestoneDef) return null;
+  return {
+    key: milestoneDef.key,
+    label: FOLLOW_UP_OUTCOME_META[outcome]?.popupLabel || milestoneDef.label,
+    percentage: milestoneDef.percentage,
+    completedAt,
+  };
+}
+
 export type OutcomeStageRole =
   | 'COMPLETED_LOCKED'
   | 'NEXT_ELIGIBLE'
@@ -220,36 +235,45 @@ export interface StageWiseOutcomeState {
   getOutcomeRole: (code: FollowUpOutcome) => OutcomeStageRole;
 }
 
+export type StageWiseOutcomeLeadInput = Omit<
+  Partial<IEnquiry>,
+  | 'assignedTo'
+  | 'lastFollowUpOutcome'
+  | 'journeyMilestones'
+  | 'negotiation'
+  | 'dealDone'
+> & {
+  lastFollowUpOutcome?: FollowUpOutcome | string | null;
+  lastFollowUpAt?: string;
+  journeyProgress?: number;
+  journeyProgressStage?: string;
+  journeyProgressUpdatedAt?: string;
+  journeyMilestones?: Array<{
+    key: JourneyMilestoneKey;
+    label?: string;
+    percentage?: number;
+    completedAt?: string;
+    completedByName?: string;
+  }>;
+  negotiation?: {
+    quotedPrice?: number;
+    customerOfferedPrice?: number;
+    finalNegotiatedAmount?: number;
+    paymentTerms?: string;
+    remarks?: string;
+    updatedByName?: string;
+    updatedAt?: string;
+  };
+  dealDone?: {
+    isConfirmed?: boolean;
+    confirmedAt?: string;
+  };
+  assignedTo?: string | { id?: string; _id?: string; name?: string } | null;
+  assignedToName?: string;
+};
+
 export function deriveStageWiseOutcomeState(
-  lead?: Partial<IEnquiry> & {
-    lastFollowUpOutcome?: string | null;
-    lastFollowUpAt?: string;
-    journeyProgress?: number;
-    journeyProgressStage?: string;
-    journeyProgressUpdatedAt?: string;
-    journeyMilestones?: Array<{
-      key: JourneyMilestoneKey;
-      label?: string;
-      percentage?: number;
-      completedAt?: string;
-      completedByName?: string;
-    }>;
-    negotiation?: {
-      quotedPrice?: number;
-      customerOfferedPrice?: number;
-      finalNegotiatedAmount?: number;
-      paymentTerms?: string;
-      remarks?: string;
-      updatedByName?: string;
-      updatedAt?: string;
-    };
-    dealDone?: {
-      isConfirmed?: boolean;
-      confirmedAt?: string;
-    };
-    assignedTo?: any;
-    assignedToName?: string;
-  } | null
+  lead?: StageWiseOutcomeLeadInput | null
 ): StageWiseOutcomeState {
   const completedRecordsMap = new Map<FollowUpOutcome, CompletedMilestoneMeta>();
   const savedRecords = Array.isArray(lead?.journeyMilestones) ? lead!.journeyMilestones! : [];

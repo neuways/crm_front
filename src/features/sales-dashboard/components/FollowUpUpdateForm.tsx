@@ -31,6 +31,7 @@ import {
   FOLLOW_UP_OUTCOME_META,
   QUICK_ACTIVITY_OUTCOMES,
   LEAD_JOURNEY_OUTCOME_SEQUENCE,
+  buildJourneyMilestoneRecord,
   deriveStageWiseOutcomeState,
 } from '../../../utils/followUpOutcome.js';
 
@@ -540,6 +541,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
       }
 
       const updatedLead = res.data?.enquiry;
+      const fallbackMilestone = !updatedLead ? buildJourneyMilestoneRecord(outcome) : null;
       const nextSnapshot: NewLeadItem = updatedLead
         ? {
             ...leadSnapshot,
@@ -577,17 +579,13 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                   },
                 }
               : {}),
-            ...(LEAD_JOURNEY_OUTCOME_SEQUENCE.includes(outcome) && outcome !== 'NEGOTIATION'
+            ...(fallbackMilestone
               ? {
                   journeyMilestones: [
                     ...(Array.isArray(leadSnapshot.journeyMilestones)
                       ? leadSnapshot.journeyMilestones
                       : []),
-                    {
-                      key: outcome as any,
-                      label: FOLLOW_UP_OUTCOME_META[outcome]?.popupLabel || outcome,
-                      completedAt: new Date().toISOString(),
-                    },
+                    fallbackMilestone,
                   ],
                 }
               : {}),

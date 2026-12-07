@@ -256,7 +256,8 @@ export interface IEnquiry {
         reportingManagerName?: string | null;
         directSupervisorName?: string | null;
         directSupervisorRole?: string | null;
-      };
+      }
+    | null;
   reportingHierarchy?: {
     assignedUserRole?: string | null;
     salesAgent: { id: string; name: string; role: string } | null;
