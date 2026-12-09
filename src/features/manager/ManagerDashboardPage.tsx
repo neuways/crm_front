@@ -586,7 +586,7 @@ export const ManagerDashboardPage: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <Layers className="w-4 h-4 text-brand-primary shrink-0" />
                   <h2 className="text-sm sm:text-base font-bold text-content-primary">
-                    4-Stage Pipeline Workload
+                    Stage Pipeline 
                   </h2>
                 </div>
                 <p className="text-xs text-content-muted mt-0.5">
@@ -606,28 +606,7 @@ export const ManagerDashboardPage: React.FC = () => {
             </div>
 
             {/* Progress Bar Distribution */}
-            <div className="mb-4 sm:mb-5 flex h-1.5 rounded-full overflow-hidden bg-slate-100">
-              <div
-                style={{ width: `${pctFollowUp}%` }}
-                className="bg-blue-500 transition-all duration-300"
-                title={`Stage 01 Follow-up: ${stageFollowUp} (${pctFollowUp}%)`}
-              />
-              <div
-                style={{ width: `${pctMeeting}%` }}
-                className="bg-purple-500 transition-all duration-300"
-                title={`Stage 02 Meeting Plan: ${stageMeetingPlan} (${pctMeeting}%)`}
-              />
-              <div
-                style={{ width: `${pctSiteVisit}%` }}
-                className="bg-amber-500 transition-all duration-300"
-                title={`Stage 03 Site Visit Plan: ${stageSiteVisitPlan} (${pctSiteVisit}%)`}
-              />
-              <div
-                style={{ width: `${pctDealDone}%` }}
-                className="bg-emerald-500 transition-all duration-300"
-                title={`Stage 04 Deal Done: ${stageDealDone} (${pctDealDone}%)`}
-              />
-            </div>
+            
 
             {/* Stage Detail Grid */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -646,10 +625,10 @@ export const ManagerDashboardPage: React.FC = () => {
                 className="min-w-0 min-h-[40px] p-3.5 sm:p-5 rounded-xl border border-blue-100 bg-blue-50/40 hover:bg-blue-50 hover:border-blue-300 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 transition-all cursor-pointer group"
               >
                 <div className="flex items-center justify-between gap-1 text-xs text-blue-700 font-bold mb-1">
-                  <span className="truncate">01. Follow-up</span>
+                  <span className="truncate"> Follow-up</span>
                   <div className="flex items-center gap-1 shrink-0">
                     <ArrowUpRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all hidden sm:block" />
-                    <span className="text-[10px] px-1.5 py-0.5 bg-blue-100 rounded-full">{pctFollowUp}%</span>
+                    
                   </div>
                 </div>
                 <div className="text-xl sm:text-2xl font-extrabold text-blue-900">{stageFollowUp}</div>
@@ -671,10 +650,10 @@ export const ManagerDashboardPage: React.FC = () => {
                 className="min-w-0 min-h-[40px] p-3.5 sm:p-5 rounded-xl border border-purple-100 bg-purple-50/40 hover:bg-purple-50 hover:border-purple-300 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 transition-all cursor-pointer group"
               >
                 <div className="flex items-center justify-between gap-1 text-xs text-purple-700 font-bold mb-1">
-                  <span className="truncate">02. Meeting Plan</span>
+                  <span className="truncate"> Meeting Plan</span>
                   <div className="flex items-center gap-1 shrink-0">
                     <ArrowUpRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all hidden sm:block" />
-                    <span className="text-[10px] px-1.5 py-0.5 bg-purple-100 rounded-full">{pctMeeting}%</span>
+                    
                   </div>
                 </div>
                 <div className="text-xl sm:text-2xl font-extrabold text-purple-900">{stageMeetingPlan}</div>
@@ -698,10 +677,10 @@ export const ManagerDashboardPage: React.FC = () => {
                 className="min-w-0 min-h-[40px] p-3.5 sm:p-5 rounded-xl border border-amber-100 bg-amber-50/40 hover:bg-amber-50 hover:border-amber-300 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 transition-all cursor-pointer group"
               >
                 <div className="flex items-center justify-between gap-1 text-xs text-amber-700 font-bold mb-1">
-                  <span className="truncate">03. Site Visit Plan</span>
+                  <span className="truncate"> Site Visit Plan</span>
                   <div className="flex items-center gap-1 shrink-0">
                     <ArrowUpRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all hidden sm:block" />
-                    <span className="text-[10px] px-1.5 py-0.5 bg-amber-100 rounded-full">{pctSiteVisit}%</span>
+                    
                   </div>
                 </div>
                 <div className="text-xl sm:text-2xl font-extrabold text-amber-900">{stageSiteVisitPlan}</div>
@@ -723,10 +702,10 @@ export const ManagerDashboardPage: React.FC = () => {
                 className="min-w-0 min-h-[40px] p-3.5 sm:p-5 rounded-xl border border-emerald-100 bg-emerald-50/40 hover:bg-emerald-50 hover:border-emerald-300 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 transition-all cursor-pointer group"
               >
                 <div className="flex items-center justify-between gap-1 text-xs text-emerald-700 font-bold mb-1">
-                  <span className="truncate">04. Deal Done</span>
+                  <span className="truncate">Deal Done</span>
                   <div className="flex items-center gap-1 shrink-0">
                     <ArrowUpRight className="h-3.5 w-3.5 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all hidden sm:block" />
-                    <span className="text-[10px] px-1.5 py-0.5 bg-emerald-100 rounded-full">{pctDealDone}%</span>
+                    
                   </div>
                 </div>
                 <div className="text-xl sm:text-2xl font-extrabold text-emerald-900">{stageDealDone}</div>
