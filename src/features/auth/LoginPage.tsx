@@ -8,24 +8,20 @@ import {
   AlertCircle,
   ShieldCheck,
 } from "lucide-react";
+
 import { useAuth } from "../../context/AuthContext.js";
 import { Button } from "../../components/ui/Button.js";
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, loginWithGoogle, isLoading, user } = useAuth();
+
+  const { login, isLoading, user } = useAuth();
 
   const [email, setEmail] = useState<string>("");
   const [password, setPassword] = useState<string>("");
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
-
-  const googleClientId =
-    typeof import.meta !== "undefined"
-      ? import.meta.env?.VITE_GOOGLE_CLIENT_ID
-      : undefined;
-  const isGoogleConfigured = Boolean(googleClientId);
 
   // Determine redirection destination after login
   const fromLocation = (location.state as any)?.from?.pathname;
@@ -43,9 +39,11 @@ export const LoginPage: React.FC = () => {
       fromLocation?.startsWith("/manager") ||
       fromLocation?.startsWith("/team-leader") ||
       fromLocation?.startsWith("/admin");
+
     const isRestrictedForManager =
       fromLocation?.startsWith("/admin") ||
       fromLocation?.startsWith("/team-leader");
+
     const isRestrictedForTeamLeader =
       fromLocation?.startsWith("/admin") ||
       fromLocation?.startsWith("/manager");
@@ -75,12 +73,14 @@ export const LoginPage: React.FC = () => {
 
   const validateForm = (): boolean => {
     const trimmedEmail = email.trim();
+
     if (!trimmedEmail) {
       setFormError("Email cannot be empty.");
       return false;
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
     if (!emailRegex.test(trimmedEmail)) {
       setFormError("Please enter a valid email address.");
       return false;
@@ -97,11 +97,15 @@ export const LoginPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
     if (!validateForm()) return;
 
     setFormError(null);
 
-    const result = await login({ email: email.trim(), password });
+    const result = await login({
+      email: email.trim(),
+      password,
+    });
 
     if (result.success) {
       handleAuthSuccess();
@@ -123,9 +127,11 @@ export const LoginPage: React.FC = () => {
             alt="Neuways CRM Logo"
             className="h-16 w-16 object-contain rounded-2xl shadow-sm mb-3"
           />
+
           <h1 className="text-xl sm:text-2xl font-black text-content-primary tracking-tight">
             Nueways CRM
           </h1>
+
           <span className="text-xs font-bold tracking-widest text-content-muted uppercase mt-0.5">
             Enterprise Real-Estate Sales
           </span>
@@ -137,6 +143,7 @@ export const LoginPage: React.FC = () => {
             <h2 className="text-lg font-bold text-content-primary">
               Sign In to Your Workspace
             </h2>
+
             <p className="text-xs text-content-muted mt-1 leading-relaxed">
               Enter your corporate employee credentials to access lead queues
               and pipeline activities.
@@ -163,10 +170,12 @@ export const LoginPage: React.FC = () => {
               >
                 Employee Email
               </label>
+
               <div className="relative rounded-lg shadow-xs">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-content-subtle">
                   <Mail className="h-4 w-4" />
                 </div>
+
                 <input
                   id="email"
                   name="email"
@@ -189,10 +198,12 @@ export const LoginPage: React.FC = () => {
               >
                 Password
               </label>
+
               <div className="relative rounded-lg shadow-xs">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-content-subtle">
                   <Lock className="h-4 w-4" />
                 </div>
+
                 <input
                   id="password"
                   name="password"
@@ -204,6 +215,7 @@ export const LoginPage: React.FC = () => {
                   placeholder="••••••••••••"
                   className="min-h-[40px] block w-full pl-9 pr-10 py-2 bg-surface-subtle/50 focus:bg-surface-card border border-edge rounded-lg text-sm text-content-primary placeholder:text-content-subtle focus:outline-none focus:ring-2 focus:ring-brand-primary focus:border-brand-primary transition-colors"
                 />
+
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
