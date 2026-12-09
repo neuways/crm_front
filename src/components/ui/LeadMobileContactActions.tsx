@@ -9,6 +9,7 @@ export interface LeadMobileContactActionsProps {
   normalizedMobile?: string | null;
   leadName?: string;
   className?: string;
+  triggerClassName?: string;
   defaultOpen?: boolean;
 }
 
@@ -37,6 +38,7 @@ export const LeadMobileContactActions: React.FC<LeadMobileContactActionsProps> =
   normalizedMobile,
   leadName,
   className = '',
+  triggerClassName = '',
   defaultOpen = false,
 }) => {
   const [isOpen, setIsOpen] = useState<boolean>(defaultOpen);
@@ -58,22 +60,32 @@ export const LeadMobileContactActions: React.FC<LeadMobileContactActionsProps> =
       const btn = triggerRef.current;
       if (!btn) return;
       const rect = btn.getBoundingClientRect();
+      const menuRect = menuRef.current?.getBoundingClientRect();
       const viewportW = window.innerWidth;
       const viewportH = window.innerHeight;
+      const edgePad = 12;
+
+      const measuredWidth = menuRect?.width || Math.min(POPOVER_WIDTH_PX, Math.max(140, viewportW - edgePad * 2));
+      const measuredHeight = menuRect?.height || ESTIMATED_POPOVER_HEIGHT_PX;
 
       const openUpward =
-        rect.bottom + ESTIMATED_POPOVER_HEIGHT_PX + 12 > viewportH &&
-        rect.top > ESTIMATED_POPOVER_HEIGHT_PX;
-      const top = openUpward
-        ? Math.max(8, rect.top - ESTIMATED_POPOVER_HEIGHT_PX - 6)
+        rect.bottom + measuredHeight + edgePad > viewportH &&
+        rect.top > measuredHeight + edgePad;
+      const rawTop = openUpward
+        ? rect.top - measuredHeight - 6
         : rect.bottom + 6;
+      const maxTop = Math.max(8, viewportH - measuredHeight - 8);
+      const top = Math.min(Math.max(8, rawTop), maxTop);
 
-      const maxLeft = Math.max(12, viewportW - POPOVER_WIDTH_PX - 12);
-      const left = Math.min(Math.max(12, rect.left), maxLeft);
+      const maxLeft = Math.max(edgePad, viewportW - measuredWidth - edgePad);
+      const left = Math.min(Math.max(edgePad, rect.left), maxLeft);
       setCoords({ top, left });
     };
 
     updatePosition();
+    const rafId = typeof window.requestAnimationFrame === 'function'
+      ? window.requestAnimationFrame(updatePosition)
+      : null;
 
     const handleOutside = (e: MouseEvent | TouchEvent) => {
       const target = e.target as Node | null;
@@ -92,7 +104,10 @@ export const LeadMobileContactActions: React.FC<LeadMobileContactActionsProps> =
       }
     };
 
-    const handleScrollOrResize = () => {
+    const handleScrollOrResize = (e?: Event) => {
+      if (e?.target instanceof Node && menuRef.current?.contains(e.target)) {
+        return;
+      }
       setIsOpen(false);
     };
 
@@ -103,6 +118,9 @@ export const LeadMobileContactActions: React.FC<LeadMobileContactActionsProps> =
     window.addEventListener('resize', handleScrollOrResize);
 
     return () => {
+      if (rafId !== null && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(rafId);
+      }
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('touchstart', handleOutside);
       window.removeEventListener('keydown', handleKeyDown);
@@ -119,10 +137,16 @@ export const LeadMobileContactActions: React.FC<LeadMobileContactActionsProps> =
       data-testid="lead-mobile-contact-popover"
       style={
         typeof document !== 'undefined'
-          ? { position: 'fixed', top: `${coords.top}px`, left: `${coords.left}px`, width: `${POPOVER_WIDTH_PX}px` }
+          ? {
+              position: 'fixed',
+              top: `${coords.top}px`,
+              left: `${coords.left}px`,
+              width: `${POPOVER_WIDTH_PX}px`,
+              maxWidth: 'calc(100vw - 24px)',
+            }
           : undefined
       }
-      className="z-[60] rounded-xl bg-white border border-edge shadow-dropdown p-1.5 text-xs animate-in fade-in zoom-in-95 duration-100"
+      className="z-[80] rounded-xl bg-white border border-edge shadow-dropdown p-1.5 text-xs animate-in fade-in zoom-in-95 duration-100"
     >
       {contactLinks.isValid && contactLinks.telHref && contactLinks.whatsappHref ? (
         <div className="flex flex-col gap-1">
@@ -179,7 +203,7 @@ export const LeadMobileContactActions: React.FC<LeadMobileContactActionsProps> =
           e.stopPropagation();
           setIsOpen((prev) => !prev);
         }}
-        className="font-mono text-xs text-content-secondary hover:text-brand-primary hover:underline focus:outline-none focus:text-brand-primary cursor-pointer text-left"
+        className={`font-mono text-xs text-content-secondary hover:text-brand-primary hover:underline focus:outline-none focus:text-brand-primary cursor-pointer text-left ${triggerClassName}`}
       >
         {visibleLabel}
       </button>

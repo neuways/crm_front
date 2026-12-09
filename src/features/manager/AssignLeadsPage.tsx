@@ -1,6 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
-import Swal from 'sweetalert2';
+import type { SweetAlertOptions, SweetAlertResult } from 'sweetalert2';
+
+const fireSwal = async (options: SweetAlertOptions): Promise<SweetAlertResult<unknown>> => {
+  const { default: Swal } = await import('sweetalert2');
+  return Swal.fire(options);
+};
 import {
   UserCheck,
   Inbox,
@@ -493,7 +498,7 @@ export const AssignLeadsPage: React.FC = () => {
     method: 'MANUAL' | 'ROUND_ROBIN'
   ) => {
     if (leadIdsToAssign.length === 0) {
-      void Swal.fire({
+      void fireSwal({
         icon: 'info',
         title: 'No Leads Selected',
         text: 'Select at least one lead checkbox before assigning.',
@@ -503,7 +508,7 @@ export const AssignLeadsPage: React.FC = () => {
 
     const resolvedAgentId = targetAgentId?.trim();
     if (method === 'MANUAL' && (!resolvedAgentId || resolvedAgentId === 'undefined')) {
-      void Swal.fire({
+      void fireSwal({
         icon: 'warning',
         title: 'Select Sales Agent',
         text: 'Please choose a valid target Sales Agent from the dropdown first.',
@@ -518,7 +523,7 @@ export const AssignLeadsPage: React.FC = () => {
         return Boolean(l && isLeadAssignmentLockedForSupervisor(l, currentUser));
       });
       if (hasLocked) {
-        void Swal.fire({
+        void fireSwal({
           icon: 'error',
           title: 'Assignment Locked',
           text: ASSIGNMENT_LOCKED_MESSAGE,
@@ -536,7 +541,7 @@ export const AssignLeadsPage: React.FC = () => {
         return !l || getAssigneeId(l) !== resolvedAgentId;
       });
       if (effectiveIds.length === 0) {
-        void Swal.fire({
+        void fireSwal({
           icon: 'info',
           title: 'Already Assigned',
           text: `Selected leads are already assigned to ${targetAgentObj?.name || 'the target agent'}. Choose another agent to reassign.`,
@@ -572,7 +577,7 @@ export const AssignLeadsPage: React.FC = () => {
       }
 
       if (!ok || assignedCount === 0) {
-        void Swal.fire({
+        void fireSwal({
           icon: 'error',
           title: 'Assignment Failed',
           text: feedbackMsg || 'Unable to assign the selected leads.',
@@ -619,7 +624,7 @@ export const AssignLeadsPage: React.FC = () => {
 
       setSelectedLeadIds(new Set());
 
-      void Swal.fire({
+      void fireSwal({
         icon: 'success',
         title: method === 'ROUND_ROBIN' ? 'Auto-Distributed' : 'Leads Assigned',
         text: feedbackMsg,
@@ -630,7 +635,7 @@ export const AssignLeadsPage: React.FC = () => {
       // Reconcile exact server counts, page slice, and workload numbers
       await Promise.all([fetchMetaOptions(), fetchQueueData({ silent: true })]);
     } catch (err: unknown) {
-      void Swal.fire({
+      void fireSwal({
         icon: 'error',
         title: 'Assignment Error',
         text: err instanceof Error ? err.message : 'Unexpected error while assigning leads.',

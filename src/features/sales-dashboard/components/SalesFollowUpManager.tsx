@@ -19,12 +19,16 @@ import { Button } from '../../../components/ui/Button.js';
 import { LoadingState } from '../../../components/ui/LoadingState.js';
 import {
   FollowUpBucket,
+  FollowUpNineCategoryKey,
   FollowUpSevenStageKey,
   FollowUpStageCategory,
+  FollowUpTenCategoryKey,
   SalesFollowUpItem,
+  SalesFollowUpNineStageCounts,
   SalesFollowUpScheduleData,
   SalesFollowUpSevenStageCounts,
   SalesFollowUpStageCounts,
+  SalesFollowUpTenStageCounts,
 } from '../../../types/enquiry.types.js';
 import { NewLeadItem } from '../types/dashboard.types.js';
 import { enquiryService } from '../../../services/enquiry.service.js';
@@ -35,6 +39,7 @@ import {
 } from '../../../utils/followUpOutcome.js';
 import { QuickCallLogModal } from './QuickCallLogModal.js';
 import { LeadHierarchyDisplay } from '../../../components/ui/LeadHierarchyDisplay.js';
+import { LeadMobileContactActions } from '../../../components/ui/LeadMobileContactActions.js';
 
 export interface SalesFollowUpManagerProps {
   schedule: SalesFollowUpScheduleData;
@@ -145,6 +150,52 @@ const SEVEN_STAGE_COLUMNS: SevenStageColumnDef[] = [
   { key: 'DEAL_DONE', field: 'dealDone', label: 'Deal Done' },
 ];
 
+export interface OutcomeCategoryColumnDef {
+  key: FollowUpTenCategoryKey;
+  field: keyof SalesFollowUpTenStageCounts;
+  label: string;
+}
+
+export const TEN_OUTCOME_COLUMNS: readonly OutcomeCategoryColumnDef[] = [
+  { key: 'NO_ANSWER', field: 'noAnswer', label: 'No Answer' },
+  { key: 'CALL_BACK_REQUESTED', field: 'callBackRequested', label: 'Call Back Requested' },
+  { key: 'CONNECTED', field: 'connected', label: 'Connected & Discussed' },
+  { key: 'DETAILS_SHARED', field: 'detailsShared', label: 'Details Shared' },
+  { key: 'MEETING_SCHEDULED', field: 'meetingPlanned', label: 'Meeting Planned' },
+  { key: 'MEETING_DONE', field: 'meetingDone', label: 'Meeting Done' },
+  { key: 'SITE_VISIT_PLANNED', field: 'siteVisitPlanned', label: 'Site Visit Planned' },
+  { key: 'SITE_VISIT_COMPLETED', field: 'siteVisitDone', label: 'Site Visit Done' },
+  { key: 'NEGOTIATION', field: 'negotiation', label: 'Negotiation' },
+  { key: 'DEAL_DONE', field: 'dealDone', label: 'Deal Done' },
+] as const;
+
+export const NINE_OUTCOME_COLUMNS: ReadonlyArray<
+  OutcomeCategoryColumnDef & { key: FollowUpNineCategoryKey; field: keyof SalesFollowUpNineStageCounts }
+> = TEN_OUTCOME_COLUMNS.slice(0, 9) as ReadonlyArray<
+  OutcomeCategoryColumnDef & { key: FollowUpNineCategoryKey; field: keyof SalesFollowUpNineStageCounts }
+>;
+
+function createEmptyNineCounts(): SalesFollowUpNineStageCounts {
+  return {
+    noAnswer: 0,
+    callBackRequested: 0,
+    connected: 0,
+    detailsShared: 0,
+    meetingPlanned: 0,
+    meetingDone: 0,
+    siteVisitPlanned: 0,
+    siteVisitDone: 0,
+    negotiation: 0,
+  };
+}
+
+function createEmptyTenCounts(): SalesFollowUpTenStageCounts {
+  return {
+    ...createEmptyNineCounts(),
+    dealDone: 0,
+  };
+}
+
 function deriveStageCategory(item: SalesFollowUpItem): FollowUpStageCategory {
   if (item.stageCategory) return item.stageCategory;
   if (item.purpose === 'SITE_VISIT' || item.currentStage === 'SITE_VISIT_PLAN') return 'SITE_VISIT';
@@ -202,6 +253,52 @@ function summarizeSevenStageCounts(items: SalesFollowUpItem[]): SalesFollowUpSev
   return counts;
 }
 
+const VALID_TEN_KEYS = new Set<string>(TEN_OUTCOME_COLUMNS.map((c) => c.key));
+
+function deriveOutcomeCategoryKey(
+  item: SalesFollowUpItem,
+  includeDealDone: boolean
+): FollowUpTenCategoryKey | null {
+  const outcome = String(item.lastFollowUpOutcome || '').trim().toUpperCase();
+  const isDealDoneLead = item.currentStage === 'DEAL_DONE' || outcome === 'DEAL_DONE';
+
+  if (!includeDealDone && (isDealDoneLead || item.outcomeStageKey === 'DEAL_DONE')) {
+    return null;
+  }
+
+  if (item.outcomeStageKey && VALID_TEN_KEYS.has(item.outcomeStageKey)) {
+    return item.outcomeStageKey;
+  }
+  if (includeDealDone && isDealDoneLead) return 'DEAL_DONE';
+  if (item.purpose === 'SITE_VISIT') return 'SITE_VISIT_PLANNED';
+  if (item.purpose === 'MEETING') return 'MEETING_SCHEDULED';
+  if (outcome !== 'DEAL_DONE' && VALID_TEN_KEYS.has(outcome)) {
+    return outcome as FollowUpNineCategoryKey;
+  }
+  if (item.currentStage === 'SITE_VISIT_PLAN') return 'SITE_VISIT_PLANNED';
+  if (item.currentStage === 'MEETING_PLAN') return 'MEETING_SCHEDULED';
+  if (item.purpose === 'EMAIL') return 'DETAILS_SHARED';
+  return 'CONNECTED';
+}
+
+function summarizeOutcomeCounts<T extends SalesFollowUpNineStageCounts>(
+  items: SalesFollowUpItem[],
+  includeDealDone: boolean
+): T {
+  const counts = (includeDealDone ? createEmptyTenCounts() : createEmptyNineCounts()) as T;
+  const cols = includeDealDone ? TEN_OUTCOME_COLUMNS : NINE_OUTCOME_COLUMNS;
+  const fieldByKey = new Map(cols.map((c) => [c.key, c.field]));
+  for (const item of items) {
+    const key = deriveOutcomeCategoryKey(item, includeDealDone);
+    if (!key) continue;
+    const field = fieldByKey.get(key) as keyof T | undefined;
+    if (field && typeof counts[field] === 'number') {
+      (counts[field] as number) += 1;
+    }
+  }
+  return counts;
+}
+
 export function toQuickActionLeadItem(item: SalesFollowUpItem, index: number): NewLeadItem {
   const words = (item.customerName || 'Lead').trim().split(/\s+/);
   const initials = ((words[0]?.[0] || 'L') + (words[1]?.[0] || '')).toUpperCase();
@@ -212,6 +309,8 @@ export function toQuickActionLeadItem(item: SalesFollowUpItem, index: number): N
     initials,
     avatarColor: 'bg-blue-100 text-brand-primary',
     mobile: item.mobile,
+    rawMobile: item.mobile,
+    normalizedMobile: item.normalizedMobile,
     price: '',
     remark: item.previousRemark,
     isMockData: false,
@@ -222,8 +321,14 @@ export function toQuickActionLeadItem(item: SalesFollowUpItem, index: number): N
     lastFollowUpAt: item.lastActivityAt,
     journeyProgress: item.journeyProgress,
     journeyProgressStage: item.journeyProgressStage,
+    journeyMilestones: item.journeyMilestones,
     negotiation: item.negotiation,
+    dealDone: item.dealDone,
+    meetingPlan: item.meetingPlan,
+    siteVisitPlan: item.siteVisitPlan,
     projectName: item.projectName,
+    preferredContactMethod: item.preferredContactMethod,
+    isDoNotContact: Boolean(item.isDoNotContact),
   };
 }
 
@@ -252,6 +357,8 @@ interface ActiveModalSelection {
   bucket: FollowUpBucket;
   stageCategory?: FollowUpStageCategory;
   stageKey?: FollowUpSevenStageKey;
+  outcomeStageKey?: FollowUpTenCategoryKey;
+  stageMode?: 'categories';
   expectedCount: number;
 }
 
@@ -277,6 +384,8 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
   const modalFetchSeqRef = useRef<number>(0);
 
   const isLegacyAdminView = Boolean(useLegacyFourStageView);
+  const isAdminSevenStageView = !isLegacyAdminView && viewerRole === 'ADMIN';
+  const isOutcomeCategoriesView = !isLegacyAdminView && !isAdminSevenStageView;
 
   const stageCountsByBucket = useMemo<Record<FollowUpBucket, SalesFollowUpStageCounts>>(() => {
     return {
@@ -302,6 +411,20 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
     };
   }, [schedule]);
 
+  const outcomeCountsByBucket = useMemo(() => {
+    return {
+      PENDING:
+        schedule.outcomeStageCounts?.pending ||
+        summarizeOutcomeCounts<SalesFollowUpNineStageCounts>(schedule.pending || [], false),
+      TODAY:
+        schedule.outcomeStageCounts?.today ||
+        summarizeOutcomeCounts<SalesFollowUpTenStageCounts>(schedule.today || [], true),
+      FUTURE:
+        schedule.outcomeStageCounts?.future ||
+        summarizeOutcomeCounts<SalesFollowUpNineStageCounts>(schedule.future || [], false),
+    };
+  }, [schedule]);
+
   const totalsByBucket = useMemo<Record<FollowUpBucket, number>>(() => {
     const sumLegacyRow = (r: SalesFollowUpStageCounts) =>
       r.connected + r.details + r.meeting + r.siteVisitPlanned;
@@ -313,6 +436,32 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
       r.siteVisitPlanned +
       r.siteVisitDone +
       r.dealDone;
+    const sumNineRow = (r: SalesFollowUpNineStageCounts) =>
+      r.noAnswer +
+      r.callBackRequested +
+      r.connected +
+      r.detailsShared +
+      r.meetingPlanned +
+      r.meetingDone +
+      r.siteVisitPlanned +
+      r.siteVisitDone +
+      r.negotiation;
+    const sumTenRow = (r: SalesFollowUpTenStageCounts) => sumNineRow(r) + r.dealDone;
+
+    if (isOutcomeCategoriesView) {
+      return {
+        PENDING:
+          schedule.outcomeStageCounts?.totals?.pending ??
+          sumNineRow(outcomeCountsByBucket.PENDING),
+        TODAY:
+          schedule.outcomeStageCounts?.totals?.today ??
+          sumTenRow(outcomeCountsByBucket.TODAY),
+        FUTURE:
+          schedule.outcomeStageCounts?.totals?.future ??
+          sumNineRow(outcomeCountsByBucket.FUTURE),
+      };
+    }
+
     return {
       PENDING:
         schedule.counts?.pending ??
@@ -330,12 +479,22 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
           ? sumLegacyRow(stageCountsByBucket.FUTURE)
           : sumSevenRow(sevenStageCountsByBucket.FUTURE)),
     };
-  }, [schedule.counts, isLegacyAdminView, stageCountsByBucket, sevenStageCountsByBucket]);
+  }, [
+    schedule.counts,
+    schedule.outcomeStageCounts,
+    isLegacyAdminView,
+    isOutcomeCategoriesView,
+    stageCountsByBucket,
+    sevenStageCountsByBucket,
+    outcomeCountsByBucket,
+  ]);
 
   const loadFilteredLeadsForModal = async (
     bucket: FollowUpBucket,
     stageCategory?: FollowUpStageCategory,
-    stageKey?: FollowUpSevenStageKey
+    stageKey?: FollowUpSevenStageKey,
+    outcomeStageKey?: FollowUpTenCategoryKey,
+    stageMode?: 'categories'
   ) => {
     const reqSeq = ++modalFetchSeqRef.current;
 
@@ -346,6 +505,14 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
           : bucket === 'TODAY'
           ? schedule.today || []
           : schedule.future || [];
+      if (stageMode === 'categories' || outcomeStageKey) {
+        const includeDealDone = bucket === 'TODAY';
+        return list.filter((it) => {
+          const derived = deriveOutcomeCategoryKey(it, includeDealDone);
+          if (!derived) return false;
+          return outcomeStageKey ? derived === outcomeStageKey : true;
+        });
+      }
       if (stageKey) {
         return list.filter((it) => deriveSevenStageKey(it) === stageKey);
       }
@@ -367,7 +534,14 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
     try {
       const res = await enquiryService.getFollowUpSchedule({
         bucket,
-        ...(stageKey ? { stageKey } : stageCategory ? { stageCategory } : {}),
+        ...(stageMode ? { stageMode } : {}),
+        ...(outcomeStageKey
+          ? { outcomeStageKey }
+          : stageKey
+          ? { stageKey }
+          : stageCategory
+          ? { stageCategory }
+          : {}),
         ...(classificationMode !== 'default' ? { classificationMode } : {}),
       });
       if (reqSeq !== modalFetchSeqRef.current) return;
@@ -413,7 +587,7 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
     if (isLegacyAdminView && count <= 0) return;
     setModalSelection({ bucket, stageCategory, expectedCount: count });
     setModalItems([]);
-    void loadFilteredLeadsForModal(bucket, stageCategory, undefined);
+    void loadFilteredLeadsForModal(bucket, stageCategory, undefined, undefined, undefined);
   };
 
   const handleOpenSevenStageList = (
@@ -423,7 +597,22 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
   ) => {
     setModalSelection({ bucket, stageKey, expectedCount: count });
     setModalItems([]);
-    void loadFilteredLeadsForModal(bucket, undefined, stageKey);
+    void loadFilteredLeadsForModal(bucket, undefined, stageKey, undefined, undefined);
+  };
+
+  const handleOpenOutcomeCategoryList = (
+    bucket: FollowUpBucket,
+    count: number,
+    outcomeStageKey?: FollowUpTenCategoryKey
+  ) => {
+    setModalSelection({
+      bucket,
+      outcomeStageKey,
+      stageMode: 'categories',
+      expectedCount: count,
+    });
+    setModalItems([]);
+    void loadFilteredLeadsForModal(bucket, undefined, undefined, outcomeStageKey, 'categories');
   };
 
   const handleCloseModal = () => {
@@ -458,7 +647,9 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
   const activeBucketMeta = modalSelection
     ? BUCKET_SECTIONS.find((b) => b.key === modalSelection.bucket)
     : undefined;
-  const activeStageMeta = modalSelection?.stageKey
+  const activeStageMeta = modalSelection?.outcomeStageKey
+    ? TEN_OUTCOME_COLUMNS.find((s) => s.key === modalSelection.outcomeStageKey)
+    : modalSelection?.stageKey
     ? SEVEN_STAGE_COLUMNS.find((s) => s.key === modalSelection.stageKey)
     : modalSelection?.stageCategory
     ? STAGE_COLUMNS.find((s) => s.key === modalSelection.stageCategory)
@@ -472,6 +663,9 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
         const stageCounts = stageCountsByBucket[cfg.key];
         const sevenStageCounts = sevenStageCountsByBucket[cfg.key];
         const isBucketTotalClickable = !isLegacyAdminView || totalCount > 0;
+        const categoryColumns: readonly OutcomeCategoryColumnDef[] =
+          cfg.key === 'TODAY' ? TEN_OUTCOME_COLUMNS : NINE_OUTCOME_COLUMNS;
+        const bucketOutcomeCounts = outcomeCountsByBucket[cfg.key] as SalesFollowUpTenStageCounts;
 
         return (
           <Card key={cfg.key} noPadding className={`bg-white ${cfg.headerBorderCls}`}>
@@ -498,6 +692,8 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                       onClick={() =>
                         isLegacyAdminView
                           ? handleOpenStageList(cfg.key, totalCount)
+                          : isOutcomeCategoriesView
+                          ? handleOpenOutcomeCategoryList(cfg.key, totalCount)
                           : handleOpenSevenStageList(cfg.key, totalCount)
                       }
                       title={
@@ -532,7 +728,9 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                   </div>
                   <p className="text-xs text-content-muted mt-1">
                     {classificationMode !== 'default' && cfg.key === 'TODAY'
-                      ? 'Customer interactions and progress updated today.'
+                      ? isOutcomeCategoriesView
+                        ? 'Actual interactions and deals completed today.'
+                        : 'Customer interactions and progress updated today.'
                       : cfg.description}
                   </p>
                 </div>
@@ -588,8 +786,81 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                   );
                 })}
               </div>
+            ) : isOutcomeCategoriesView ? (
+              /* Sales & Manager Stage-wise Category Grid (9 for Pending/Future, 10 with Deal Done ONLY for Today's) */
+              <div
+                role="region"
+                aria-label={`${cfg.title} Stage Summary`}
+                className="p-3 sm:p-4 border-b border-edge-subtle bg-surface-subtle/25 min-w-0"
+              >
+                <div
+                  className={
+                    mobileStagePills
+                      ? 'flex overflow-x-auto no-scrollbar gap-2 pb-1 whitespace-nowrap sm:grid sm:grid-cols-3 lg:grid-cols-5 sm:gap-2.5 sm:pb-0 sm:overflow-visible sm:whitespace-normal'
+                      : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5'
+                  }
+                >
+                  {categoryColumns.map((col, idx) => {
+                    const count = bucketOutcomeCounts[col.field] ?? 0;
+                    const isLastOddMobileFull =
+                      categoryColumns.length % 2 === 1 && idx === categoryColumns.length - 1;
+                    if (mobileStagePills) {
+                      return (
+                        <button
+                          key={`${cfg.key}-${col.key}`}
+                          type="button"
+                          data-testid={`followup-count-${cfg.key.toLowerCase()}-${col.key.toLowerCase()}`}
+                          aria-label={`${cfg.title} - ${col.label}: ${count}`}
+                          onClick={() => handleOpenOutcomeCategoryList(cfg.key, count, col.key)}
+                          title={`View ${cfg.title.toLowerCase()} in ${col.label} (${count})`}
+                          className="shrink-0 whitespace-nowrap inline-flex sm:flex flex-row sm:flex-col items-center justify-between gap-2 rounded-full sm:rounded-xl border border-edge-subtle bg-white px-3.5 py-2 sm:px-2.5 sm:py-3 min-h-[40px] sm:text-center cursor-pointer transition-all hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40"
+                        >
+                          <span className="text-[11px] font-bold text-content-muted uppercase tracking-wider leading-tight whitespace-nowrap sm:whitespace-normal sm:min-h-[2rem] flex items-center justify-center">
+                            {col.label}
+                          </span>
+                          <span
+                            className={`inline-flex items-center justify-center min-w-[1.75rem] sm:min-w-[3rem] px-2 sm:px-3 py-0.5 sm:py-1 rounded-full sm:rounded-lg text-xs sm:text-sm font-extrabold border transition-all ${
+                              count > 0
+                                ? cfg.stageBtnActiveCls
+                                : 'bg-slate-50 text-content-muted border-edge hover:bg-slate-100 hover:border-slate-300 hover:text-content-primary'
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    }
+                    return (
+                      <div
+                        key={`${cfg.key}-${col.key}`}
+                        className={`rounded-xl border border-edge-subtle bg-white px-2.5 py-3 flex flex-col items-center justify-between text-center gap-2 min-w-0 ${
+                          isLastOddMobileFull ? 'col-span-2 sm:col-span-1' : ''
+                        }`}
+                      >
+                        <span className="text-[11px] font-bold text-content-muted uppercase tracking-wider leading-tight min-h-[2rem] flex items-center justify-center">
+                          {col.label}
+                        </span>
+                        <button
+                          type="button"
+                          data-testid={`followup-count-${cfg.key.toLowerCase()}-${col.key.toLowerCase()}`}
+                          aria-label={`${cfg.title} - ${col.label}: ${count}`}
+                          onClick={() => handleOpenOutcomeCategoryList(cfg.key, count, col.key)}
+                          title={`View ${cfg.title.toLowerCase()} in ${col.label} (${count})`}
+                          className={`inline-flex items-center justify-center min-w-[3rem] min-h-[40px] sm:min-h-[34px] px-3 py-1 rounded-lg text-sm font-extrabold border transition-all cursor-pointer ${
+                            count > 0
+                              ? cfg.stageBtnActiveCls
+                              : 'bg-slate-50 text-content-muted border-edge hover:bg-slate-100 hover:border-slate-300 hover:text-content-primary'
+                          }`}
+                        >
+                          {count}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             ) : (
-              /* Unified 7-Stage Summary Grid for Manager & Sales Dashboards */
+              /* Admin 7-Stage Summary Grid (Preserved Untouched) */
               <div
                 role="region"
                 aria-label={`${cfg.title} Stage Summary`}
@@ -683,9 +954,9 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
           data-testid="followup-stage-modal"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-3 sm:p-6"
         >
-          <div className="bg-white rounded-2xl border border-edge shadow-2xl w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden">
+          <div className="bg-white rounded-2xl border border-edge shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
             {/* Modal Header */}
-            <div className="px-5 py-4 sm:px-6 border-b border-edge flex items-center justify-between gap-3 bg-white">
+            <div className="px-4 py-3.5 sm:px-6 sm:py-4 border-b border-edge flex items-start sm:items-center justify-between gap-3 bg-white shrink-0">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span
@@ -729,7 +1000,7 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
             </div>
 
             {/* Modal Body */}
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
               {isLoadingModal ? (
                 <div className="p-6">
                   <LoadingState message="Loading matching follow-up leads..." rows={4} />
@@ -746,7 +1017,9 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                         void loadFilteredLeadsForModal(
                           modalSelection.bucket,
                           modalSelection.stageCategory,
-                          modalSelection.stageKey
+                          modalSelection.stageKey,
+                          modalSelection.outcomeStageKey,
+                          modalSelection.stageMode
                         )
                       }
                     >
@@ -767,8 +1040,170 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="overflow-x-auto custom-scrollbar">
-                  <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                <>
+                  {/* Mobile / Small-Screen Responsive Customer Cards */}
+                  <div
+                    data-testid="followup-stage-modal-mobile-cards"
+                    className="md:hidden p-3 space-y-3 bg-slate-50/40"
+                  >
+                    {visibleModalItems.map((item) => {
+                      const stageMeta = getWorkflowStageMeta(item.currentStage);
+                      const outcomeMeta = getFollowUpOutcomeMeta(item.lastFollowUpOutcome);
+                      const scheduleLabel =
+                        formatFollowUpScheduleLabel(item.followUpDate, item.followUpTime) ||
+                        item.followUpDate;
+                      const workflowPath =
+                        viewerRole === 'SALES'
+                          ? `/sales/leads/${item.enquiryId}/workflow`
+                          : viewerRole === 'TEAM_LEADER'
+                          ? `/team-leader/leads/${item.enquiryId}/workflow`
+                          : `/leads/${item.enquiryId}/workflow`;
+                      const canReassign =
+                        viewerRole !== 'SALES' &&
+                        viewerRole !== 'TEAM_LEADER' &&
+                        viewerRole !== 'MANAGER' &&
+                        Boolean(onReassignClick);
+
+                      return (
+                        <div
+                          key={`modal-mobile-${item.enquiryId}-${item.taskId || 'plan'}`}
+                          data-testid={`followup-modal-card-${item.enquiryId}`}
+                          className="rounded-xl border border-edge bg-white p-3.5 shadow-xs space-y-3"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-sm font-bold text-content-primary break-words">
+                                  {item.customerName}
+                                </span>
+                                {item.isDoNotContact && (
+                                  <span
+                                    data-testid="lead-dnc-badge"
+                                    className="inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700 border border-red-200"
+                                  >
+                                    DNC
+                                  </span>
+                                )}
+                              </div>
+                              <div>
+                                <LeadMobileContactActions
+                                  displayMobile={item.mobile}
+                                  rawMobile={item.mobile}
+                                  normalizedMobile={item.normalizedMobile}
+                                  leadName={item.customerName}
+                                  triggerClassName="min-h-[36px] inline-flex items-center font-mono text-xs font-semibold text-brand-primary"
+                                />
+                              </div>
+                            </div>
+
+                            {item.bucket === 'PENDING' && (
+                              <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold uppercase rounded-full bg-rose-50 text-rose-700 border border-rose-200 shrink-0">
+                                Overdue
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${stageMeta.cls}`}
+                            >
+                              {stageMeta.label}
+                            </span>
+                            {outcomeMeta && (
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${outcomeMeta.badgeCls}`}
+                              >
+                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${outcomeMeta.dotCls}`} />
+                                {outcomeMeta.popupLabel || outcomeMeta.label}
+                              </span>
+                            )}
+                            {typeof item.journeyProgress === 'number' && (
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">
+                                Journey {item.journeyProgress}%
+                                {item.journeyProgressStage ? ` · ${item.journeyProgressStage}` : ''}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-1.5 text-xs text-content-muted bg-slate-50/70 rounded-lg p-2.5 border border-edge-subtle">
+                            <div className="flex items-center gap-1.5 text-content-secondary font-medium">
+                              <Building2 className="h-3.5 w-3.5 text-content-muted shrink-0" />
+                              <span className="truncate">
+                                Project: <strong className="text-content-primary">{item.projectName || 'General Enquiry'}</strong>
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 text-content-secondary">
+                              <CalendarClock className="h-3.5 w-3.5 text-content-muted shrink-0" />
+                              <span>
+                                Follow-up: <strong className="text-content-primary">{item.followUpDate}</strong> at{' '}
+                                <strong className="text-content-primary">{item.followUpTime}</strong>
+                                {scheduleLabel ? ` (${scheduleLabel})` : ''}
+                              </span>
+                            </div>
+                            <div className="text-content-secondary">
+                              <span className="text-content-muted">Assigned Sales Agent: </span>
+                              <LeadHierarchyDisplay
+                                lead={item}
+                                variant="inline"
+                                unassignedText="Assigned Agent"
+                              />
+                            </div>
+                            {item.previousRemark && (
+                              <p className="text-xs text-content-secondary pt-1 border-t border-edge-subtle break-words">
+                                <span className="font-semibold text-content-muted">Last Remark: </span>
+                                {item.previousRemark}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="space-y-2 pt-0.5">
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              icon={<PhoneCall className="h-3.5 w-3.5" />}
+                              onClick={() => setSelectedFollowUpItem(item)}
+                              disabled={Boolean(item.isDoNotContact)}
+                              className="w-full min-h-[42px] justify-center"
+                            >
+                              Update Follow-up
+                            </Button>
+                            <div className={canReassign ? 'grid grid-cols-2 gap-2' : 'flex'}>
+                              {canReassign && onReassignClick && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  icon={<UserCheck className="h-3.5 w-3.5" />}
+                                  onClick={() => {
+                                    handleCloseModal();
+                                    onReassignClick(item);
+                                  }}
+                                  className="w-full min-h-[40px] justify-center"
+                                >
+                                  Reassign
+                                </Button>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                icon={<ArrowRight className="h-3.5 w-3.5" />}
+                                onClick={() => {
+                                  handleCloseModal();
+                                  navigate(workflowPath);
+                                }}
+                                className="w-full min-h-[40px] justify-center"
+                              >
+                                Open Lead
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop Table Layout */}
+                  <div className="hidden md:block overflow-x-auto custom-scrollbar">
+                    <table className="w-full text-left border-collapse text-xs sm:text-sm">
                     <thead>
                       <tr className="bg-surface-table-header border-b border-edge text-[11px] font-bold text-content-muted uppercase tracking-wider">
                         <th scope="col" className="py-3 pl-6 pr-3 min-w-[155px]">
@@ -820,16 +1255,27 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                             className="hover:bg-surface-table-hover transition-colors"
                           >
                             <td className="py-3.5 pl-6 pr-3 align-top font-bold text-content-primary">
-                              {item.customerName}
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span>{item.customerName}</span>
+                                {item.isDoNotContact && (
+                                  <span
+                                    data-testid="lead-dnc-badge"
+                                    className="inline-flex items-center text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700 border border-red-200"
+                                  >
+                                    DNC
+                                  </span>
+                                )}
+                              </div>
                             </td>
 
                             <td className="py-3.5 px-3 align-top">
-                              <a
-                                href={`tel:${item.mobile}`}
-                                className="font-mono text-xs text-brand-primary hover:underline"
-                              >
-                                {item.mobile || 'N/A'}
-                              </a>
+                              <LeadMobileContactActions
+                                displayMobile={item.mobile}
+                                rawMobile={item.mobile}
+                                normalizedMobile={item.normalizedMobile}
+                                leadName={item.customerName}
+                                triggerClassName="font-mono text-xs text-brand-primary font-semibold"
+                              />
                             </td>
 
                             <td className="py-3.5 px-3 align-top">
@@ -900,6 +1346,7 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                                   variant="primary"
                                   icon={<PhoneCall className="h-3.5 w-3.5" />}
                                   onClick={() => setSelectedFollowUpItem(item)}
+                                  disabled={Boolean(item.isDoNotContact)}
                                 >
                                   Update Follow-up
                                 </Button>
@@ -937,7 +1384,8 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                       })}
                     </tbody>
                   </table>
-                </div>
+                  </div>
+                </>
               )}
             </div>
           </div>
@@ -957,7 +1405,9 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
             void loadFilteredLeadsForModal(
               modalSelection.bucket,
               modalSelection.stageCategory,
-              modalSelection.stageKey
+              modalSelection.stageKey,
+              modalSelection.outcomeStageKey,
+              modalSelection.stageMode
             );
           }
         }}

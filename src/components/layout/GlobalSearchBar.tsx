@@ -208,20 +208,20 @@ export const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({
       case "SITE_VISIT_PLAN":
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-            03. Site Visit Plan
+             Site Visit Plan
           </span>
         );
       case "MEETING_PLAN":
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
-            02. Meeting Plan
+             Meeting Plan
           </span>
         );
       case "FOLLOW_UP":
       default:
         return (
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-brand-primary border border-blue-200">
-            01. Follow-up
+             Follow-up
           </span>
         );
     }

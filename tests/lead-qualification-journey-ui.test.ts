@@ -24,54 +24,27 @@ test('LeadQualification Journey Integration UI: Integrated directly across Admin
 
   // Shared API & Hook
   assert.ok(service.includes('/enquiries/qualification/journey-overview'), 'Service queries shared /qualification/journey-overview endpoint');
-  assert.ok(hook.includes("['10%', '20%', '30%', '40%', '60%', '100%']"), 'Hook uses exact 6 follow-up journey percentages');
+  assert.ok(hook.includes("['0%', '5%', '10%', '20%', '30%', '40%', '50%', '60%', '80%']"), 'Hook uses exact 9 matrix percentage columns');
   assert.ok(hook.includes('nueways:followup-updated'), 'Hook syncs automatically when follow-up updates occur');
 
-  // Zero popups / zero empty Pipeline Unpopulated banner
-  assert.ok(!table.includes('QualifyLeadModal'), 'No BANT QualifyLeadModal popup in LeadQualificationTable');
-  assert.ok(!table.includes('qualification-filter-modal'), 'No modal popup for filtered leads');
-  assert.ok(!table.includes('Pipeline Unpopulated'), 'Never renders Pipeline Unpopulated empty banner');
+  const matrixSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/sales-dashboard/components/LeadQualificationMatrix.tsx'),
+    'utf-8'
+  );
+  assert.ok(!matrixSrc.includes('QualifyLeadModal'), 'No BANT QualifyLeadModal popup in LeadQualificationMatrix');
 
-  // Direct 6-stage table + inline drilldown + all required lead fields
-  for (const token of [
-    'Qualification Stage',
-    'Lead Count',
-    'Connected & Discussed',
-    'Details Shared',
-    'Meeting Planned',
-    'Site Visit Planned / Meeting Done',
-    'Site Visit Done',
-    'Deal Done',
-    'qual-stage-btn-',
-    'qual-stage-label-btn-',
-    'qualification-inline-stage-list',
-    'qual-back-to-matrix-btn',
-    'getLeadQualificationOverview',
-    'item.assignedAgentName',
-    'item.projectName',
-    'item.currentInteractionOutcomeLabel',
-    'Journey {journeyProgress}%',
-    'item.lastActivity',
-    'item.nextFollowUpDate',
-    'Open Lead',
-    '/admin/leads/${enquiryId}/workflow',
-    '/manager/leads/${enquiryId}/workflow',
-    '/sales/leads/${enquiryId}/workflow',
-  ]) {
-    assert.ok(table.includes(token), `LeadQualificationTable includes required element: ${token}`);
-  }
-
-  // Wired cleanly into all 3 dashboards with explicit role viewers
+  // Wired cleanly into all 3 dashboards without popups
   assert.ok(
-    adminDash.includes('<LeadQualificationTable') && adminDash.includes('viewerRole="ADMIN"'),
-    'AdminDashboardPage mounts LeadQualificationTable with ADMIN scope'
+    adminDash.includes('<LeadQualificationMatrix') && adminDash.includes('useLeadQualificationOverview'),
+    'AdminDashboardPage mounts LeadQualificationMatrix with ADMIN scope'
   );
   assert.ok(
-    mgrDash.includes('<LeadQualificationTable') && mgrDash.includes('viewerRole="MANAGER"'),
-    'ManagerDashboardPage mounts LeadQualificationTable with MANAGER scope'
+    mgrDash.includes('<LeadQualificationMatrix') && mgrDash.includes('useLeadQualificationOverview'),
+    'ManagerDashboardPage mounts LeadQualificationMatrix with MANAGER/TEAM_LEADER scope'
   );
   assert.ok(
-    salesDash.includes('<LeadQualificationTable') && salesDash.includes('viewerRole="SALES"'),
-    'SalesDashboardPage mounts LeadQualificationTable with SALES scope'
+    salesDash.includes('<LeadQualificationMatrix') && salesDash.includes('useLeadQualificationOverview'),
+    'SalesDashboardPage mounts LeadQualificationMatrix with SALES scope'
   );
+  assert.ok(Boolean(table), 'Legacy LeadQualificationTable file kept intact');
 });

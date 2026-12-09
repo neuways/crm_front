@@ -87,6 +87,7 @@ export class EnquiryService {
     managerId?: string;
     project?: string;
     includeProjects?: boolean;
+    compact?: "dropdown";
     sortBy?: "updatedAt" | "createdAt" | "lastFollowUpAt" | "importRowNumber";
     sortOrder?: "asc" | "desc";
     dateField?: "createdAt" | "updatedAt" | "nextFollowUpDate";
@@ -152,6 +153,9 @@ export class EnquiryService {
     if (params?.includeProjects) {
       searchParams.set("includeProjects", "true");
     }
+    if (params?.compact) {
+      searchParams.set("compact", params.compact);
+    }
     if (params?.sortBy) {
       searchParams.set("sortBy", params.sortBy);
     }
@@ -201,7 +205,19 @@ export class EnquiryService {
     enquiryId: string,
     input: CreateFollowUpPayload
   ): Promise<ApiResponse<any>> {
-    return api.post<any, CreateFollowUpPayload>(`/enquiries/${enquiryId}/follow-ups`, input);
+    const res = await api.post<any, CreateFollowUpPayload>(`/enquiries/${enquiryId}/follow-ups`, input);
+    if (res.success && typeof window !== 'undefined') {
+      try {
+        window.localStorage?.setItem(
+          'nueways:followup-qualification-sync',
+          JSON.stringify({ enquiryId, ts: Date.now() })
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      window.dispatchEvent(new CustomEvent('nueways:followup-updated', { detail: { enquiryId } }));
+    }
+    return res;
   }
 
   /**
@@ -240,6 +256,8 @@ export class EnquiryService {
     bucket?: import("../types/enquiry.types.js").FollowUpBucket;
     stageCategory?: import("../types/enquiry.types.js").FollowUpStageCategory;
     stageKey?: import("../types/enquiry.types.js").FollowUpSevenStageKey;
+    outcomeStageKey?: import("../types/enquiry.types.js").FollowUpTenCategoryKey;
+    stageMode?: 'categories';
     activityKey?: import("../types/enquiry.types.js").FutureFollowUpActivityKey;
     countsOnly?: boolean;
     includeQualification?: boolean;
@@ -249,6 +267,8 @@ export class EnquiryService {
     if (params?.bucket) q.append("bucket", params.bucket);
     if (params?.stageCategory) q.append("stageCategory", params.stageCategory);
     if (params?.stageKey) q.append("stageKey", params.stageKey);
+    if (params?.outcomeStageKey) q.append("outcomeStageKey", params.outcomeStageKey);
+    if (params?.stageMode) q.append("stageMode", params.stageMode);
     if (params?.activityKey) q.append("activityKey", params.activityKey);
     if (params?.countsOnly) q.append("countsOnly", "true");
     if (params?.includeQualification) q.append("includeQualification", "true");
@@ -282,7 +302,7 @@ export class EnquiryService {
    * Retrieves list of active managers for workflow meeting & site visit assignment.
    */
   async getActiveManagers(): Promise<ApiResponse<{ managers: ActiveManagerSummary[] }>> {
-    return api.get<{ managers: ActiveManagerSummary[] }>("/enquiries/managers");
+    return api.get<{ managers: ActiveManagerSummary[] }>("/enquiries/managers", { cacheTtlMs: 30_000 });
   }
 
   /**
@@ -292,10 +312,22 @@ export class EnquiryService {
     enquiryId: string,
     input: WorkflowStepInput
   ): Promise<ApiResponse<{ enquiry: IEnquiry; activity?: any }>> {
-    return api.patch<{ enquiry: IEnquiry; activity?: any }, WorkflowStepInput>(
+    const res = await api.patch<{ enquiry: IEnquiry; activity?: any }, WorkflowStepInput>(
       `/enquiries/${enquiryId}/workflow`,
       input
     );
+    if (res.success && typeof window !== 'undefined') {
+      try {
+        window.localStorage?.setItem(
+          'nueways:followup-qualification-sync',
+          JSON.stringify({ enquiryId, ts: Date.now() })
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      window.dispatchEvent(new CustomEvent('nueways:followup-updated', { detail: { enquiryId } }));
+    }
+    return res;
   }
 
   /**
@@ -575,7 +607,7 @@ export class EnquiryService {
    * Retrieves team roster and eligible sales agents for Manager / Admin: GET /api/v1/enquiries/team/roster
    */
   async getTeamRoster(): Promise<ApiResponse<{ agents: EligibleAgentSummary[]; teamLeaders?: EligibleAgentSummary[] }>> {
-    return api.get<{ agents: EligibleAgentSummary[]; teamLeaders?: EligibleAgentSummary[] }>("/enquiries/team/roster");
+    return api.get<{ agents: EligibleAgentSummary[]; teamLeaders?: EligibleAgentSummary[] }>("/enquiries/team/roster", { cacheTtlMs: 30_000 });
   }
 
   /**
@@ -733,7 +765,7 @@ export class EnquiryService {
       futureFollowUp?: any;
     }>
   > {
-    return api.post<
+    const res = await api.post<
       {
         enquiry: IEnquiry;
         activity?: any;
@@ -742,6 +774,18 @@ export class EnquiryService {
       },
       import("../types/enquiry.types.js").QuickActivityPayload
     >(`/enquiries/${enquiryId}/quick-activity`, input);
+    if (res.success && typeof window !== 'undefined') {
+      try {
+        window.localStorage?.setItem(
+          'nueways:followup-qualification-sync',
+          JSON.stringify({ enquiryId, ts: Date.now() })
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      window.dispatchEvent(new CustomEvent('nueways:followup-updated', { detail: { enquiryId } }));
+    }
+    return res;
   }
 
   /**
@@ -891,6 +935,7 @@ export class EnquiryService {
    * Path: GET /api/v1/enquiries/qualification/journey-overview
    */
   async getLeadQualificationOverview(params?: {
+    category?: import("../types/enquiry.types.js").MatrixQualificationCategory;
     priority?: "HOT" | "POSSIBLE";
     journeyProgress?: number;
     matrixProgress?: number;
@@ -899,6 +944,7 @@ export class EnquiryService {
     limit?: number;
   }): Promise<ApiResponse<import("../types/enquiry.types.js").LeadQualificationOverviewData>> {
     const q = new URLSearchParams();
+    if (params?.category) q.append("category", params.category);
     if (params?.priority) q.append("priority", params.priority);
     if (typeof params?.journeyProgress === "number") {
       q.append("journeyProgress", String(params.journeyProgress));

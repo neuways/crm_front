@@ -2,7 +2,10 @@ import {
   FollowUpOutcome,
   IDealDone,
   IJourneyMilestoneRecord,
+  IMeetingPlan,
   INegotiationDetails,
+  ISiteVisitPlan,
+  PreferredContactMethod,
 } from '../../../types/enquiry.types.js';
 
 /**
@@ -65,7 +68,10 @@ export interface NewLeadItem {
   journeyMilestones?: IJourneyMilestoneRecord[];
   negotiation?: INegotiationDetails;
   dealDone?: IDealDone;
+  meetingPlan?: IMeetingPlan;
+  siteVisitPlan?: ISiteVisitPlan;
   projectName?: string;
+  preferredContactMethod?: PreferredContactMethod;
   isDoNotContact?: boolean;
 }
 
@@ -94,18 +100,27 @@ export interface FutureFollowUpData {
 export interface LeadQualificationMatrix {
   title: string;
   subtitle: string;
-  percentages: Array<'10%' | '20%' | '50%' | '70%' | '80%' | '100%'>;
+  percentages: Array<'0%' | '5%' | '10%' | '20%' | '30%' | '40%' | '50%' | '60%' | '70%' | '80%' | '100%'>;
   hotRow: {
-    values: number[]; // exactly 6 values matching percentages
+    values: number[];
+  };
+  warmRow?: {
+    values: number[];
+  };
+  coldRow?: {
+    values: number[];
   };
   possRow: {
-    values: number[]; // exactly 6 values matching percentages
+    values: number[];
   };
   isPopulated?: boolean;
   totalActiveLeads?: number;
   scoredLeadsCount?: number;
   unscoredLeadsCount?: number;
   hotCount?: number;
+  warmCount?: number;
+  coldCount?: number;
+  completedDealsCount?: number;
   possCount?: number;
   scoredPercentage?: number;
   leads?: Array<{

@@ -13,6 +13,7 @@ import {
 import { Button } from '../../../components/ui/Button.js';
 import { LoadingState } from '../../../components/ui/LoadingState.js';
 import { LeadHierarchyDisplay } from '../../../components/ui/LeadHierarchyDisplay.js';
+import { LeadMobileContactActions } from '../../../components/ui/LeadMobileContactActions.js';
 import { SalesFollowUpItem } from '../../../types/enquiry.types.js';
 import {
   formatFollowUpScheduleLabel,
@@ -174,12 +175,13 @@ export const FutureFollowUpLeadsModal: React.FC<FutureFollowUpLeadsModalProps> =
                           <div className="text-sm font-bold text-content-primary truncate">
                             {item.customerName}
                           </div>
-                          <a
-                            href={`tel:${item.mobile}`}
-                            className="inline-flex items-center min-h-[36px] font-mono text-xs font-semibold text-brand-primary hover:underline"
-                          >
-                            {item.mobile || 'N/A'}
-                          </a>
+                          <LeadMobileContactActions
+                            displayMobile={item.mobile}
+                            rawMobile={item.mobile}
+                            normalizedMobile={item.normalizedMobile}
+                            leadName={item.customerName}
+                            triggerClassName="inline-flex items-center min-h-[36px] font-mono text-xs font-semibold text-brand-primary"
+                          />
                         </div>
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0">
                           {item.futureNextActivityLabel || selection.activityLabel}
@@ -310,12 +312,13 @@ export const FutureFollowUpLeadsModal: React.FC<FutureFollowUpLeadsModalProps> =
                         </td>
 
                         <td className="py-3.5 px-3 align-top">
-                          <a
-                            href={`tel:${item.mobile}`}
-                            className="font-mono text-xs text-brand-primary hover:underline"
-                          >
-                            {item.mobile || 'N/A'}
-                          </a>
+                          <LeadMobileContactActions
+                            displayMobile={item.mobile}
+                            rawMobile={item.mobile}
+                            normalizedMobile={item.normalizedMobile}
+                            leadName={item.customerName}
+                            triggerClassName="font-mono text-xs text-brand-primary font-semibold"
+                          />
                         </td>
 
                         <td className="py-3.5 px-3 align-top">

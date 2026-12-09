@@ -179,16 +179,20 @@ export const AdminDashboardPage: React.FC = () => {
     fetchDashboardData();
   }, [fetchDashboardData]);
 
-  // Auto-refresh when network connectivity is restored
+  // Auto-refresh on network reconnect or successful follow-up updates
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    const handleReconnected = () => {
+    const handleSync = () => {
       fetchDashboardData();
     };
 
-    window.addEventListener("nueways:reconnected", handleReconnected);
-    return () => window.removeEventListener("nueways:reconnected", handleReconnected);
+    window.addEventListener("nueways:reconnected", handleSync);
+    window.addEventListener("nueways:followup-updated", handleSync);
+    return () => {
+      window.removeEventListener("nueways:reconnected", handleSync);
+      window.removeEventListener("nueways:followup-updated", handleSync);
+    };
   }, [fetchDashboardData]);
 
   const handleOpenQuickReassign = async (item: SalesFollowUpItem) => {
@@ -740,12 +744,13 @@ export const AdminDashboardPage: React.FC = () => {
         />
       </div>
 
-      {/* Section 4A2: Focused Lead Qualification Matrix (10%–100% | Hot Leads & Poss Leads) */}
+      {/* Section 4A2: Focused Lead Qualification Matrix (0%–80% | Hot, Warm, Cold & Completed Deals) */}
       <LeadQualificationMatrix
         overview={qualificationOverview}
         isLoading={isLoadingQualification}
         error={qualificationError}
         onRetry={() => void refreshQualification()}
+        onLeadClick={(id) => navigate(`/admin/leads/${id}/workflow`)}
         className="mb-0"
       />
 

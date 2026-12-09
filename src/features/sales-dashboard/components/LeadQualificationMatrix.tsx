@@ -4,11 +4,13 @@ import {
   Building2,
   CalendarClock,
   Check,
+  CheckCircle2,
   Clock,
   Flame,
   Layers,
   RefreshCw,
-  Star,
+  Snowflake,
+  Sun,
   User,
   X,
 } from 'lucide-react';
@@ -22,6 +24,7 @@ import {
   getQualificationMatrixCounts,
   mapOverviewProspectToMatrixLead,
   QUALIFICATION_PERCENTAGES,
+  QualificationGridCategory,
   QualificationMatrixCategory,
   QualificationMatrixLeadItem,
   QualificationPercentageValue,
@@ -30,7 +33,7 @@ import {
 
 export interface SelectedQualificationCell {
   category: QualificationMatrixCategory;
-  percentage: QualificationPercentageValue;
+  percentage?: QualificationPercentageValue;
 }
 
 export interface LeadQualificationMatrixProps {
@@ -41,6 +44,7 @@ export interface LeadQualificationMatrixProps {
   isLoading?: boolean;
   error?: string | null;
   onRetry?: () => void;
+  onLeadClick?: (enquiryId: string) => void;
   defaultSelectedCell?: SelectedQualificationCell | null;
   className?: string;
 }
@@ -70,8 +74,10 @@ interface CategoryTheme {
   stickyBgCls: string;
   badgeIconBgCls: string;
   summaryPillCls: string;
+  summaryPillSelectedCls: string;
   summaryCountCls: string;
   cellIdleCls: string;
+  cellMutedCls: string;
   cellHoverCls: string;
   cellSelectedCls: string;
   headerActiveTextCls: string;
@@ -80,61 +86,154 @@ interface CategoryTheme {
   stageChipCls: string;
 }
 
-const CATEGORY_CONFIG: readonly CategoryTheme[] = [
-  {
-    key: 'HOT',
-    label: 'Hot Leads',
-    emoji: '🔥',
-    subtitle: 'High intent · Immediate priority',
-    totalLabel: 'Total Hot Leads',
-    rowHeaderCls: 'border-l-4 border-l-orange-500 text-red-950',
-    stickyBgCls: 'bg-[#fff7f5]',
-    badgeIconBgCls: 'bg-gradient-to-br from-red-100 to-orange-100 text-orange-600 border-orange-200',
-    summaryPillCls:
-      'bg-gradient-to-r from-red-50 via-orange-50 to-amber-50/70 border-orange-200/90 text-red-950',
-    summaryCountCls: 'bg-gradient-to-br from-red-600 to-orange-500 text-white shadow-sm',
-    cellIdleCls:
-      'bg-gradient-to-b from-red-50/85 to-orange-50/75 border-orange-200/80 text-red-900',
-    cellHoverCls:
-      'hover:from-red-100 hover:to-orange-100 hover:border-orange-400 hover:text-red-950 hover:shadow-sm hover:-translate-y-0.5',
-    cellSelectedCls:
-      'bg-gradient-to-br from-red-600 via-red-500 to-orange-500 border-red-600 text-white shadow-md ring-2 ring-orange-300 ring-offset-1',
-    headerActiveTextCls: 'text-red-700 bg-orange-50/90 border-orange-200',
-    avatarCls: 'bg-gradient-to-br from-red-100 to-orange-100 text-red-800 border-orange-200',
-    filterBannerBadgeCls:
-      'bg-gradient-to-r from-red-50 to-orange-50 text-red-800 border-orange-200',
-    stageChipCls: 'bg-orange-50 text-orange-800 border-orange-200',
-  },
-  {
-    key: 'POSS',
-    label: 'Poss Leads',
-    emoji: '⭐',
-    subtitle: 'Active nurture · Strong pipeline',
-    totalLabel: 'Total Poss Leads',
-    rowHeaderCls: 'border-l-4 border-l-indigo-500 text-indigo-950',
-    stickyBgCls: 'bg-[#f6f7ff]',
-    badgeIconBgCls: 'bg-gradient-to-br from-blue-100 to-purple-100 text-indigo-600 border-indigo-200',
-    summaryPillCls:
-      'bg-gradient-to-r from-blue-50 via-indigo-50 to-purple-50/80 border-indigo-200/90 text-indigo-950',
-    summaryCountCls: 'bg-gradient-to-br from-blue-600 to-purple-600 text-white shadow-sm',
-    cellIdleCls:
-      'bg-gradient-to-b from-blue-50/80 to-purple-50/70 border-indigo-200/80 text-indigo-950',
-    cellHoverCls:
-      'hover:from-blue-100 hover:to-purple-100 hover:border-indigo-400 hover:text-indigo-950 hover:shadow-sm hover:-translate-y-0.5',
-    cellSelectedCls:
-      'bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-600 border-indigo-600 text-white shadow-md ring-2 ring-indigo-300 ring-offset-1',
-    headerActiveTextCls: 'text-indigo-700 bg-indigo-50/90 border-indigo-200',
-    avatarCls: 'bg-gradient-to-br from-blue-100 to-purple-100 text-indigo-800 border-indigo-200',
-    filterBannerBadgeCls:
-      'bg-gradient-to-r from-blue-50 to-purple-50 text-indigo-800 border-indigo-200',
-    stageChipCls: 'bg-indigo-50 text-indigo-800 border-indigo-200',
-  },
+const PRIMARY_PERCENTAGES_BY_CATEGORY: Record<QualificationGridCategory, Set<QualificationPercentageValue>> = {
+  HOT: new Set([40, 60, 80]),
+  WARM: new Set([20, 30, 50]),
+  COLD: new Set([0, 5, 10]),
+};
+
+const HOT_THEME: CategoryTheme = {
+  key: 'HOT',
+  label: 'Hot Leads',
+  emoji: '🔥',
+  subtitle: 'Meeting Done · Site Visit Done · Negotiation',
+  totalLabel: 'Total Hot Leads',
+  rowHeaderCls: 'border-l-4 border-l-orange-500 text-red-950',
+  stickyBgCls: 'bg-[#fff7f5]',
+  badgeIconBgCls: 'bg-gradient-to-br from-red-100 to-orange-100 text-orange-600 border-orange-200',
+  summaryPillCls:
+    'bg-gradient-to-r from-red-50 via-orange-50 to-amber-50/70 border-orange-200/90 text-red-950 hover:border-orange-400',
+  summaryPillSelectedCls:
+    'bg-gradient-to-r from-red-100 via-orange-100 to-amber-100 border-orange-500 text-red-950 ring-2 ring-orange-300 shadow-sm',
+  summaryCountCls: 'bg-gradient-to-br from-red-600 to-orange-500 text-white shadow-sm',
+  cellIdleCls:
+    'bg-gradient-to-b from-red-50/85 to-orange-50/75 border-orange-200/80 text-red-900',
+  cellMutedCls:
+    'bg-slate-50/70 border-slate-200/75 text-slate-400',
+  cellHoverCls:
+    'hover:from-red-100 hover:to-orange-100 hover:border-orange-400 hover:text-red-950 hover:shadow-sm hover:-translate-y-0.5',
+  cellSelectedCls:
+    'bg-gradient-to-br from-red-600 via-red-500 to-orange-500 border-red-600 text-white shadow-md ring-2 ring-orange-300 ring-offset-1',
+  headerActiveTextCls: 'text-red-700 bg-orange-50/90 border-orange-200',
+  avatarCls: 'bg-gradient-to-br from-red-100 to-orange-100 text-red-800 border-orange-200',
+  filterBannerBadgeCls:
+    'bg-gradient-to-r from-red-50 to-orange-50 text-red-800 border-orange-200',
+  stageChipCls: 'bg-orange-50 text-orange-800 border-orange-200',
+};
+
+const WARM_THEME: CategoryTheme = {
+  key: 'WARM',
+  label: 'Warm Leads',
+  emoji: '☀️',
+  subtitle: 'Details Shared · Meeting Planned · Site Visit Planned',
+  totalLabel: 'Total Warm Leads',
+  rowHeaderCls: 'border-l-4 border-l-amber-500 text-amber-950',
+  stickyBgCls: 'bg-[#fffbeb]',
+  badgeIconBgCls: 'bg-gradient-to-br from-amber-100 to-yellow-100 text-amber-600 border-amber-200',
+  summaryPillCls:
+    'bg-gradient-to-r from-amber-50 via-yellow-50 to-orange-50/60 border-amber-200/90 text-amber-950 hover:border-amber-400',
+  summaryPillSelectedCls:
+    'bg-gradient-to-r from-amber-100 via-yellow-100 to-orange-100 border-amber-500 text-amber-950 ring-2 ring-amber-300 shadow-sm',
+  summaryCountCls: 'bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm',
+  cellIdleCls:
+    'bg-gradient-to-b from-amber-50/85 to-yellow-50/75 border-amber-200/80 text-amber-900',
+  cellMutedCls:
+    'bg-slate-50/70 border-slate-200/75 text-slate-400',
+  cellHoverCls:
+    'hover:from-amber-100 hover:to-yellow-100 hover:border-amber-400 hover:text-amber-950 hover:shadow-sm hover:-translate-y-0.5',
+  cellSelectedCls:
+    'bg-gradient-to-br from-amber-500 via-amber-500 to-orange-500 border-amber-600 text-white shadow-md ring-2 ring-amber-300 ring-offset-1',
+  headerActiveTextCls: 'text-amber-800 bg-amber-50/90 border-amber-200',
+  avatarCls: 'bg-gradient-to-br from-amber-100 to-yellow-100 text-amber-800 border-amber-200',
+  filterBannerBadgeCls:
+    'bg-gradient-to-r from-amber-50 to-yellow-50 text-amber-800 border-amber-200',
+  stageChipCls: 'bg-amber-50 text-amber-800 border-amber-200',
+};
+
+const COLD_THEME: CategoryTheme = {
+  key: 'COLD',
+  label: 'Cold Leads',
+  emoji: '❄️',
+  subtitle: 'No Answer · Call Back Requested · Connected & Discussed',
+  totalLabel: 'Total Cold Leads',
+  rowHeaderCls: 'border-l-4 border-l-sky-500 text-sky-950',
+  stickyBgCls: 'bg-[#f4f9ff]',
+  badgeIconBgCls: 'bg-gradient-to-br from-sky-100 to-blue-100 text-sky-600 border-sky-200',
+  summaryPillCls:
+    'bg-gradient-to-r from-sky-50 via-blue-50 to-indigo-50/60 border-sky-200/90 text-sky-950 hover:border-sky-400',
+  summaryPillSelectedCls:
+    'bg-gradient-to-r from-sky-100 via-blue-100 to-indigo-100 border-sky-500 text-sky-950 ring-2 ring-sky-300 shadow-sm',
+  summaryCountCls: 'bg-gradient-to-br from-sky-600 to-blue-600 text-white shadow-sm',
+  cellIdleCls:
+    'bg-gradient-to-b from-sky-50/85 to-blue-50/75 border-sky-200/80 text-sky-950',
+  cellMutedCls:
+    'bg-slate-50/70 border-slate-200/75 text-slate-400',
+  cellHoverCls:
+    'hover:from-sky-100 hover:to-blue-100 hover:border-sky-400 hover:text-sky-950 hover:shadow-sm hover:-translate-y-0.5',
+  cellSelectedCls:
+    'bg-gradient-to-br from-sky-600 via-blue-600 to-indigo-600 border-sky-600 text-white shadow-md ring-2 ring-sky-300 ring-offset-1',
+  headerActiveTextCls: 'text-sky-700 bg-sky-50/90 border-sky-200',
+  avatarCls: 'bg-gradient-to-br from-sky-100 to-blue-100 text-sky-800 border-sky-200',
+  filterBannerBadgeCls:
+    'bg-gradient-to-r from-sky-50 to-blue-50 text-sky-800 border-sky-200',
+  stageChipCls: 'bg-sky-50 text-sky-800 border-sky-200',
+};
+
+const COMPLETED_THEME: CategoryTheme = {
+  key: 'COMPLETED',
+  label: 'Completed Deals',
+  emoji: '🏆',
+  subtitle: 'Deal Done at 100% · Separated from active Hot/Warm/Cold',
+  totalLabel: 'Total Completed Deals',
+  rowHeaderCls: 'border-l-4 border-l-emerald-500 text-emerald-950',
+  stickyBgCls: 'bg-[#f2fdf7]',
+  badgeIconBgCls: 'bg-gradient-to-br from-emerald-100 to-teal-100 text-emerald-600 border-emerald-200',
+  summaryPillCls:
+    'bg-gradient-to-r from-emerald-50 via-teal-50 to-green-50/70 border-emerald-200/90 text-emerald-950 hover:border-emerald-400',
+  summaryPillSelectedCls:
+    'bg-gradient-to-r from-emerald-100 via-teal-100 to-green-100 border-emerald-500 text-emerald-950 ring-2 ring-emerald-300 shadow-sm',
+  summaryCountCls: 'bg-gradient-to-br from-emerald-600 to-teal-600 text-white shadow-sm',
+  cellIdleCls:
+    'bg-gradient-to-b from-emerald-50/85 to-teal-50/75 border-emerald-200/80 text-emerald-950',
+  cellMutedCls:
+    'bg-slate-50/70 border-slate-200/75 text-slate-400',
+  cellHoverCls:
+    'hover:from-emerald-100 hover:to-teal-100 hover:border-emerald-400 hover:text-emerald-950 hover:shadow-sm hover:-translate-y-0.5',
+  cellSelectedCls:
+    'bg-gradient-to-br from-emerald-600 via-teal-600 to-green-600 border-emerald-600 text-white shadow-md ring-2 ring-emerald-300 ring-offset-1',
+  headerActiveTextCls: 'text-emerald-700 bg-emerald-50/90 border-emerald-200',
+  avatarCls: 'bg-gradient-to-br from-emerald-100 to-teal-100 text-emerald-800 border-emerald-200',
+  filterBannerBadgeCls:
+    'bg-gradient-to-r from-emerald-50 to-teal-50 text-emerald-800 border-emerald-200',
+  stageChipCls: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+};
+
+const GRID_CATEGORY_CONFIG: readonly (CategoryTheme & { key: QualificationGridCategory })[] = [
+  { ...HOT_THEME, key: 'HOT' },
+  { ...WARM_THEME, key: 'WARM' },
+  { ...COLD_THEME, key: 'COLD' },
+] as const;
+
+const SUMMARY_PILL_CONFIG: readonly CategoryTheme[] = [
+  HOT_THEME,
+  WARM_THEME,
+  COLD_THEME,
+  COMPLETED_THEME,
 ] as const;
 
 const THEME_BY_CATEGORY: Record<QualificationMatrixCategory, CategoryTheme> = {
-  HOT: CATEGORY_CONFIG[0],
-  POSS: CATEGORY_CONFIG[1],
+  HOT: HOT_THEME,
+  WARM: WARM_THEME,
+  COLD: COLD_THEME,
+  COMPLETED: COMPLETED_THEME,
 };
+
+function CategoryIcon({ category }: { category: QualificationMatrixCategory }) {
+  if (category === 'HOT') return <Flame className="w-3.5 h-3.5" aria-hidden="true" />;
+  if (category === 'WARM') return <Sun className="w-3.5 h-3.5" aria-hidden="true" />;
+  if (category === 'COLD') return <Snowflake className="w-3.5 h-3.5" aria-hidden="true" />;
+  return <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />;
+}
 
 export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = ({
   overview,
@@ -142,6 +241,7 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
   isLoading = false,
   error = null,
   onRetry,
+  onLeadClick,
   defaultSelectedCell = null,
   className = '',
 }) => {
@@ -150,40 +250,58 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
   );
   const [fetchedLeads, setFetchedLeads] = useState<QualificationMatrixLeadItem[]>([]);
   const [cellTotalCount, setCellTotalCount] = useState<number | null>(null);
+  const [listPage, setListPage] = useState<number>(1);
+  const [listTotalPages, setListTotalPages] = useState<number>(1);
   const [isLoadingLeads, setIsLoadingLeads] = useState(false);
   const [cellError, setCellError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
 
   const hasExplicitLeadsProp = Array.isArray(leads);
 
-  const { byCell, totalHot, totalPoss } = useMemo(() => {
+  const { byCell, totalHot, totalWarm, totalCold, totalCompletedDeals } = useMemo(() => {
     if (hasExplicitLeadsProp) {
       return getQualificationMatrixCounts(leads);
     }
     return extractCountsFromOverview(overview);
   }, [hasExplicitLeadsProp, leads, overview]);
 
-  const fetchCellLeads = useCallback(
-    async (category: QualificationMatrixCategory, percentage: QualificationPercentageValue) => {
+  const totalByCategory: Record<QualificationMatrixCategory, number> = {
+    HOT: totalHot,
+    WARM: totalWarm,
+    COLD: totalCold,
+    COMPLETED: totalCompletedDeals,
+  };
+
+  const fetchFilteredLeads = useCallback(
+    async (
+      selection: SelectedQualificationCell,
+      targetPage: number = 1
+    ) => {
       if (hasExplicitLeadsProp) return;
       const reqId = ++requestIdRef.current;
       setIsLoadingLeads(true);
       setCellError(null);
       try {
         const res = await enquiryService.getLeadQualificationOverview({
-          priority: category === 'HOT' ? 'HOT' : 'POSSIBLE',
-          matrixProgress: percentage,
+          category: selection.category,
+          ...(typeof selection.percentage === 'number'
+            ? { matrixProgress: selection.percentage }
+            : {}),
+          page: targetPage,
           limit: 100,
         });
         if (requestIdRef.current !== reqId) return;
         if (!res.success || !res.data) {
           setFetchedLeads([]);
           setCellTotalCount(null);
-          setCellError(res.message || 'Unable to load leads for this qualification cell.');
+          setListTotalPages(1);
+          setCellError(res.message || 'Unable to load leads for this qualification filter.');
           return;
         }
         const mapped = (res.data.prospects || []).map(mapOverviewProspectToMatrixLead);
         setFetchedLeads(mapped);
+        setListPage(res.data.pagination?.page || targetPage);
+        setListTotalPages(res.data.pagination?.totalPages || 1);
         setCellTotalCount(
           typeof res.data.pagination?.total === 'number'
             ? res.data.pagination.total
@@ -191,9 +309,11 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
         );
       } catch (err: unknown) {
         if (requestIdRef.current !== reqId) return;
-        const msg = err instanceof Error ? err.message : 'Unable to load leads for this qualification cell.';
+        const msg =
+          err instanceof Error ? err.message : 'Unable to load leads for this qualification filter.';
         setFetchedLeads([]);
         setCellTotalCount(null);
+        setListTotalPages(1);
         setCellError(msg);
       } finally {
         if (requestIdRef.current === reqId) {
@@ -206,13 +326,17 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
 
   useEffect(() => {
     if (!selectedCell || hasExplicitLeadsProp) return;
-    void fetchCellLeads(selectedCell.category, selectedCell.percentage);
-  }, [selectedCell, hasExplicitLeadsProp, overview?.evaluatedAt, fetchCellLeads]);
+    void fetchFilteredLeads(selectedCell, listPage);
+  }, [selectedCell, listPage, hasExplicitLeadsProp, overview?.evaluatedAt, fetchFilteredLeads]);
 
   const filteredLeads = useMemo(() => {
     if (!selectedCell) return [];
     if (hasExplicitLeadsProp) {
-      return filterQualificationMatrixLeads(leads, selectedCell.category, selectedCell.percentage);
+      return filterQualificationMatrixLeads(
+        leads,
+        selectedCell.category,
+        selectedCell.percentage
+      );
     }
     return fetchedLeads;
   }, [hasExplicitLeadsProp, leads, selectedCell, fetchedLeads]);
@@ -222,26 +346,55 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
 
   const activeTheme = selectedCell ? THEME_BY_CATEGORY[selectedCell.category] : null;
 
-  const handleToggleCell = (
+  const clearSelection = () => {
+    requestIdRef.current += 1;
+    setSelectedCell(null);
+    setFetchedLeads([]);
+    setCellTotalCount(null);
+    setListPage(1);
+    setListTotalPages(1);
+    setCellError(null);
+  };
+
+  const handleToggleSelection = (
     category: QualificationMatrixCategory,
-    percentage: QualificationPercentageValue
+    percentage?: QualificationPercentageValue
   ) => {
     setSelectedCell((prev) => {
-      if (prev && prev.category === category && prev.percentage === percentage) {
+      const sameCategory = prev?.category === category;
+      const samePct =
+        typeof percentage === 'number'
+          ? prev?.percentage === percentage
+          : prev?.percentage === undefined;
+
+      if (prev && sameCategory && samePct) {
         requestIdRef.current += 1;
         setFetchedLeads([]);
         setCellTotalCount(null);
+        setListPage(1);
+        setListTotalPages(1);
         setCellError(null);
         return null;
       }
+
       if (!hasExplicitLeadsProp) {
         setFetchedLeads([]);
         setCellTotalCount(null);
         setCellError(null);
       }
-      return { category, percentage };
+      setListPage(1);
+      setListTotalPages(1);
+      return typeof percentage === 'number' ? { category, percentage } : { category };
     });
   };
+
+  const selectedFilterMilestoneLabel = selectedCell
+    ? selectedCell.category === 'COMPLETED'
+      ? STAGE_MILESTONE_BY_PERCENTAGE[100]
+      : typeof selectedCell.percentage === 'number'
+      ? STAGE_MILESTONE_BY_PERCENTAGE[selectedCell.percentage]
+      : THEME_BY_CATEGORY[selectedCell.category].subtitle
+    : '';
 
   return (
     <Card
@@ -249,39 +402,47 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
       className={`mb-6 overflow-hidden ${className}`}
       data-testid="lead-qualification-matrix-card"
     >
-      {/* Compact Header & Summary Strip */}
+      {/* Compact Header & Clickable Category Totals Strip */}
       <div className="px-4 py-4 sm:px-6 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 border-b border-edge bg-white">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-gradient-to-br from-orange-50 via-white to-indigo-50 border border-edge shrink-0">
+            <div className="p-2 rounded-lg bg-gradient-to-br from-orange-50 via-white to-sky-50 border border-edge shrink-0">
               <Layers className="w-4 h-4 text-brand-primary" />
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-bold text-content-primary tracking-tight">
                 Lead Qualification Matrix
               </h2>
-              <p className="text-xs text-content-muted mt-0.5">
-                Click any qualification cell to inspect matching leads by readiness percentage.
-              </p>
             </div>
           </div>
         </div>
 
-        {/* Compact Total Hot Leads & Total Poss Leads Summary */}
+        {/* Clickable Total Hot, Warm, Cold & Completed Deals Summary Pills */}
         <div
           className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 w-full lg:w-auto shrink-0"
           data-testid="qualification-matrix-summary"
         >
-          {CATEGORY_CONFIG.map((theme) => {
-            const total = theme.key === 'HOT' ? totalHot : totalPoss;
+          {SUMMARY_PILL_CONFIG.map((theme) => {
+            const total = totalByCategory[theme.key];
+            const isTotalSelected =
+              selectedCell?.category === theme.key && selectedCell?.percentage === undefined;
             return (
-              <div
+              <button
                 key={theme.key}
+                type="button"
+                onClick={() => handleToggleSelection(theme.key)}
+                aria-pressed={isTotalSelected}
                 data-testid={`matrix-summary-${theme.key.toLowerCase()}`}
-                className={`min-w-0 min-h-[40px] flex sm:inline-flex items-center justify-between sm:justify-start gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl border ${theme.summaryPillCls}`}
+                data-selected={isTotalSelected ? 'true' : 'false'}
+                title={`Click to view ${total} ${theme.totalLabel}`}
+                className={`min-w-0 min-h-[40px] flex sm:inline-flex items-center justify-between sm:justify-start gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl border transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary ${
+                  isTotalSelected ? theme.summaryPillSelectedCls : theme.summaryPillCls
+                }`}
               >
                 <span className="text-[11px] sm:text-xs font-semibold flex items-center gap-1 sm:gap-1.5 min-w-0">
-                  <span aria-hidden="true" className="shrink-0">{theme.emoji}</span>
+                  <span aria-hidden="true" className="shrink-0">
+                    {theme.emoji}
+                  </span>
                   <span className="truncate">{theme.totalLabel}</span>
                 </span>
                 <span
@@ -289,7 +450,7 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
                 >
                   {isLoading && !overview && !hasExplicitLeadsProp ? '—' : total}
                 </span>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -330,19 +491,19 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
         </div>
       )}
 
-      {/* Desktop & Tablet Horizontal Matrix Table (Percentages Across Top, Hot/Poss Rows) */}
+      {/* Desktop & Tablet Horizontal Matrix Table (0%–80% Columns Across Top, Hot/Warm/Cold Rows) */}
       <div className="hidden sm:block overflow-x-auto custom-scrollbar bg-white">
         <table
-          className="w-full border-collapse text-left min-w-[740px]"
+          className="w-full border-collapse text-left min-w-[820px]"
           data-testid="qualification-matrix-grid"
         >
           <thead>
             <tr className="bg-slate-50/90 border-b border-edge">
               <th
                 scope="col"
-                className="sticky left-0 z-10 bg-slate-50 py-3 pl-5 pr-4 text-[11px] font-bold uppercase tracking-wider text-content-muted w-[195px] min-w-[185px] border-r border-edge-subtle shadow-[4px_0_8px_-4px_rgba(15,23,42,0.06)]"
+                className="sticky left-0 z-10 bg-slate-50 py-3 pl-5 pr-4 text-[11px] font-bold uppercase tracking-wider text-content-muted w-[210px] min-w-[195px] border-r border-edge-subtle shadow-[4px_0_8px_-4px_rgba(15,23,42,0.06)]"
               >
-                Lead Type
+                Lead Category
               </th>
               {QUALIFICATION_PERCENTAGES.map((pct) => {
                 const isColumnSelected = selectedCell?.percentage === pct;
@@ -351,9 +512,10 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
                     key={pct}
                     scope="col"
                     data-testid={`matrix-col-header-${pct}`}
-                    className="py-2.5 px-1.5 text-center min-w-[68px]"
+                    className="py-2.5 px-1.5 text-center min-w-[64px]"
                   >
                     <span
+                      title={STAGE_MILESTONE_BY_PERCENTAGE[pct]}
                       className={`inline-flex items-center justify-center px-2.5 py-1 rounded-md text-xs font-extrabold tabular-nums border transition-colors ${
                         isColumnSelected && activeTheme
                           ? activeTheme.headerActiveTextCls
@@ -369,8 +531,8 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
           </thead>
 
           <tbody className="divide-y divide-edge-subtle">
-            {CATEGORY_CONFIG.map((theme) => {
-              const Icon = theme.key === 'HOT' ? Flame : Star;
+            {GRID_CATEGORY_CONFIG.map((theme) => {
+              const primarySet = PRIMARY_PERCENTAGES_BY_CATEGORY[theme.key];
               return (
                 <tr
                   key={theme.key}
@@ -386,7 +548,7 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
                       <span
                         className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${theme.badgeIconBgCls}`}
                       >
-                        <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                        <CategoryIcon category={theme.key} />
                       </span>
                       <div className="min-w-0">
                         <div className="text-sm font-extrabold leading-tight flex items-center gap-1.5">
@@ -403,6 +565,7 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
                   {/* Clickable Percentage Count Cells */}
                   {QUALIFICATION_PERCENTAGES.map((pct) => {
                     const count = byCell[theme.key][pct] ?? 0;
+                    const isPrimaryCell = primarySet.has(pct);
                     const isSelected =
                       selectedCell?.category === theme.key && selectedCell?.percentage === pct;
 
@@ -410,15 +573,17 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
                       <td key={pct} className="p-1.5 sm:p-2 text-center align-middle">
                         <button
                           type="button"
-                          onClick={() => handleToggleCell(theme.key, pct)}
+                          onClick={() => handleToggleSelection(theme.key, pct)}
                           aria-pressed={isSelected}
-                          aria-label={`${theme.label} at ${pct}% qualification: ${count} leads`}
-                          title={`Click to view ${count} ${theme.label} at ${pct}%`}
+                          aria-label={`${theme.label} at ${pct}% qualification (${STAGE_MILESTONE_BY_PERCENTAGE[pct]}): ${count} leads`}
+                          title={`Click to view ${count} ${theme.label} at ${pct}% (${STAGE_MILESTONE_BY_PERCENTAGE[pct]})`}
                           data-testid={`matrix-cell-${theme.key.toLowerCase()}-${pct}`}
                           data-selected={isSelected ? 'true' : 'false'}
                           className={`relative w-full min-h-[48px] px-2 py-2 rounded-xl border flex flex-col items-center justify-center transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary ${
                             isSelected
                               ? theme.cellSelectedCls
+                              : count === 0 && !isPrimaryCell
+                              ? `${theme.cellMutedCls} hover:border-slate-300 hover:bg-slate-100/70`
                               : `${theme.cellIdleCls} ${theme.cellHoverCls}`
                           }`}
                         >
@@ -447,8 +612,11 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
 
       {/* Compact Mobile Matrix Cards (< 640px) */}
       <div className="sm:hidden p-3 space-y-3 bg-slate-50/50" data-testid="qualification-matrix-mobile">
-        {CATEGORY_CONFIG.map((theme) => {
-          const total = theme.key === 'HOT' ? totalHot : totalPoss;
+        {GRID_CATEGORY_CONFIG.map((theme) => {
+          const total = totalByCategory[theme.key];
+          const primarySet = PRIMARY_PERCENTAGES_BY_CATEGORY[theme.key];
+          const isMobileTotalSelected =
+            selectedCell?.category === theme.key && selectedCell?.percentage === undefined;
           return (
             <div
               key={theme.key}
@@ -457,23 +625,29 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
               <div
                 className={`px-3.5 py-2.5 flex items-center justify-between border-b border-edge-subtle ${theme.stickyBgCls}`}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 min-w-0">
                   <span aria-hidden="true">{theme.emoji}</span>
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-sm font-extrabold leading-tight">{theme.label}</div>
-                    <div className="text-[11px] font-medium text-content-muted">{theme.subtitle}</div>
+                    <div className="text-[11px] font-medium text-content-muted truncate">{theme.subtitle}</div>
                   </div>
                 </div>
-                <span
-                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-extrabold tabular-nums ${theme.summaryCountCls}`}
+                <button
+                  type="button"
+                  onClick={() => handleToggleSelection(theme.key)}
+                  aria-pressed={isMobileTotalSelected}
+                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-extrabold tabular-nums shrink-0 cursor-pointer transition-transform ${
+                    theme.summaryCountCls
+                  } ${isMobileTotalSelected ? 'ring-2 ring-offset-1 ring-slate-400' : ''}`}
                 >
                   Total: {total}
-                </span>
+                </button>
               </div>
 
               <div className="p-2.5 grid grid-cols-4 sm:flex sm:flex-wrap gap-2">
                 {QUALIFICATION_PERCENTAGES.map((pct) => {
                   const count = byCell[theme.key][pct] ?? 0;
+                  const isPrimaryCell = primarySet.has(pct);
                   const isSelected =
                     selectedCell?.category === theme.key && selectedCell?.percentage === pct;
 
@@ -481,13 +655,15 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
                     <button
                       key={pct}
                       type="button"
-                      onClick={() => handleToggleCell(theme.key, pct)}
+                      onClick={() => handleToggleSelection(theme.key, pct)}
                       aria-pressed={isSelected}
                       aria-label={`${theme.label} ${pct}%: ${count} leads`}
                       data-testid={`matrix-mobile-cell-${theme.key.toLowerCase()}-${pct}`}
                       className={`min-h-[40px] w-full sm:w-auto sm:flex-1 min-w-0 py-2 px-1.5 rounded-lg border flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
                         isSelected
                           ? theme.cellSelectedCls
+                          : count === 0 && !isPrimaryCell
+                          ? theme.cellMutedCls
                           : `${theme.cellIdleCls} ${theme.cellHoverCls}`
                       }`}
                     >
@@ -510,7 +686,7 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
         })}
       </div>
 
-      {/* Filtered Matching Leads Panel Shown On Cell Click */}
+      {/* Filtered Matching Leads Panel Shown On Cell or Summary Total Click */}
       {selectedCell && activeTheme && (
         <div
           className="border-t border-edge bg-white"
@@ -525,7 +701,13 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
                 <span aria-hidden="true">{activeTheme.emoji}</span>
                 <span>{activeTheme.label}</span>
                 <span aria-hidden="true">·</span>
-                <span>{selectedCell.percentage}%</span>
+                <span>
+                  {selectedCell.category === 'COMPLETED'
+                    ? '100%'
+                    : typeof selectedCell.percentage === 'number'
+                    ? `${selectedCell.percentage}%`
+                    : 'All Levels'}
+                </span>
               </span>
 
               <span
@@ -538,19 +720,13 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
               </span>
 
               <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-white border border-edge text-content-muted">
-                {STAGE_MILESTONE_BY_PERCENTAGE[selectedCell.percentage]}
+                {selectedFilterMilestoneLabel}
               </span>
             </div>
 
             <button
               type="button"
-              onClick={() => {
-                requestIdRef.current += 1;
-                setSelectedCell(null);
-                setFetchedLeads([]);
-                setCellTotalCount(null);
-                setCellError(null);
-              }}
+              onClick={clearSelection}
               data-testid="matrix-clear-selection-btn"
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-content-secondary bg-white border border-edge hover:bg-slate-100 hover:text-content-primary transition-colors cursor-pointer"
             >
@@ -564,7 +740,7 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
               <p className="text-xs font-medium text-red-700">{cellError}</p>
               <button
                 type="button"
-                onClick={() => void fetchCellLeads(selectedCell.category, selectedCell.percentage)}
+                onClick={() => void fetchFilteredLeads(selectedCell, listPage)}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-3 h-3" />
@@ -574,78 +750,128 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
           ) : isLoadingLeads ? (
             <div className="py-8 px-4 text-center text-xs text-content-muted flex items-center justify-center gap-2">
               <RefreshCw className="w-3.5 h-3.5 animate-spin text-brand-primary" />
-              <span>Fetching matching {activeTheme.label} at {selectedCell.percentage}%...</span>
+              <span>
+                Fetching matching {activeTheme.label}
+                {typeof selectedCell.percentage === 'number'
+                  ? ` at ${selectedCell.percentage}%`
+                  : ''}
+                ...
+              </span>
             </div>
           ) : filteredLeads.length === 0 ? (
             <div className="py-8 px-4 text-center text-xs text-content-muted">
-              No leads currently match {activeTheme.label} at {selectedCell.percentage}%.
+              No leads currently match {activeTheme.label}
+              {typeof selectedCell.percentage === 'number'
+                ? ` at ${selectedCell.percentage}%`
+                : selectedCell.category === 'COMPLETED'
+                ? ' (100%)'
+                : ''}
+              .
             </div>
           ) : (
-            <div className="max-h-[360px] overflow-y-auto custom-scrollbar divide-y divide-edge-subtle">
-              {filteredLeads.map((lead) => (
-                <div
-                  key={lead.id}
-                  data-testid={`matrix-filtered-lead-${lead.id}`}
-                  className="px-4 py-3 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-2.5 hover:bg-surface-table-hover transition-colors"
-                >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <div
-                      className={`w-9 h-9 rounded-full border flex items-center justify-center text-xs font-extrabold shrink-0 ${activeTheme.avatarCls}`}
-                    >
-                      {lead.initials}
+            <>
+              <div className="max-h-[360px] overflow-y-auto custom-scrollbar divide-y divide-edge-subtle">
+                {filteredLeads.map((lead) => (
+                  <div
+                    key={lead.id}
+                    data-testid={`matrix-filtered-lead-${lead.id}`}
+                    className="px-4 py-3 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-2.5 hover:bg-surface-table-hover transition-colors"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div
+                        className={`w-9 h-9 rounded-full border flex items-center justify-center text-xs font-extrabold shrink-0 ${activeTheme.avatarCls}`}
+                      >
+                        {lead.initials}
+                      </div>
+
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {onLeadClick ? (
+                            <button
+                              type="button"
+                              onClick={() => onLeadClick(lead.id)}
+                              className="text-sm font-bold text-content-primary hover:text-brand-primary hover:underline truncate cursor-pointer text-left"
+                            >
+                              {lead.name}
+                            </button>
+                          ) : (
+                            <span className="text-sm font-bold text-content-primary truncate">
+                              {lead.name}
+                            </span>
+                          )}
+                          <LeadMobileContactActions
+                            displayMobile={lead.mobile}
+                            rawMobile={lead.rawMobile}
+                            leadName={lead.name}
+                          />
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${activeTheme.stageChipCls}`}
+                          >
+                            {lead.percentage}% · {lead.stageSummary}
+                          </span>
+                          {lead.budget && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                              {lead.budget}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-content-muted">
+                          <span className="inline-flex items-center gap-1">
+                            <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span>
+                              <strong className="text-content-secondary">{lead.projectName}</strong> ·{' '}
+                              {lead.requirement}
+                            </span>
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span>{formatMatrixLeadHierarchy(lead)}</span>
+                          </span>
+                        </div>
+                      </div>
                     </div>
 
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-content-primary truncate">
-                          {lead.name}
-                        </span>
-                        <LeadMobileContactActions
-                          displayMobile={lead.mobile}
-                          rawMobile={lead.rawMobile}
-                          leadName={lead.name}
-                        />
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${activeTheme.stageChipCls}`}
-                        >
-                          {lead.percentage}% · {lead.stageSummary}
-                        </span>
-                        {lead.budget && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                            {lead.budget}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-content-muted">
-                        <span className="inline-flex items-center gap-1">
-                          <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span>
-                            <strong className="text-content-secondary">{lead.projectName}</strong> ·{' '}
-                            {lead.requirement}
-                          </span>
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span>{formatMatrixLeadHierarchy(lead)}</span>
-                        </span>
-                      </div>
+                    <div className="flex flex-wrap md:flex-col md:items-end justify-between gap-1 text-[11px] shrink-0 pl-12 md:pl-0">
+                      <span className="inline-flex items-center gap-1 text-brand-primary font-semibold">
+                        <CalendarClock className="w-3.5 h-3.5 shrink-0" />
+                        <span>Next: {lead.nextFollowUp}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-content-muted">
+                        <Clock className="w-3 h-3 shrink-0" />
+                        <span>Updated {lead.lastUpdated}</span>
+                      </span>
                     </div>
                   </div>
+                ))}
+              </div>
 
-                  <div className="flex flex-wrap md:flex-col md:items-end justify-between gap-1 text-[11px] shrink-0 pl-12 md:pl-0">
-                    <span className="inline-flex items-center gap-1 text-brand-primary font-semibold">
-                      <CalendarClock className="w-3.5 h-3.5 shrink-0" />
-                      <span>Next: {lead.nextFollowUp}</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-content-muted">
-                      <Clock className="w-3 h-3 shrink-0" />
-                      <span>Updated {lead.lastUpdated}</span>
-                    </span>
+              {!hasExplicitLeadsProp && listTotalPages > 1 && (
+                <div className="px-4 py-2.5 sm:px-6 border-t border-edge-subtle bg-slate-50/70 flex items-center justify-between text-xs text-content-muted">
+                  <span>
+                    Page {listPage} of {listTotalPages} ({displayedMatchCount} total)
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={listPage <= 1 || isLoadingLeads}
+                      onClick={() => setListPage((p) => Math.max(1, p - 1))}
+                      className="px-2.5 py-1 rounded-md border border-edge bg-white font-semibold text-content-secondary disabled:opacity-50 cursor-pointer"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={listPage >= listTotalPages || isLoadingLeads}
+                      onClick={() => setListPage((p) => Math.min(listTotalPages, p + 1))}
+                      className="px-2.5 py-1 rounded-md border border-edge bg-white font-semibold text-content-secondary disabled:opacity-50 cursor-pointer"
+                    >
+                      Next
+                    </button>
                   </div>
                 </div>
-              ))}
-            </div>
+              )}
+            </>
           )}
         </div>
       )}

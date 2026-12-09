@@ -36,10 +36,44 @@ export class AuthService {
   }
 
   /**
+   * Exchanges the HttpOnly refresh token cookie for a fresh short-lived access token and rotated cookie.
+   */
+  async refresh(): Promise<ApiResponse<LoginResponseData>> {
+    const outcome = await api.refreshSessionSingleFlight(api.getToken());
+    if (outcome.status === 'refreshed') {
+      return {
+        success: true,
+        statusCode: 200,
+        data: outcome.token && outcome.user ? { token: outcome.token, user: outcome.user } : undefined
+      };
+    }
+    if (outcome.status === 'unauthorized') {
+      return {
+        success: false,
+        statusCode: 401,
+        error: 'Unauthorized',
+        message: 'Session has expired or been revoked.'
+      };
+    }
+    return {
+      success: false,
+      statusCode: outcome.statusCode,
+      error: outcome.error,
+      message: outcome.message
+    };
+  }
+
+  /**
    * Concludes the user session and instructs the backend to clear the HttpOnly cookie.
    */
-  async logout(): Promise<ApiResponse<void>> {
-    return api.post<void, Record<string, never>>('/auth/logout', {});
+  async logout(devicePayload?: {
+    deviceToken?: string;
+    deviceId?: string;
+  }): Promise<ApiResponse<void>> {
+    return api.post<void, { deviceToken?: string; deviceId?: string }>(
+      '/auth/logout',
+      devicePayload || {}
+    );
   }
 
   /**

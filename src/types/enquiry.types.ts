@@ -73,12 +73,15 @@ export const BOOKED_OUTER_SIDE_REASONS = [
 export type BookedOuterSideReason = typeof BOOKED_OUTER_SIDE_REASONS[number];
 
 export type JourneyMilestoneKey =
+  | 'NO_ANSWER'
+  | 'CALL_BACK_REQUESTED'
   | 'CONNECTED'
   | 'DETAILS_SHARED'
   | 'MEETING_SCHEDULED'
-  | 'SITE_VISIT_PLANNED'
   | 'MEETING_DONE'
+  | 'SITE_VISIT_PLANNED'
   | 'SITE_VISIT_COMPLETED'
+  | 'NEGOTIATION'
   | 'DEAL_DONE';
 
 export interface IJourneyMilestoneRecord {
@@ -987,6 +990,19 @@ export type FollowUpSevenStageKey =
   | 'SITE_VISIT_COMPLETED'
   | 'DEAL_DONE';
 
+export type FollowUpNineCategoryKey =
+  | 'NO_ANSWER'
+  | 'CALL_BACK_REQUESTED'
+  | 'CONNECTED'
+  | 'DETAILS_SHARED'
+  | 'MEETING_SCHEDULED'
+  | 'MEETING_DONE'
+  | 'SITE_VISIT_PLANNED'
+  | 'SITE_VISIT_COMPLETED'
+  | 'NEGOTIATION';
+
+export type FollowUpTenCategoryKey = FollowUpNineCategoryKey | 'DEAL_DONE';
+
 export type FutureFollowUpActivityKey =
   | 'DETAILS_SHARED'
   | 'MEETING_SCHEDULED'
@@ -1025,18 +1041,49 @@ export interface SalesFollowUpSevenStageCounts {
   dealDone: number;
 }
 
+export interface SalesFollowUpNineStageCounts {
+  noAnswer: number;
+  callBackRequested: number;
+  connected: number;
+  detailsShared: number;
+  meetingPlanned: number;
+  meetingDone: number;
+  siteVisitPlanned: number;
+  siteVisitDone: number;
+  negotiation: number;
+}
+
+export interface SalesFollowUpTenStageCounts extends SalesFollowUpNineStageCounts {
+  dealDone: number;
+}
+
+export interface SalesFollowUpOutcomeCategorySummary {
+  pending: SalesFollowUpNineStageCounts;
+  today: SalesFollowUpTenStageCounts;
+  future: SalesFollowUpNineStageCounts;
+  totals: {
+    pending: number;
+    today: number;
+    future: number;
+  };
+}
+
 export interface SalesFollowUpItem {
   enquiryId: string;
   taskId?: string;
   customerName: string;
   mobile: string;
+  normalizedMobile?: string;
   projectName?: string;
+  preferredContactMethod?: PreferredContactMethod;
+  isDoNotContact?: boolean;
   followUpDate: string;
   followUpTime: string;
   scheduledAt: string;
   bucket: FollowUpBucket;
   stageCategory?: FollowUpStageCategory;
   stageKey?: FollowUpSevenStageKey;
+  outcomeStageKey?: FollowUpTenCategoryKey;
   activityKey?: FutureFollowUpActivityKey;
   futureStageKey?: FollowUpSevenStageKey;
   futureStageLabel?: string;
@@ -1059,7 +1106,11 @@ export interface SalesFollowUpItem {
   };
   journeyProgress?: number;
   journeyProgressStage?: string;
+  journeyMilestones?: IJourneyMilestoneRecord[];
   negotiation?: INegotiationDetails;
+  dealDone?: IDealDone;
+  meetingPlan?: IMeetingPlan;
+  siteVisitPlan?: ISiteVisitPlan;
   lastActivity?: string;
   lastActivityAt?: string;
   lastFollowUpOutcome?: FollowUpOutcome;
@@ -1098,6 +1149,7 @@ export interface SalesFollowUpScheduleData {
   counts: SalesFollowUpScheduleCounts;
   stageCounts?: SalesFollowUpScheduleStageSummary;
   sevenStageCounts?: SalesFollowUpScheduleSevenStageSummary;
+  outcomeStageCounts?: SalesFollowUpOutcomeCategorySummary;
   futureStageMatrix?: FutureFollowUpMatrixRow[];
   futureMatrixTotal?: number;
   outcomesSummary?: SalesFollowUpOutcomesSummary;
@@ -1120,7 +1172,9 @@ export interface ManagerPendingOverdueLeadItem {
   taskId?: string;
   customerName: string;
   mobile: string;
+  normalizedMobile?: string;
   projectName?: string;
+  preferredContactMethod?: PreferredContactMethod;
   price?: string;
   assignedAgentId: string;
   assignedAgentName: string;
@@ -1154,7 +1208,11 @@ export interface ManagerPendingOverdueLeadItem {
   isDoNotContact?: boolean;
   journeyProgress?: number;
   journeyProgressStage?: string;
+  journeyMilestones?: IJourneyMilestoneRecord[];
   negotiation?: INegotiationDetails;
+  dealDone?: IDealDone;
+  meetingPlan?: IMeetingPlan;
+  siteVisitPlan?: ISiteVisitPlan;
 }
 
 export interface ManagerPendingAgentBreakdownItem {
@@ -1193,7 +1251,19 @@ export interface ManagerPendingFollowUpsData {
   };
 }
 
-export type JourneyQualificationPercentageLabel = '10%' | '20%' | '30%' | '40%' | '60%' | '100%';
+export type JourneyQualificationPercentageLabel =
+  | '0%'
+  | '5%'
+  | '10%'
+  | '20%'
+  | '30%'
+  | '40%'
+  | '50%'
+  | '60%'
+  | '80%'
+  | '100%';
+
+export type MatrixQualificationCategory = 'HOT' | 'WARM' | 'COLD' | 'COMPLETED';
 
 export interface QualifiedJourneyProspectItem {
   enquiryId: string;
@@ -1224,7 +1294,8 @@ export interface QualifiedJourneyProspectItem {
   budgetMin?: number;
   budgetMax?: number;
   matrixPercentage?: number;
-  matrixPercentageLabel?: '10%' | '20%' | '30%' | '40%' | '50%' | '60%' | '80%' | '100%';
+  matrixPercentageLabel?: MatrixQualificationPercentageLabel;
+  qualificationCategory?: MatrixQualificationCategory;
   priority: 'HOT' | 'POSSIBLE';
   isBantQualified: boolean;
   calculatedScore?: number;
@@ -1249,7 +1320,17 @@ export interface QualificationJourneyStageRow {
   possibleCount: number;
 }
 
-export type MatrixQualificationPercentageLabel = '10%' | '20%' | '30%' | '40%' | '50%' | '60%' | '80%' | '100%';
+export type MatrixQualificationPercentageLabel =
+  | '0%'
+  | '5%'
+  | '10%'
+  | '20%'
+  | '30%'
+  | '40%'
+  | '50%'
+  | '60%'
+  | '80%'
+  | '100%';
 
 export interface LeadQualificationOverviewData {
   businessTimezone: string;
@@ -1262,9 +1343,14 @@ export interface LeadQualificationOverviewData {
   matrixPercentages?: MatrixQualificationPercentageLabel[];
   matrixPercentValues?: number[];
   matrixHotRow?: { values: number[] };
+  matrixWarmRow?: { values: number[] };
+  matrixColdRow?: { values: number[] };
   matrixPossRow?: { values: number[] };
   matrixHotCount?: number;
+  matrixWarmCount?: number;
+  matrixColdCount?: number;
   matrixPossCount?: number;
+  completedDealsCount?: number;
   matrixTotalLeads?: number;
   totalActiveLeads: number;
   progressedLeadsCount: number;
@@ -1332,7 +1418,7 @@ export interface AgentWorkloadRecordItem {
   remark?: string;
   createdAt?: string;
   updatedAt?: string;
-  todayStageKey?: FollowUpSevenStageKey;
+  todayStageKey?: FollowUpTenCategoryKey;
   todayStageLabel?: string;
   todayActivityNote?: string;
   todayActivityAt?: string;

@@ -21,13 +21,20 @@ import {
   ChevronUp,
   Copy,
   User,
-  Layers
+  Layers,
+  SlidersHorizontal
 } from 'lucide-react';
 import { UserProfile } from '../../types/auth.types.js';
 import { Button } from '../../components/ui/Button.js';
 import { api } from '../../services/api.js';
+import { isFirebaseWebConfigured } from '../../config/firebase.js';
+import { fcmService } from '../../services/fcm.service.js';
 import { notificationService } from '../../services/notification.service.js';
-import { NotificationItem } from '../../types/notification.types.js';
+import {
+  NotificationItem,
+  NotificationPreferenceData,
+  UpdateNotificationPreferenceInput
+} from '../../types/notification.types.js';
 
 interface OutletContextType {
   currentUser: UserProfile;
@@ -74,26 +81,37 @@ function getEventBadge(type: string) {
         className: 'bg-sky-50 text-sky-700 border-sky-200'
       };
     case 'MEETING_SCHEDULED':
+    case 'MEETING_CANCELLED':
       return {
-        label: 'Meeting',
+        label: type === 'MEETING_CANCELLED' ? 'Meeting Cancelled' : 'Meeting',
         icon: <Calendar className="w-3.5 h-3.5" />,
         className: 'bg-purple-50 text-purple-700 border-purple-200'
       };
     case 'SITE_VISIT_SCHEDULED':
+    case 'SITE_VISIT_CANCELLED':
+    case 'SITE_VISIT_REQUESTED':
+    case 'SITE_VISIT_APPROVAL_REQUIRED':
+    case 'SITE_VISIT_CONFIRMED':
+    case 'SITE_VISIT_COMPLETED':
       return {
         label: 'Site Visit',
         icon: <MapPin className="w-3.5 h-3.5" />,
         className: 'bg-amber-50 text-amber-700 border-amber-200'
       };
     case 'NEW_FOLLOW_UP':
+    case 'FOLLOW_UP_REMINDER':
+    case 'TASK_ASSIGNED':
+    case 'TASK_DEADLINE_APPROACHING':
       return {
-        label: 'Follow-up',
+        label: 'Follow-up & Task',
         icon: <Clock className="w-3.5 h-3.5" />,
         className: 'bg-indigo-50 text-indigo-700 border-indigo-200'
       };
     case 'WORKFLOW_UPDATE':
+    case 'TASK_COMPLETED':
+    case 'DEAL_COMPLETED':
       return {
-        label: 'Workflow Update',
+        label: type === 'TASK_COMPLETED' ? 'Task Completed' : 'Workflow Update',
         icon: <CheckCircle2 className="w-3.5 h-3.5" />,
         className: 'bg-emerald-50 text-emerald-700 border-emerald-200'
       };
@@ -104,8 +122,18 @@ function getEventBadge(type: string) {
         className: 'bg-slate-50 text-slate-700 border-slate-200'
       };
     case 'SYSTEM_ALERT':
+    case 'FOLLOW_UP_OVERDUE':
+    case 'TASK_OVERDUE':
+    case 'SLA_BREACH':
+    case 'MANAGER_ESCALATION':
+    case 'DEAL_LOST':
       return {
-        label: 'System Alert',
+        label:
+          type === 'SLA_BREACH' || type === 'MANAGER_ESCALATION'
+            ? 'SLA Escalation'
+            : type === 'TASK_OVERDUE' || type === 'FOLLOW_UP_OVERDUE'
+            ? 'Overdue Alert'
+            : 'System Alert',
         icon: <AlertTriangle className="w-3.5 h-3.5" />,
         className: 'bg-red-50 text-red-700 border-red-200'
       };
@@ -144,6 +172,16 @@ export const NotificationsPage: React.FC = () => {
   // Expandable lead details state
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Push notification preferences state (on-demand collapsible panel)
+  const [showPrefs, setShowPrefs] = useState<boolean>(false);
+  const [preferences, setPreferences] = useState<NotificationPreferenceData | null>(null);
+  const [isLoadingPrefs, setIsLoadingPrefs] = useState<boolean>(false);
+  const [pushPermission, setPushPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    fcmService.getNotificationPermission()
+  );
+  const [isEnablingPush, setIsEnablingPush] = useState<boolean>(false);
+  const [pushStatusHint, setPushStatusHint] = useState<string | null>(null);
 
   const toggleExpanded = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -283,6 +321,47 @@ export const NotificationsPage: React.FC = () => {
     }
   };
 
+  const handleTogglePrefsPanel = async () => {
+    const nextOpen = !showPrefs;
+    setShowPrefs(nextOpen);
+    if (nextOpen && !preferences) {
+      setIsLoadingPrefs(true);
+      const loaded = await notificationService.getPreferences();
+      setPreferences(loaded);
+      setIsLoadingPrefs(false);
+    }
+  };
+
+  const handleEnableBrowserPush = async () => {
+    if (!currentUser?.id) return;
+    setIsEnablingPush(true);
+    setPushStatusHint(null);
+    const result = await fcmService.syncAuthenticatedDevice(currentUser.id, {
+      requestPermission: true
+    });
+    setPushPermission(fcmService.getNotificationPermission());
+    if (result.status === 'registered') {
+      setPushStatusHint('Desktop push alerts are enabled for this browser.');
+    } else if (result.status === 'unconfigured') {
+      setPushStatusHint('Firebase Web SDK keys (VITE_FIREBASE_*) are not configured yet.');
+    } else if (result.status === 'denied') {
+      setPushStatusHint('Notification permission is blocked in browser site settings.');
+    } else if (result.reason) {
+      setPushStatusHint(result.reason);
+    }
+    setIsEnablingPush(false);
+  };
+
+  const handleTogglePreferenceKey = async (key: keyof UpdateNotificationPreferenceInput) => {
+    if (!preferences) return;
+    const nextValue = !preferences[key];
+    setPreferences({ ...preferences, [key]: nextValue });
+    const updated = await notificationService.updatePreferences({ [key]: nextValue });
+    if (updated) {
+      setPreferences(updated);
+    }
+  };
+
   return (
     <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden">
       {/* Page Header */}
@@ -325,6 +404,16 @@ export const NotificationsPage: React.FC = () => {
           <Button
             size="sm"
             variant="outline"
+            icon={<SlidersHorizontal className="h-3.5 w-3.5" />}
+            onClick={handleTogglePrefsPanel}
+            className="min-h-[40px] flex-1 sm:flex-initial justify-center"
+          >
+            Push Settings
+          </Button>
+
+          <Button
+            size="sm"
+            variant="outline"
             icon={<RefreshCw className={`h-3.5 w-3.5 ${isLoading || isAlertsLoading ? 'animate-spin' : ''}`} />}
             onClick={handleRefresh}
             disabled={isLoading || isAlertsLoading}
@@ -334,6 +423,90 @@ export const NotificationsPage: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      {/* Collapsible Push Notification Preferences Panel */}
+      {showPrefs && (
+        <div className="bg-surface-card border border-edge rounded-xl p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-edge">
+            <div>
+              <h2 className="text-sm font-bold text-content-primary">
+                Push Notification Settings
+              </h2>
+              <p className="text-xs text-content-muted mt-0.5">
+                Control browser push alerts and category preferences for your account.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {pushPermission === 'granted' ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <Check className="w-3.5 h-3.5" />
+                  Browser Push Allowed
+                </span>
+              ) : isFirebaseWebConfigured() && pushPermission !== 'unsupported' ? (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={handleEnableBrowserPush}
+                  disabled={isEnablingPush || pushPermission === 'denied'}
+                >
+                  {isEnablingPush
+                    ? 'Enabling...'
+                    : pushPermission === 'denied'
+                    ? 'Blocked in Browser'
+                    : 'Enable Browser Push'}
+                </Button>
+              ) : (
+                <span className="text-xs font-medium text-content-muted">
+                  {pushPermission === 'unsupported'
+                    ? 'Push unavailable in this browser'
+                    : 'Awaiting VITE_FIREBASE_* config'}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {pushStatusHint && (
+            <p className="text-xs text-brand-primary font-medium">{pushStatusHint}</p>
+          )}
+
+          {isLoadingPrefs ? (
+            <p className="text-xs text-content-muted">Loading notification preferences...</p>
+          ) : preferences ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {(
+                [
+                  ['pushEnabled', 'All Push Notifications'],
+                  ['leadAssigned', 'Lead Assigned'],
+                  ['leadReassigned', 'Lead Reassigned'],
+                  ['followUpReminder', 'Follow-up Reminders'],
+                  ['taskReminder', 'Task Updates & Deadlines'],
+                  ['taskOverdue', 'Overdue Task Alerts'],
+                  ['siteVisit', 'Meetings & Site Visits'],
+                  ['dealUpdates', 'Deal & Workflow Updates'],
+                  ['slaEscalation', 'SLA & Escalation Alerts']
+                ] as Array<[keyof UpdateNotificationPreferenceInput, string]>
+              ).map(([prefKey, label]) => (
+                <label
+                  key={prefKey}
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-edge bg-surface-subtle/50 cursor-pointer text-xs font-medium text-content-primary"
+                >
+                  <span>{label}</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(preferences[prefKey])}
+                    onChange={() => handleTogglePreferenceKey(prefKey)}
+                    className="h-4 w-4 accent-brand-primary rounded"
+                  />
+                </label>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-content-muted">
+              Unable to load saved preferences right now.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Filter Tabs */}
       <div className="border-b border-edge overflow-x-auto no-scrollbar">

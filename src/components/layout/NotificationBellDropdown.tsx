@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -17,6 +17,9 @@ import {
   ExternalLink,
   Copy
 } from 'lucide-react';
+import { AuthContext } from '../../context/AuthContext.js';
+import { isFirebaseWebConfigured } from '../../config/firebase.js';
+import { fcmService } from '../../services/fcm.service.js';
 import { notificationService } from '../../services/notification.service.js';
 import { NotificationItem } from '../../types/notification.types.js';
 
@@ -49,16 +52,32 @@ function getEventIcon(type: string) {
     case 'LEAD_REASSIGNED':
       return <UserPlus className="w-4 h-4 text-blue-600" />;
     case 'MEETING_SCHEDULED':
+    case 'MEETING_CANCELLED':
       return <Calendar className="w-4 h-4 text-purple-600" />;
     case 'SITE_VISIT_SCHEDULED':
+    case 'SITE_VISIT_CANCELLED':
+    case 'SITE_VISIT_REQUESTED':
+    case 'SITE_VISIT_APPROVAL_REQUIRED':
+    case 'SITE_VISIT_CONFIRMED':
+    case 'SITE_VISIT_COMPLETED':
       return <MapPin className="w-4 h-4 text-amber-600" />;
     case 'NEW_FOLLOW_UP':
+    case 'FOLLOW_UP_REMINDER':
+    case 'TASK_ASSIGNED':
+    case 'TASK_DEADLINE_APPROACHING':
       return <Clock className="w-4 h-4 text-sky-600" />;
     case 'WORKFLOW_UPDATE':
+    case 'TASK_COMPLETED':
+    case 'DEAL_COMPLETED':
       return <CheckCircle2 className="w-4 h-4 text-emerald-600" />;
     case 'NEW_ACTIVITY':
       return <MessageSquare className="w-4 h-4 text-slate-600" />;
     case 'SYSTEM_ALERT':
+    case 'FOLLOW_UP_OVERDUE':
+    case 'TASK_OVERDUE':
+    case 'DEAL_LOST':
+    case 'SLA_BREACH':
+    case 'MANAGER_ESCALATION':
       return <AlertTriangle className="w-4 h-4 text-red-600" />;
     case 'DUPLICATE_ENQUIRY':
       return <Copy className="w-4 h-4 text-amber-600" />;
@@ -69,11 +88,15 @@ function getEventIcon(type: string) {
 
 export const NotificationBellDropdown: React.FC = () => {
   const navigate = useNavigate();
+  const authCtx = useContext(AuthContext);
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isMarkingAll, setIsMarkingAll] = useState<boolean>(false);
+  const [canPromptPush, setCanPromptPush] = useState<boolean>(() =>
+    Boolean(isFirebaseWebConfigured() && fcmService.getNotificationPermission() === 'default')
+  );
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Fetch quick unread count on mount and polling
@@ -220,21 +243,40 @@ export const NotificationBellDropdown: React.FC = () => {
               )}
             </div>
 
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={handleMarkAllAsRead}
-                disabled={isMarkingAll}
-                className="text-[11px] font-medium text-brand-primary hover:text-blue-700 flex items-center gap-1 transition-colors disabled:opacity-50"
-              >
-                {isMarkingAll ? (
-                  <RefreshCw className="w-3 h-3 animate-spin" />
-                ) : (
-                  <CheckCheck className="w-3.5 h-3.5" />
-                )}
-                <span>Mark all read</span>
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {canPromptPush && authCtx?.user?.id && !authCtx?.isDemoMode && (
+                <button
+                  type="button"
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    if (!authCtx?.user?.id) return;
+                    await fcmService.syncAuthenticatedDevice(authCtx.user.id, {
+                      requestPermission: true
+                    });
+                    setCanPromptPush(fcmService.getNotificationPermission() === 'default');
+                  }}
+                  className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-blue-50 text-brand-primary hover:bg-blue-100 transition-colors"
+                >
+                  Enable Push
+                </button>
+              )}
+
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleMarkAllAsRead}
+                  disabled={isMarkingAll}
+                  className="text-[11px] font-medium text-brand-primary hover:text-blue-700 flex items-center gap-1 transition-colors disabled:opacity-50"
+                >
+                  {isMarkingAll ? (
+                    <RefreshCw className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <CheckCheck className="w-3.5 h-3.5" />
+                  )}
+                  <span>Mark all read</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* List Content */}

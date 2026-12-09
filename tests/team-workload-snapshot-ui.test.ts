@@ -136,4 +136,32 @@ test('Strict Scope Check: Other dashboards and unrelated lead pages remain clean
       `${relPath} must not be modified or coupled to WorkloadRecordsDrilldown`
     );
   }
+
+  const drilldownSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/manager/components/WorkloadRecordsDrilldown.tsx'),
+    'utf-8'
+  );
+  for (const stageKey of [
+    'NO_ANSWER',
+    'CALL_BACK_REQUESTED',
+    'CONNECTED',
+    'DETAILS_SHARED',
+    'MEETING_SCHEDULED',
+    'MEETING_DONE',
+    'SITE_VISIT_PLANNED',
+    'SITE_VISIT_COMPLETED',
+    'NEGOTIATION',
+    'DEAL_DONE',
+  ]) {
+    assert.ok(drilldownSrc.includes(`value: '${stageKey}'`), `WorkloadRecordsDrilldown exposes Today filter ${stageKey}`);
+  }
+
+  const managerDashSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/manager/ManagerDashboardPage.tsx'),
+    'utf-8'
+  );
+  assert.ok(
+    managerDashSrc.includes('followUpSchedule.outcomeStageCounts?.totals?.pending'),
+    'ManagerDashboardPage derives overdue badge count from 9-category outcomeStageCounts totals'
+  );
 });

@@ -11,19 +11,73 @@ export interface UseLeadQualificationOverviewOptions {
 
 const DEFAULT_MATRIX: LeadQualificationMatrix = {
   title: 'Lead Qualification',
-  subtitle: 'Customer journey milestone distribution from follow-up workflow (10%–100%) and buyer readiness',
-  percentages: ['10%', '20%', '30%', '40%', '60%', '100%'] as unknown as LeadQualificationMatrix['percentages'],
-  hotRow: { values: [0, 0, 0, 0, 0, 0] },
-  possRow: { values: [0, 0, 0, 0, 0, 0] },
+  subtitle: 'Real-time customer journey distribution from follow-up outcomes (0%–80%) & completed deals',
+  percentages: ['0%', '5%', '10%', '20%', '30%', '40%', '50%', '60%', '80%'],
+  hotRow: { values: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  warmRow: { values: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  coldRow: { values: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  possRow: { values: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
   isPopulated: false,
   totalActiveLeads: 0,
   scoredLeadsCount: 0,
   unscoredLeadsCount: 0,
   hotCount: 0,
+  warmCount: 0,
+  coldCount: 0,
+  completedDealsCount: 0,
   possCount: 0,
   scoredPercentage: 0,
   leads: [],
 };
+
+export const FOLLOW_UP_SYNC_STORAGE_KEY = 'nueways:followup-qualification-sync';
+export const VISIBLE_SYNC_INTERVAL_MS = 15000;
+
+/**
+ * Subscribes a dashboard hook or page to follow-up save notifications (same-tab and cross-tab),
+ * connectivity restores, window focus/visibility changes, and visible periodic refreshes.
+ */
+export function subscribeToFollowUpSyncEvents(onSync: () => void): () => void {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+
+  const handleVisibilityChange = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      onSync();
+    }
+  };
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === FOLLOW_UP_SYNC_STORAGE_KEY) {
+      onSync();
+    }
+  };
+
+  window.addEventListener('nueways:reconnected', onSync);
+  window.addEventListener('nueways:followup-updated', onSync);
+  window.addEventListener('focus', onSync);
+  window.addEventListener('storage', handleStorage);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+  }
+
+  const intervalId = window.setInterval(() => {
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      onSync();
+    }
+  }, VISIBLE_SYNC_INTERVAL_MS);
+
+  return () => {
+    window.removeEventListener('nueways:reconnected', onSync);
+    window.removeEventListener('nueways:followup-updated', onSync);
+    window.removeEventListener('focus', onSync);
+    window.removeEventListener('storage', handleStorage);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }
+    window.clearInterval(intervalId);
+  };
+}
 
 export function useLeadQualificationOverview(options?: UseLeadQualificationOverviewOptions) {
   const enabled = options?.enabled ?? true;
@@ -37,13 +91,15 @@ export function useLeadQualificationOverview(options?: UseLeadQualificationOverv
   const seqRef = useRef<number>(0);
 
   const fetchOverview = useCallback(
-    async (targetPage: number = page) => {
+    async (targetPage: number = page, fetchOpts?: { silent?: boolean }) => {
       if (!enabled || isDemoMode) {
         setIsLoading(false);
         return;
       }
       const seq = ++seqRef.current;
-      setIsLoading(true);
+      if (!fetchOpts?.silent) {
+        setIsLoading(true);
+      }
       setError(null);
       try {
         const res = await enquiryService.getLeadQualificationOverview({
@@ -61,7 +117,7 @@ export function useLeadQualificationOverview(options?: UseLeadQualificationOverv
         if (seq !== seqRef.current) return;
         setError(err instanceof Error ? err.message : 'Unable to load Lead Qualification distribution.');
       } finally {
-        if (seq === seqRef.current) {
+        if (seq === seqRef.current && !fetchOpts?.silent) {
           setIsLoading(false);
         }
       }
@@ -74,35 +130,39 @@ export function useLeadQualificationOverview(options?: UseLeadQualificationOverv
   }, [fetchOverview, page]);
 
   useEffect(() => {
-    if (!enabled || isDemoMode || typeof window === 'undefined') return;
-    const handleSync = () => {
-      void fetchOverview(page);
-    };
-    window.addEventListener('nueways:reconnected', handleSync);
-    window.addEventListener('nueways:followup-updated', handleSync);
-    return () => {
-      window.removeEventListener('nueways:reconnected', handleSync);
-      window.removeEventListener('nueways:followup-updated', handleSync);
-    };
+    if (!enabled || isDemoMode) return;
+    return subscribeToFollowUpSyncEvents(() => {
+      void fetchOverview(page, { silent: true });
+    });
   }, [enabled, isDemoMode, fetchOverview, page]);
 
   const matrix = useMemo<LeadQualificationMatrix>(() => {
     if (!overview) return DEFAULT_MATRIX;
+    const warmCount = overview.matrixWarmCount ?? 0;
+    const coldCount = overview.matrixColdCount ?? 0;
+    const hotCount = overview.matrixHotCount ?? overview.hotCount ?? 0;
+    const completedDealsCount = overview.completedDealsCount ?? 0;
+    const totalProgressed = overview.matrixTotalLeads ?? overview.progressedLeadsCount;
     return {
       title: 'Lead Qualification',
-      subtitle: 'Customer journey milestone distribution from follow-up workflow (10%–100%) and buyer readiness',
-      percentages: overview.percentages as unknown as LeadQualificationMatrix['percentages'],
-      hotRow: overview.hotRow,
-      possRow: overview.possRow,
+      subtitle: 'Real-time customer journey distribution from follow-up outcomes (0%–80%) & completed deals',
+      percentages: (overview.matrixPercentages || overview.percentages) as unknown as LeadQualificationMatrix['percentages'],
+      hotRow: overview.matrixHotRow || overview.hotRow,
+      warmRow: overview.matrixWarmRow || { values: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      coldRow: overview.matrixColdRow || { values: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      possRow: overview.matrixPossRow || overview.possRow,
       isPopulated: overview.isPopulated,
       totalActiveLeads: overview.totalActiveLeads,
-      scoredLeadsCount: overview.progressedLeadsCount,
-      unscoredLeadsCount: Math.max(0, overview.totalActiveLeads - overview.progressedLeadsCount),
-      hotCount: overview.hotCount,
-      possCount: overview.possCount,
+      scoredLeadsCount: totalProgressed,
+      unscoredLeadsCount: Math.max(0, overview.totalActiveLeads - totalProgressed),
+      hotCount,
+      warmCount,
+      coldCount,
+      completedDealsCount,
+      possCount: warmCount + coldCount,
       scoredPercentage:
         overview.totalActiveLeads > 0
-          ? Math.round((overview.progressedLeadsCount / overview.totalActiveLeads) * 100)
+          ? Math.round((totalProgressed / overview.totalActiveLeads) * 100)
           : 0,
       leads: overview.prospects.map((p) => ({
         id: p.enquiryId,
@@ -123,6 +183,8 @@ export function useLeadQualificationOverview(options?: UseLeadQualificationOverv
     };
   }, [overview]);
 
+  const refresh = useCallback(() => fetchOverview(page), [fetchOverview, page]);
+
   return {
     overview,
     matrix,
@@ -130,6 +192,6 @@ export function useLeadQualificationOverview(options?: UseLeadQualificationOverv
     setPage,
     isLoading,
     error,
-    refresh: () => fetchOverview(page),
+    refresh,
   };
 }

@@ -130,6 +130,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
   const canAccessUnassigned = currentUser.role === 'ADMIN' || currentUser.role === 'MANAGER' || isTeamLeaderRole;
   const isManagerRole = currentUser.role === 'MANAGER' || isTeamLeaderRole;
   const rejectedInFlightRef = useRef<Promise<void> | null>(null);
+  const hasLoadedFullRejectedRef = useRef<boolean>(false);
   const hasAssignedBadgeCountRef = useRef<boolean>(false);
   const hasManagerLeadsBadgeCountRef = useRef<boolean>(false);
   const hasLoadedProjectsRef = useRef<boolean>(false);
@@ -325,33 +326,42 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     return () => clearTimeout(timer);
   }, [managerLeadsSearch]);
 
-  // Fetch real persisted rejected / lost enquiries from backend (dedup concurrent requests)
-  const fetchRejectedLeads = useCallback(async () => {
+  // Fetch real persisted rejected / lost enquiries from backend (badgeOnly=true loads only total count)
+  const fetchRejectedLeads = useCallback(async (badgeOnly = false) => {
     if (rejectedInFlightRef.current) {
       return rejectedInFlightRef.current;
     }
     const run = (async () => {
-      setIsLoadingRejected(true);
+      if (!badgeOnly) {
+        setIsLoadingRejected(true);
+      }
       setRejectedError(null);
       try {
         const res = await enquiryService.getEnquiries({
           status: 'CLOSED',
           rejected: true,
-          limit: 100
+          limit: badgeOnly ? 1 : 100
         });
 
         if (res.success && res.data) {
-          setRejectedLeads(res.data.enquiries || []);
+          if (!badgeOnly) {
+            setRejectedLeads(res.data.enquiries || []);
+            hasLoadedFullRejectedRef.current = true;
+          }
           const total = res.data.pagination?.total ?? res.data.pagination?.totalCount ?? (res.data.enquiries || []).length;
           setRejectedTotalCount(total);
-        } else {
+        } else if (!badgeOnly) {
           setRejectedError(res.message || 'Failed to load rejected leads.');
         }
       } catch (err: unknown) {
-        setRejectedError(err instanceof Error ? err.message : 'Error fetching rejected leads.');
+        if (!badgeOnly) {
+          setRejectedError(err instanceof Error ? err.message : 'Error fetching rejected leads.');
+        }
       } finally {
         rejectedInFlightRef.current = null;
-        setIsLoadingRejected(false);
+        if (!badgeOnly) {
+          setIsLoadingRejected(false);
+        }
       }
     })();
     rejectedInFlightRef.current = run;
@@ -929,10 +939,10 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
   // Load tab-specific or badge summary data on mount
   useEffect(() => {
     fetchDuplicateSummary();
-    fetchRejectedLeads();
+    const initialTab = getInitialTab();
+    fetchRejectedLeads(initialTab !== 'REJECTED');
     if (canAccessUnassigned) {
       fetchFilterMeta();
-      const initialTab = getInitialTab();
       const hasInitialStage = parseStageParam(searchParams.get('stage')) !== 'ALL';
       const hasInitialProject = parseProjectParam(searchParams.get('project')) !== 'ALL';
       fetchTabBadgeCounts({
@@ -1005,7 +1015,9 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
 
   useEffect(() => {
     if (activeTab === 'REJECTED') {
-      fetchRejectedLeads();
+      if (!hasLoadedFullRejectedRef.current) {
+        fetchRejectedLeads(false);
+      }
     } else if (activeTab === 'MANAGER_LEADS' && isManagerRole) {
       fetchManagerLeads();
     } else if (activeTab === 'UNASSIGNED' && canAccessUnassigned) {
@@ -1268,7 +1280,8 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     hasManagerLeadsBadgeCountRef.current = false;
     hasLoadedProjectsRef.current = false;
     fetchDuplicateSummary();
-    fetchRejectedLeads();
+    hasLoadedFullRejectedRef.current = false;
+    fetchRejectedLeads(activeTab !== 'REJECTED');
     if (canAccessUnassigned) {
       fetchFilterMeta();
       if (activeTab === 'MANAGER_LEADS' && isManagerRole) {

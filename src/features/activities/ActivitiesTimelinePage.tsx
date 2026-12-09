@@ -77,7 +77,7 @@ export const ActivitiesTimelinePage: React.FC = () => {
   const loadLeads = useCallback(async () => {
     try {
       setIsLoadingLeads(true);
-      const res = await enquiryService.getEnquiries({ limit: 100 });
+      const res = await enquiryService.getEnquiries({ limit: 100, compact: 'dropdown' });
       if (res.success && res.data?.enquiries) {
         setLeads(res.data.enquiries);
       }

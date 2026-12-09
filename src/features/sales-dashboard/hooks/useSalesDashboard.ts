@@ -13,6 +13,7 @@ import {
   mockLeadQualification,
 } from "../data/mockDashboardData.js";
 import { enquiryService } from "../../../services/enquiry.service.js";
+import { subscribeToFollowUpSyncEvents } from "./useLeadQualificationOverview.js";
 import { useAuth } from "../../../context/AuthContext.js";
 import {
   IEnquiry,
@@ -157,6 +158,12 @@ const defaultFollowUpSchedule: SalesFollowUpScheduleData = {
     today: { connected: 0, detailsShared: 0, meetingPlanned: 0, meetingDone: 0, siteVisitPlanned: 0, siteVisitDone: 0, dealDone: 0 },
     future: { connected: 0, detailsShared: 0, meetingPlanned: 0, meetingDone: 0, siteVisitPlanned: 0, siteVisitDone: 0, dealDone: 0 },
   },
+  outcomeStageCounts: {
+    pending: { noAnswer: 0, callBackRequested: 0, connected: 0, detailsShared: 0, meetingPlanned: 0, meetingDone: 0, siteVisitPlanned: 0, siteVisitDone: 0, negotiation: 0 },
+    today: { noAnswer: 0, callBackRequested: 0, connected: 0, detailsShared: 0, meetingPlanned: 0, meetingDone: 0, siteVisitPlanned: 0, siteVisitDone: 0, negotiation: 0, dealDone: 0 },
+    future: { noAnswer: 0, callBackRequested: 0, connected: 0, detailsShared: 0, meetingPlanned: 0, meetingDone: 0, siteVisitPlanned: 0, siteVisitDone: 0, negotiation: 0 },
+    totals: { pending: 0, today: 0, future: 0 },
+  },
   pending: [],
   today: [],
   future: [],
@@ -255,10 +262,12 @@ export const useSalesDashboard = (
     useState<NewLeadItem | null>(null);
   const fetchSeqRef = useRef<number>(0);
 
-  const fetchLiveEnquiries = useCallback(async () => {
+  const fetchLiveEnquiries = useCallback(async (fetchOpts?: { silent?: boolean }) => {
     const reqSeq = ++fetchSeqRef.current;
-    setIsLoadingLeads(true);
-    setLeadsError(null);
+    if (!fetchOpts?.silent) {
+      setIsLoadingLeads(true);
+      setLeadsError(null);
+    }
 
     try {
       // Fetch live enquiries and optional summary / simplified follow-up schedule in parallel
@@ -439,21 +448,17 @@ export const useSalesDashboard = (
     }
   }, [isEnabled, isDemoMode, fetchLiveEnquiries]);
 
-  // Auto-refresh live dashboard data cleanly when connectivity is restored or follow-up updates occur
+  // Auto-refresh live dashboard data cleanly when connectivity is restored, follow-up updates occur, focus returns, or cross-tab sync fires
   useEffect(() => {
-    if (!isEnabled || typeof window === "undefined" || isDemoMode) return;
-
-    const handleSync = () => {
-      fetchLiveEnquiries();
-    };
-
-    window.addEventListener("nueways:reconnected", handleSync);
-    window.addEventListener("nueways:followup-updated", handleSync);
-    return () => {
-      window.removeEventListener("nueways:reconnected", handleSync);
-      window.removeEventListener("nueways:followup-updated", handleSync);
-    };
+    if (!isEnabled || isDemoMode) return;
+    return subscribeToFollowUpSyncEvents(() => {
+      void fetchLiveEnquiries({ silent: true });
+    });
   }, [isEnabled, isDemoMode, fetchLiveEnquiries]);
+
+  const refreshLiveLeads = useCallback(() => {
+    void fetchLiveEnquiries();
+  }, [fetchLiveEnquiries]);
 
   return {
     selectedPeriod,
@@ -480,6 +485,6 @@ export const useSalesDashboard = (
           setFollowUpSchedule(defaultFollowUpSchedule);
           setLeadQualification(mockLeadQualification);
         }
-      : fetchLiveEnquiries,
+      : refreshLiveLeads,
   };
 };

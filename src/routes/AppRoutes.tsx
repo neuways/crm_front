@@ -1,27 +1,44 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.js';
 import { ProtectedRoute } from '../components/auth/ProtectedRoute.js';
 import { AppLayout } from '../components/layout/AppLayout.js';
 import { LoginPage } from '../features/auth/LoginPage.js';
-import { AuthorizedLandingPage } from '../features/auth/AuthorizedLandingPage.js';
-import { SalesDashboardPage } from '../features/sales-dashboard/SalesDashboardPage.js';
-import { LeadWorkflowPage } from '../features/sales-dashboard/LeadWorkflowPage.js';
-import { CompletedDealsPage } from '../features/sales-dashboard/CompletedDealsPage.js';
-import { CompletedDealDetailPage } from '../features/sales-dashboard/CompletedDealDetailPage.js';
-import { EmployeeManagementPage } from '../features/admin/EmployeeManagementPage.js';
-import { AddEmployeePage } from '../features/admin/AddEmployeePage.js';
-import { AdminDashboardPage } from '../features/admin/AdminDashboardPage.js';
-import { ManagerDashboardPage } from '../features/manager/ManagerDashboardPage.js';
-import { ManagerTeamPage } from '../features/manager/ManagerTeamPage.js';
-import { ManagerPendingFollowUpsPage } from '../features/manager/ManagerPendingFollowUpsPage.js';
-import { LeadsPage } from '../features/leads/LeadsPage.js';
-import { PendingFollowUpsPage } from '../features/follow-ups/PendingFollowUpsPage.js';
-import { FutureFollowUpsPage } from '../features/follow-ups/FutureFollowUpsPage.js';
-import { ActivitiesTimelinePage } from '../features/activities/ActivitiesTimelinePage.js';
-import { NotificationsPage } from '../features/notifications/NotificationsPage.js';
-import { DuplicateDataPage } from '../features/duplicate-data/DuplicateDataPage.js';
-import { BulkUploadPage } from '../features/bulk-upload/BulkUploadPage.js';
+
+function lazyNamed<TProps extends Record<string, any>>(
+  loader: () => Promise<Record<string, React.ComponentType<TProps>>>,
+  exportName: string
+): React.LazyExoticComponent<React.ComponentType<TProps>> {
+  return lazy(() => loader().then((mod) => ({ default: mod[exportName] })));
+}
+
+const AuthorizedLandingPage = lazyNamed(() => import('../features/auth/AuthorizedLandingPage.js'), 'AuthorizedLandingPage');
+const SalesDashboardPage = lazyNamed(() => import('../features/sales-dashboard/SalesDashboardPage.js'), 'SalesDashboardPage');
+const LeadWorkflowPage = lazyNamed(() => import('../features/sales-dashboard/LeadWorkflowPage.js'), 'LeadWorkflowPage');
+const CompletedDealsPage = lazyNamed(() => import('../features/sales-dashboard/CompletedDealsPage.js'), 'CompletedDealsPage');
+const CompletedDealDetailPage = lazyNamed(() => import('../features/sales-dashboard/CompletedDealDetailPage.js'), 'CompletedDealDetailPage');
+const EmployeeManagementPage = lazyNamed(() => import('../features/admin/EmployeeManagementPage.js'), 'EmployeeManagementPage');
+const AddEmployeePage = lazyNamed(() => import('../features/admin/AddEmployeePage.js'), 'AddEmployeePage');
+const AdminDashboardPage = lazyNamed(() => import('../features/admin/AdminDashboardPage.js'), 'AdminDashboardPage');
+const ManagerDashboardPage = lazyNamed(() => import('../features/manager/ManagerDashboardPage.js'), 'ManagerDashboardPage');
+const ManagerTeamPage = lazyNamed(() => import('../features/manager/ManagerTeamPage.js'), 'ManagerTeamPage');
+const ManagerPendingFollowUpsPage = lazyNamed(() => import('../features/manager/ManagerPendingFollowUpsPage.js'), 'ManagerPendingFollowUpsPage');
+const LeadsPage = lazyNamed(() => import('../features/leads/LeadsPage.js'), 'LeadsPage');
+const PendingFollowUpsPage = lazyNamed(() => import('../features/follow-ups/PendingFollowUpsPage.js'), 'PendingFollowUpsPage');
+const FutureFollowUpsPage = lazyNamed(() => import('../features/follow-ups/FutureFollowUpsPage.js'), 'FutureFollowUpsPage');
+const ActivitiesTimelinePage = lazyNamed(() => import('../features/activities/ActivitiesTimelinePage.js'), 'ActivitiesTimelinePage');
+const NotificationsPage = lazyNamed(() => import('../features/notifications/NotificationsPage.js'), 'NotificationsPage');
+const DuplicateDataPage = lazyNamed(() => import('../features/duplicate-data/DuplicateDataPage.js'), 'DuplicateDataPage');
+const BulkUploadPage = lazyNamed(() => import('../features/bulk-upload/BulkUploadPage.js'), 'BulkUploadPage');
+
+const RouteFallback: React.FC = () => (
+  <div className="min-h-[45vh] flex items-center justify-center p-6">
+    <div className="flex flex-col items-center gap-2.5">
+      <div className="w-7 h-7 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
+      <span className="text-xs font-medium text-content-muted">Loading view...</span>
+    </div>
+  </div>
+);
 
 export const AppRoutes: React.FC = () => {
   const { isAuthenticated, isDemoMode, user, isInitializing, isLoading } = useAuth();
@@ -42,7 +59,8 @@ export const AppRoutes: React.FC = () => {
   };
 
   return (
-    <Routes>
+    <Suspense fallback={<RouteFallback />}>
+      <Routes>
       {/* Public Login Route */}
       <Route
         path="/login"
@@ -441,5 +459,6 @@ export const AppRoutes: React.FC = () => {
         />
       </Route>
     </Routes>
+    </Suspense>
   );
 };

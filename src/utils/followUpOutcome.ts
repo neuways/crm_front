@@ -175,8 +175,8 @@ export const LEAD_JOURNEY_OUTCOME_SEQUENCE: ReadonlyArray<FollowUpOutcome> = [
   'CONNECTED',
   'DETAILS_SHARED',
   'MEETING_SCHEDULED',
-  'SITE_VISIT_PLANNED',
   'MEETING_DONE',
+  'SITE_VISIT_PLANNED',
   'SITE_VISIT_COMPLETED',
   'NEGOTIATION',
   'DEAL_DONE',
@@ -191,12 +191,15 @@ const JOURNEY_PERCENTAGES_BY_MILESTONE: Array<{
   label: string;
   percentage: number;
 }> = [
+  { key: 'NO_ANSWER', label: 'No Answer', percentage: 0 },
+  { key: 'CALL_BACK_REQUESTED', label: 'Call Back Requested', percentage: 5 },
   { key: 'CONNECTED', label: 'Connected & Discussed', percentage: 10 },
   { key: 'DETAILS_SHARED', label: 'Details Shared', percentage: 20 },
   { key: 'MEETING_SCHEDULED', label: 'Meeting Planned', percentage: 30 },
-  { key: 'SITE_VISIT_PLANNED', label: 'Site Visit Planned', percentage: 40 },
   { key: 'MEETING_DONE', label: 'Meeting Done', percentage: 40 },
+  { key: 'SITE_VISIT_PLANNED', label: 'Site Visit Planned', percentage: 50 },
   { key: 'SITE_VISIT_COMPLETED', label: 'Site Visit Done', percentage: 60 },
+  { key: 'NEGOTIATION', label: 'Negotiation', percentage: 80 },
   { key: 'DEAL_DONE', label: 'Deal Done', percentage: 100 },
 ];
 
@@ -299,7 +302,8 @@ export function deriveStageWiseOutcomeState(
   // Legacy scalar compatibility only when journeyMilestones array is not persisted yet
   if (completedRecordsMap.size === 0 && (scalarPct > 0 || isDealDoneCompleted)) {
     const matched = isDealDoneCompleted
-      ? JOURNEY_PERCENTAGES_BY_MILESTONE[6]
+      ? (JOURNEY_PERCENTAGES_BY_MILESTONE.find((m) => m.key === 'DEAL_DONE') ??
+        JOURNEY_PERCENTAGES_BY_MILESTONE[9])
       : JOURNEY_PERCENTAGES_BY_MILESTONE.find(
           (m) =>
             lead?.journeyProgressStage &&

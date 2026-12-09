@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from "react";
+import { useParams, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   PhoneCall,
@@ -22,17 +22,25 @@ import {
   Trash2,
   AlertTriangle,
   Pencil,
-} from 'lucide-react';
-import { Button } from '../../components/ui/Button.js';
-import { enquiryService } from '../../services/enquiry.service.js';
-import { useAuth } from '../../context/AuthContext.js';
-import Swal from 'sweetalert2';
-import { FollowUpUpdateForm } from './components/FollowUpUpdateForm.js';
-import { PreviousFollowUpHistorySection } from './components/PreviousFollowUpHistorySection.js';
-import { CustomerJourneyBreadcrumb } from './components/CustomerJourneyBreadcrumb.js';
-import { mapEnquiryToNewLeadItem } from './hooks/useSalesDashboard.js';
-import { resolveLeadHierarchyDisplay } from '../../utils/leadHierarchy.js';
-import { LeadHierarchyDisplay } from '../../components/ui/LeadHierarchyDisplay.js';
+  MessageCircle,
+} from "lucide-react";
+import { Button } from "../../components/ui/Button.js";
+import { enquiryService } from "../../services/enquiry.service.js";
+import { useAuth } from "../../context/AuthContext.js";
+import type { SweetAlertOptions, SweetAlertResult } from "sweetalert2";
+
+const fireSwal = async (
+  options: SweetAlertOptions,
+): Promise<SweetAlertResult<unknown>> => {
+  const { default: Swal } = await import("sweetalert2");
+  return Swal.fire(options);
+};
+import { FollowUpUpdateForm } from "./components/FollowUpUpdateForm.js";
+import { PreviousFollowUpHistorySection } from "./components/PreviousFollowUpHistorySection.js";
+import { CustomerJourneyBreadcrumb } from "./components/CustomerJourneyBreadcrumb.js";
+import { mapEnquiryToNewLeadItem } from "./hooks/useSalesDashboard.js";
+import { resolveLeadHierarchyDisplay } from "../../utils/leadHierarchy.js";
+import { LeadHierarchyDisplay } from "../../components/ui/LeadHierarchyDisplay.js";
 import {
   IEnquiry,
   ActiveManagerSummary,
@@ -44,13 +52,13 @@ import {
   DNC_REVOCATION_REASON_LABELS,
   DncActivationReason,
   DncDetails,
-} from '../../types/enquiry.types.js';
+} from "../../types/enquiry.types.js";
 import {
   getFollowUpOutcomeMeta,
   formatFollowUpScheduleLabel,
   getWorkflowStageMeta,
   deriveStageWiseOutcomeState,
-} from '../../utils/followUpOutcome.js';
+} from "../../utils/followUpOutcome.js";
 
 export const LeadWorkflowPage: React.FC = () => {
   const { leadId } = useParams<{ leadId: string }>();
@@ -64,37 +72,52 @@ export const LeadWorkflowPage: React.FC = () => {
   const [activityList, setActivityList] = useState<any[]>([]);
   const [activityPage, setActivityPage] = useState<number>(1);
   const [activityTotal, setActivityTotal] = useState<number>(0);
-  const [isLoadingMoreActivities, setIsLoadingMoreActivities] = useState<boolean>(false);
+  const [isLoadingMoreActivities, setIsLoadingMoreActivities] =
+    useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  //Calling and massaging
+  const [showPhoneOptions, setShowPhoneOptions] = useState(false);
 
+  const rawMobile = String(lead?.mobile || "").replace(/\D/g, "");
+  const phoneNumber = rawMobile.length === 10 ? `91${rawMobile}` : rawMobile;
   // ---------------------------------------------------------------------------
   // Lead Rejection, Deal Lost, DNC & Delete Dialog State
   // ---------------------------------------------------------------------------
   const [isRejectDialogOpen, setIsRejectDialogOpen] = useState<boolean>(false);
-  const [rejectionReason, setRejectionReason] = useState<string>(PREDEFINED_REJECTION_REASONS[0]);
-  const [rejectionRemarks, setRejectionRemarks] = useState<string>('');
-  const [isRejectionConfirmed, setIsRejectionConfirmed] = useState<boolean>(false);
+  const [rejectionReason, setRejectionReason] = useState<string>(
+    PREDEFINED_REJECTION_REASONS[0],
+  );
+  const [rejectionRemarks, setRejectionRemarks] = useState<string>("");
+  const [isRejectionConfirmed, setIsRejectionConfirmed] =
+    useState<boolean>(false);
   const [rejectError, setRejectError] = useState<string | null>(null);
 
   // REQ-36: Deal Lost Dialog State
-  const [isDealLostDialogOpen, setIsDealLostDialogOpen] = useState<boolean>(false);
-  const [dealLostReason, setDealLostReason] = useState<string>(DEAL_LOST_REASONS[0]);
-  const [dealLostRemarks, setDealLostRemarks] = useState<string>('');
-  const [isDealLostConfirmed, setIsDealLostConfirmed] = useState<boolean>(false);
+  const [isDealLostDialogOpen, setIsDealLostDialogOpen] =
+    useState<boolean>(false);
+  const [dealLostReason, setDealLostReason] = useState<string>(
+    DEAL_LOST_REASONS[0],
+  );
+  const [dealLostRemarks, setDealLostRemarks] = useState<string>("");
+  const [isDealLostConfirmed, setIsDealLostConfirmed] =
+    useState<boolean>(false);
   const [dealLostError, setDealLostError] = useState<string | null>(null);
 
   // REQ-38: Do Not Contact (DNC) Dialog States
   const [isDncDialogOpen, setIsDncDialogOpen] = useState<boolean>(false);
   const [dncReason, setDncReason] = useState<string>(DNC_ACTIVATION_REASONS[0]);
-  const [dncRemarks, setDncRemarks] = useState<string>('');
+  const [dncRemarks, setDncRemarks] = useState<string>("");
   const [dncError, setDncError] = useState<string | null>(null);
 
-  const [isRevokeDncDialogOpen, setIsRevokeDncDialogOpen] = useState<boolean>(false);
-  const [revokeDncReason, setRevokeDncReason] = useState<string>(DNC_REVOCATION_REASONS[0]);
-  const [revokeDncRemarks, setRevokeDncRemarks] = useState<string>('');
+  const [isRevokeDncDialogOpen, setIsRevokeDncDialogOpen] =
+    useState<boolean>(false);
+  const [revokeDncReason, setRevokeDncReason] = useState<string>(
+    DNC_REVOCATION_REASONS[0],
+  );
+  const [revokeDncRemarks, setRevokeDncRemarks] = useState<string>("");
   const [revokeDncError, setRevokeDncError] = useState<string | null>(null);
   const [dncDetails, setDncDetails] = useState<DncDetails | null>(null);
 
@@ -102,170 +125,200 @@ export const LeadWorkflowPage: React.FC = () => {
   const [isDeletingLead, setIsDeletingLead] = useState<boolean>(false);
 
   const [isEditingRemark, setIsEditingRemark] = useState<boolean>(false);
-  const [remarkDraft, setRemarkDraft] = useState<string>('');
+  const [remarkDraft, setRemarkDraft] = useState<string>("");
   const [isSavingRemark, setIsSavingRemark] = useState<boolean>(false);
   const [remarkEditError, setRemarkEditError] = useState<string | null>(null);
 
-  const showWarningPopup = useCallback((message: string, elementId?: string) => {
-    Swal.fire({
-      icon: 'warning',
-      title: 'Required Field Missing',
-      text: message,
-      confirmButtonText: 'Got it',
-      confirmButtonColor: '#2563eb',
-      didClose: () => {
+  const showWarningPopup = useCallback(
+    (message: string, elementId?: string) => {
+      void fireSwal({
+        icon: "warning",
+        title: "Required Field Missing",
+        text: message,
+        confirmButtonText: "Got it",
+        confirmButtonColor: "#2563eb",
+        didClose: () => {
+          if (elementId) {
+            const el = document.getElementById(elementId);
+            el?.focus();
+            el?.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        },
+      }).then(() => {
         if (elementId) {
           const el = document.getElementById(elementId);
           el?.focus();
-          el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el?.scrollIntoView({ behavior: "smooth", block: "center" });
         }
-      },
-    }).then(() => {
-      if (elementId) {
-        const el = document.getElementById(elementId);
-        el?.focus();
-        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    });
-  }, []);
+      });
+    },
+    [],
+  );
 
   const showSuccessPopup = useCallback((message: string) => {
-    return Swal.fire({
-      icon: 'success',
-      title: 'Success!',
+    return fireSwal({
+      icon: "success",
+      title: "Success!",
       text: message,
-      confirmButtonText: 'OK',
-      confirmButtonColor: '#2563eb',
+      confirmButtonText: "OK",
+      confirmButtonColor: "#2563eb",
     });
   }, []);
 
   const showErrorPopup = useCallback((message: string) => {
-    return Swal.fire({
-      icon: 'error',
-      title: 'Error',
+    return fireSwal({
+      icon: "error",
+      title: "Error",
       text: message,
-      confirmButtonText: 'OK',
-      confirmButtonColor: '#2563eb',
+      confirmButtonText: "OK",
+      confirmButtonColor: "#2563eb",
     });
   }, []);
 
   // ---------------------------------------------------------------------------
   // Fetch Lead & Related Data
   // ---------------------------------------------------------------------------
-  const loadLeadData = useCallback(async (isInitialLoad: boolean = false) => {
-    if (!leadId) return;
+  const loadLeadData = useCallback(
+    async (isInitialLoad: boolean = false) => {
+      if (!leadId) return;
 
-    if (isInitialLoad) {
-      setIsLoading(true);
-    }
-    setError(null);
-
-    try {
-      const [leadRes, mgrRes, followUpsRes, actsRes] = await Promise.all([
-        enquiryService.getEnquiryById(leadId),
-        enquiryService.getActiveManagers(),
-        enquiryService.getFollowUps(leadId),
-        enquiryService.getActivities(leadId, { page: 1, limit: 20 }),
-      ]);
-
-      if (leadRes.statusCode === 403 || leadRes.error === 'Forbidden') {
-        setError('Access Denied: You do not have permission to access or manage this enquiry.');
-        setIsLoading(false);
-        return;
+      if (isInitialLoad) {
+        setIsLoading(true);
       }
+      setError(null);
 
-      if (leadRes.statusCode === 404 || !leadRes.success || !leadRes.data?.enquiry) {
-        setError('Enquiry not found or could not be loaded from database.');
-        setIsLoading(false);
-        return;
-      }
+      try {
+        const [leadRes, mgrRes, followUpsRes, actsRes] = await Promise.all([
+          enquiryService.getEnquiryById(leadId),
+          enquiryService.getActiveManagers(),
+          enquiryService.getFollowUps(leadId),
+          enquiryService.getActivities(leadId, { page: 1, limit: 20 }),
+        ]);
 
-      const e = leadRes.data.enquiry;
-      setLead(e);
-      setRemarkDraft(e.remark || '');
-
-      // REQ-38: Load Do Not Contact details if lead is DNC restricted
-      if (e.isDoNotContact) {
-        try {
-          const dncRes = await enquiryService.getDoNotContactStatus(leadId);
-          if (dncRes.success && dncRes.data?.details) {
-            setDncDetails(dncRes.data.details);
-          }
-        } catch {
-          // Ignore failure to load additional DNC metadata
+        if (leadRes.statusCode === 403 || leadRes.error === "Forbidden") {
+          setError(
+            "Access Denied: You do not have permission to access or manage this enquiry.",
+          );
+          setIsLoading(false);
+          return;
         }
-      } else {
-        setDncDetails(null);
-      }
 
-      if (mgrRes.success && mgrRes.data?.managers) {
-        setManagers(mgrRes.data.managers);
-      }
+        if (
+          leadRes.statusCode === 404 ||
+          !leadRes.success ||
+          !leadRes.data?.enquiry
+        ) {
+          setError("Enquiry not found or could not be loaded from database.");
+          setIsLoading(false);
+          return;
+        }
 
-      if (followUpsRes.success && followUpsRes.data?.followUps) {
-        setHistoryList(followUpsRes.data.followUps);
-      } else {
-        setHistoryList([]);
-      }
+        const e = leadRes.data.enquiry;
+        setLead(e);
+        setRemarkDraft(e.remark || "");
 
-      if (actsRes.success && actsRes.data?.activities) {
-        setActivityList(actsRes.data.activities);
-        setActivityPage(1);
-        setActivityTotal(actsRes.data.pagination?.total ?? actsRes.data.activities.length);
-      } else {
-        setActivityList([]);
-        setActivityPage(1);
-        setActivityTotal(0);
-      }
+        // REQ-38: Load Do Not Contact details if lead is DNC restricted
+        if (e.isDoNotContact) {
+          try {
+            const dncRes = await enquiryService.getDoNotContactStatus(leadId);
+            if (dncRes.success && dncRes.data?.details) {
+              setDncDetails(dncRes.data.details);
+            }
+          } catch {
+            // Ignore failure to load additional DNC metadata
+          }
+        } else {
+          setDncDetails(null);
+        }
 
-    } catch (err: unknown) {
-      setError('A network error occurred while retrieving lead data from the backend.');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [leadId]);
+        if (mgrRes.success && mgrRes.data?.managers) {
+          setManagers(mgrRes.data.managers);
+        }
+
+        if (followUpsRes.success && followUpsRes.data?.followUps) {
+          setHistoryList(followUpsRes.data.followUps);
+        } else {
+          setHistoryList([]);
+        }
+
+        if (actsRes.success && actsRes.data?.activities) {
+          setActivityList(actsRes.data.activities);
+          setActivityPage(1);
+          setActivityTotal(
+            actsRes.data.pagination?.total ?? actsRes.data.activities.length,
+          );
+        } else {
+          setActivityList([]);
+          setActivityPage(1);
+          setActivityTotal(0);
+        }
+      } catch (err: unknown) {
+        setError(
+          "A network error occurred while retrieving lead data from the backend.",
+        );
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [leadId],
+  );
 
   useEffect(() => {
     loadLeadData(true);
   }, [loadLeadData]);
 
   const step1OutcomeMeta = getFollowUpOutcomeMeta(lead?.lastFollowUpOutcome);
-  const ACTIVE_FOLLOW_UP_STATUSES = new Set(['PENDING', 'IN_PROGRESS', 'RESCHEDULED']);
+  const ACTIVE_FOLLOW_UP_STATUSES = new Set([
+    "PENDING",
+    "IN_PROGRESS",
+    "RESCHEDULED",
+  ]);
   const nextPendingFollowUp =
     historyList.find(
       (t: any) =>
-        ACTIVE_FOLLOW_UP_STATUSES.has(String(t?.status || '').toUpperCase()) && !t.isInitialTask
+        ACTIVE_FOLLOW_UP_STATUSES.has(String(t?.status || "").toUpperCase()) &&
+        !t.isInitialTask,
     ) ||
     historyList.find((t: any) =>
-      ACTIVE_FOLLOW_UP_STATUSES.has(String(t?.status || '').toUpperCase())
+      ACTIVE_FOLLOW_UP_STATUSES.has(String(t?.status || "").toUpperCase()),
     ) ||
     null;
 
   const nextScheduleBadgeText = formatFollowUpScheduleLabel(
     lead?.nextFollowUpDate || nextPendingFollowUp?.followUpDate,
-    lead?.nextFollowUpTime || nextPendingFollowUp?.followUpTime
+    lead?.nextFollowUpTime || nextPendingFollowUp?.followUpTime,
   );
-  const isRejectedLead = Boolean(lead?.status === 'CLOSED' && lead?.rejection?.reason);
+  const isRejectedLead = Boolean(
+    lead?.status === "CLOSED" && lead?.rejection?.reason,
+  );
   const stageWiseOutcomeState = deriveStageWiseOutcomeState(lead);
   const isDealDoneCompleted = stageWiseOutcomeState.isDealDoneCompleted;
 
   const handleLoadMoreActivities = async () => {
-    if (!leadId || isLoadingMoreActivities || activityList.length >= activityTotal) return;
+    if (
+      !leadId ||
+      isLoadingMoreActivities ||
+      activityList.length >= activityTotal
+    )
+      return;
     setIsLoadingMoreActivities(true);
     try {
       const nextPage = activityPage + 1;
-      const actsRes = await enquiryService.getActivities(leadId, { page: nextPage, limit: 20 });
+      const actsRes = await enquiryService.getActivities(leadId, {
+        page: nextPage,
+        limit: 20,
+      });
       if (actsRes.success && actsRes.data?.activities) {
         setActivityList((prev) => {
-          const seen = new Set(prev.map((a) => String(a._id || a.id || '')));
+          const seen = new Set(prev.map((a) => String(a._id || a.id || "")));
           const nextItems = actsRes.data!.activities.filter((a: any) => {
-            const key = String(a._id || a.id || '');
+            const key = String(a._id || a.id || "");
             return !key || !seen.has(key);
           });
           return [...prev, ...nextItems];
         });
         setActivityPage(nextPage);
-        if (typeof actsRes.data.pagination?.total === 'number') {
+        if (typeof actsRes.data.pagination?.total === "number") {
           setActivityTotal(actsRes.data.pagination.total);
         }
       }
@@ -278,20 +331,28 @@ export const LeadWorkflowPage: React.FC = () => {
     if (!lead || !leadId || isSaving) return;
 
     if (!rejectionReason) {
-      setRejectError('Please select a rejection reason.');
-      showWarningPopup('Please select a rejection reason.', 'reject-reason');
+      setRejectError("Please select a rejection reason.");
+      showWarningPopup("Please select a rejection reason.", "reject-reason");
       return;
     }
 
     if (!rejectionRemarks.trim()) {
-      setRejectError('Mandatory remarks are required when closing a lead as rejected.');
-      showWarningPopup('Mandatory remarks are required when closing a lead as rejected.', 'reject-remarks');
+      setRejectError(
+        "Mandatory remarks are required when closing a lead as rejected.",
+      );
+      showWarningPopup(
+        "Mandatory remarks are required when closing a lead as rejected.",
+        "reject-remarks",
+      );
       return;
     }
 
     if (!isRejectionConfirmed) {
-      setRejectError('Please confirm the rejection before final submission.');
-      showWarningPopup('Please confirm the rejection before final submission.', 'reject-confirmed');
+      setRejectError("Please confirm the rejection before final submission.");
+      showWarningPopup(
+        "Please confirm the rejection before final submission.",
+        "reject-confirmed",
+      );
       return;
     }
 
@@ -305,7 +366,7 @@ export const LeadWorkflowPage: React.FC = () => {
       });
 
       if (!res.success) {
-        const errorMsg = res.message || 'Failed to reject lead.';
+        const errorMsg = res.message || "Failed to reject lead.";
         setRejectError(errorMsg);
         showErrorPopup(errorMsg);
         setIsSaving(false);
@@ -313,11 +374,14 @@ export const LeadWorkflowPage: React.FC = () => {
       }
 
       setIsRejectDialogOpen(false);
-      showSuccessPopup(`Lead "${lead.name}" has been marked as Rejected / Lost.`);
-      window.dispatchEvent(new CustomEvent('crm:notification-refresh'));
+      showSuccessPopup(
+        `Lead "${lead.name}" has been marked as Rejected / Lost.`,
+      );
+      window.dispatchEvent(new CustomEvent("crm:notification-refresh"));
       await loadLeadData(false);
     } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : 'Failed to reject lead.';
+      const errorMsg =
+        err instanceof Error ? err.message : "Failed to reject lead.";
       setRejectError(errorMsg);
       showErrorPopup(errorMsg);
     } finally {
@@ -329,20 +393,30 @@ export const LeadWorkflowPage: React.FC = () => {
     if (!lead || !leadId || isSaving) return;
 
     if (!dealLostReason) {
-      setDealLostError('Please select a deal lost reason.');
-      showWarningPopup('Please select a deal lost reason.', 'deal-lost-reason');
+      setDealLostError("Please select a deal lost reason.");
+      showWarningPopup("Please select a deal lost reason.", "deal-lost-reason");
       return;
     }
 
     if (!dealLostRemarks.trim()) {
-      setDealLostError('Mandatory remarks are required when marking a deal as lost.');
-      showWarningPopup('Mandatory remarks are required when marking a deal as lost.', 'deal-lost-remarks');
+      setDealLostError(
+        "Mandatory remarks are required when marking a deal as lost.",
+      );
+      showWarningPopup(
+        "Mandatory remarks are required when marking a deal as lost.",
+        "deal-lost-remarks",
+      );
       return;
     }
 
     if (!isDealLostConfirmed) {
-      setDealLostError('Please confirm the deal lost action before final submission.');
-      showWarningPopup('Please confirm the deal lost action before final submission.', 'deal-lost-confirmed');
+      setDealLostError(
+        "Please confirm the deal lost action before final submission.",
+      );
+      showWarningPopup(
+        "Please confirm the deal lost action before final submission.",
+        "deal-lost-confirmed",
+      );
       return;
     }
 
@@ -356,7 +430,7 @@ export const LeadWorkflowPage: React.FC = () => {
       });
 
       if (!res.success) {
-        const errorMsg = res.message || 'Failed to mark deal as lost.';
+        const errorMsg = res.message || "Failed to mark deal as lost.";
         setDealLostError(errorMsg);
         showErrorPopup(errorMsg);
         setIsSaving(false);
@@ -364,11 +438,14 @@ export const LeadWorkflowPage: React.FC = () => {
       }
 
       setIsDealLostDialogOpen(false);
-      showSuccessPopup(`Opportunity "${lead.name}" has been marked as Deal Lost.`);
-      window.dispatchEvent(new CustomEvent('crm:notification-refresh'));
+      showSuccessPopup(
+        `Opportunity "${lead.name}" has been marked as Deal Lost.`,
+      );
+      window.dispatchEvent(new CustomEvent("crm:notification-refresh"));
       await loadLeadData(false);
     } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : 'Failed to mark deal as lost.';
+      const errorMsg =
+        err instanceof Error ? err.message : "Failed to mark deal as lost.";
       setDealLostError(errorMsg);
       showErrorPopup(errorMsg);
     } finally {
@@ -382,13 +459,13 @@ export const LeadWorkflowPage: React.FC = () => {
     try {
       const res = await enquiryService.deleteEnquiry(lead.id);
       if (res.success) {
-        navigate('/leads');
+        navigate("/leads");
       } else {
-        setError(res.message || 'Failed to delete lead.');
+        setError(res.message || "Failed to delete lead.");
         setIsDeleteDialogOpen(false);
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Error deleting lead.');
+      setError(err instanceof Error ? err.message : "Error deleting lead.");
       setIsDeleteDialogOpen(false);
     } finally {
       setIsDeletingLead(false);
@@ -401,11 +478,13 @@ export const LeadWorkflowPage: React.FC = () => {
   const handleEnableDnc = async () => {
     if (!lead || !leadId || isSaving) return;
     if (!dncReason) {
-      setDncError('Please select a Do Not Contact reason.');
+      setDncError("Please select a Do Not Contact reason.");
       return;
     }
     if (!dncRemarks.trim()) {
-      setDncError('Mandatory remarks are required when enabling Do Not Contact.');
+      setDncError(
+        "Mandatory remarks are required when enabling Do Not Contact.",
+      );
       return;
     }
     setDncError(null);
@@ -413,18 +492,22 @@ export const LeadWorkflowPage: React.FC = () => {
     try {
       const res = await enquiryService.enableDoNotContact(leadId, {
         reason: dncReason,
-        remarks: dncRemarks.trim()
+        remarks: dncRemarks.trim(),
       });
       if (!res.success) {
-        setDncError(res.message || 'Failed to enable Do Not Contact.');
+        setDncError(res.message || "Failed to enable Do Not Contact.");
         setIsSaving(false);
         return;
       }
       setIsDncDialogOpen(false);
-      setSuccessMessage('Do Not Contact restriction enabled successfully. All active follow-up tasks have been cancelled.');
+      setSuccessMessage(
+        "Do Not Contact restriction enabled successfully. All active follow-up tasks have been cancelled.",
+      );
       await loadLeadData(false);
     } catch (err: unknown) {
-      setDncError(err instanceof Error ? err.message : 'Failed to enable Do Not Contact.');
+      setDncError(
+        err instanceof Error ? err.message : "Failed to enable Do Not Contact.",
+      );
     } finally {
       setIsSaving(false);
     }
@@ -433,11 +516,13 @@ export const LeadWorkflowPage: React.FC = () => {
   const handleRevokeDnc = async () => {
     if (!lead || !leadId || isSaving) return;
     if (!revokeDncReason) {
-      setRevokeDncError('Please select a revocation reason.');
+      setRevokeDncError("Please select a revocation reason.");
       return;
     }
     if (!revokeDncRemarks.trim()) {
-      setRevokeDncError('Mandatory remarks are required when revoking Do Not Contact.');
+      setRevokeDncError(
+        "Mandatory remarks are required when revoking Do Not Contact.",
+      );
       return;
     }
     setRevokeDncError(null);
@@ -445,18 +530,20 @@ export const LeadWorkflowPage: React.FC = () => {
     try {
       const res = await enquiryService.revokeDoNotContact(leadId, {
         reason: revokeDncReason,
-        remarks: revokeDncRemarks.trim()
+        remarks: revokeDncRemarks.trim(),
       });
       if (!res.success) {
-        setRevokeDncError(res.message || 'Failed to revoke Do Not Contact.');
+        setRevokeDncError(res.message || "Failed to revoke Do Not Contact.");
         setIsSaving(false);
         return;
       }
       setIsRevokeDncDialogOpen(false);
-      setSuccessMessage('Do Not Contact restriction revoked successfully.');
+      setSuccessMessage("Do Not Contact restriction revoked successfully.");
       await loadLeadData(false);
     } catch (err: unknown) {
-      setRevokeDncError(err instanceof Error ? err.message : 'Failed to revoke Do Not Contact.');
+      setRevokeDncError(
+        err instanceof Error ? err.message : "Failed to revoke Do Not Contact.",
+      );
     } finally {
       setIsSaving(false);
     }
@@ -471,16 +558,18 @@ export const LeadWorkflowPage: React.FC = () => {
         remark: remarkDraft.trim() || null,
       });
       if (!res.success || !res.data?.enquiry) {
-        setRemarkEditError(res.message || 'Failed to update remark.');
+        setRemarkEditError(res.message || "Failed to update remark.");
         setIsSavingRemark(false);
         return;
       }
       setLead(res.data.enquiry);
-      setRemarkDraft(res.data.enquiry.remark || '');
+      setRemarkDraft(res.data.enquiry.remark || "");
       setIsEditingRemark(false);
-      setSuccessMessage('Lead remark updated successfully.');
+      setSuccessMessage("Lead remark updated successfully.");
     } catch (err: unknown) {
-      setRemarkEditError(err instanceof Error ? err.message : 'Failed to update remark.');
+      setRemarkEditError(
+        err instanceof Error ? err.message : "Failed to update remark.",
+      );
     } finally {
       setIsSavingRemark(false);
     }
@@ -506,9 +595,15 @@ export const LeadWorkflowPage: React.FC = () => {
         <div className="flex items-start gap-3">
           <ShieldAlert className="w-6 h-6 text-red-600 shrink-0 mt-0.5" />
           <div className="flex-1">
-            <h2 className="text-base font-bold text-red-900 mb-1">Access or Loading Error</h2>
+            <h2 className="text-base font-bold text-red-900 mb-1">
+              Access or Loading Error
+            </h2>
             <p className="text-sm text-red-700 leading-relaxed mb-4">{error}</p>
-            <Button size="sm" variant="outline" onClick={() => navigate('/sales/dashboard')}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => navigate("/sales/dashboard")}
+            >
               <ArrowLeft className="w-4 h-4 mr-1.5" />
               Back to Leads Dashboard
             </Button>
@@ -522,31 +617,32 @@ export const LeadWorkflowPage: React.FC = () => {
 
   // Currency Formatter Helper
   const formatCurrency = (val?: number) => {
-    if (val === undefined || val === null || isNaN(val)) return 'Not provided';
-    return `₹${val.toLocaleString('en-IN')}`;
+    if (val === undefined || val === null || isNaN(val)) return "Not provided";
+    return `₹${val.toLocaleString("en-IN")}`;
   };
 
   const assignedAgentName =
-    typeof lead.assignedTo === 'object' && lead.assignedTo !== null
+    typeof lead.assignedTo === "object" && lead.assignedTo !== null
       ? lead.assignedTo.name
-      : lead.assignedToName || (lead.assignedTo ? 'Assigned Sales Agent' : 'Unassigned');
+      : lead.assignedToName ||
+        (lead.assignedTo ? "Assigned Sales Agent" : "Unassigned");
 
   const dashboardRoute =
-    user?.role === 'TEAM_LEADER'
-      ? '/team-leader/dashboard'
-      : user?.role === 'MANAGER'
-      ? '/manager/dashboard'
-      : user?.role === 'ADMIN'
-      ? '/admin/dashboard'
-      : '/sales/dashboard';
+    user?.role === "TEAM_LEADER"
+      ? "/team-leader/dashboard"
+      : user?.role === "MANAGER"
+        ? "/manager/dashboard"
+        : user?.role === "ADMIN"
+          ? "/admin/dashboard"
+          : "/sales/dashboard";
   const dashboardBackLabel =
-    user?.role === 'TEAM_LEADER'
-      ? 'Back to Team Leader Dashboard'
-      : user?.role === 'MANAGER'
-      ? 'Back to Manager Dashboard'
-      : user?.role === 'ADMIN'
-      ? 'Back to Admin Dashboard'
-      : 'Back to Sales Dashboard';
+    user?.role === "TEAM_LEADER"
+      ? "Back to Team Leader Dashboard"
+      : user?.role === "MANAGER"
+        ? "Back to Manager Dashboard"
+        : user?.role === "ADMIN"
+          ? "Back to Admin Dashboard"
+          : "Back to Sales Dashboard";
   const inlineFollowUpLead = mapEnquiryToNewLeadItem(lead, 0);
 
   return (
@@ -571,13 +667,13 @@ export const LeadWorkflowPage: React.FC = () => {
             <span
               className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider max-w-full break-words ${
                 isRejectedLead
-                  ? 'bg-red-50 text-red-700 border border-red-200'
-                  : lead.status === 'ACTIVE'
-                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                  : 'bg-slate-100 text-slate-700 border border-slate-300'
+                  ? "bg-red-50 text-red-700 border border-red-200"
+                  : lead.status === "ACTIVE"
+                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                    : "bg-slate-100 text-slate-700 border border-slate-300"
               }`}
             >
-              {isRejectedLead ? 'REJECTED / LOST' : lead.status}
+              {isRejectedLead ? "REJECTED / LOST" : lead.status}
             </span>
             <span
               className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border max-w-full break-words ${
@@ -590,10 +686,14 @@ export const LeadWorkflowPage: React.FC = () => {
               <span
                 className={`inline-flex flex-wrap items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border max-w-full break-words ${step1OutcomeMeta.badgeCls}`}
               >
-                <span className={`w-2 h-2 rounded-full shrink-0 ${step1OutcomeMeta.dotCls}`} />
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${step1OutcomeMeta.dotCls}`}
+                />
                 <span>{step1OutcomeMeta.label}</span>
                 {nextScheduleBadgeText && (
-                  <span className="font-semibold opacity-85">• {nextScheduleBadgeText}</span>
+                  <span className="font-semibold opacity-85">
+                    • {nextScheduleBadgeText}
+                  </span>
                 )}
               </span>
             )}
@@ -629,7 +729,7 @@ export const LeadWorkflowPage: React.FC = () => {
               icon={<ShieldAlert className="w-3.5 h-3.5 text-purple-600" />}
               onClick={() => {
                 setDncError(null);
-                setDncRemarks('');
+                setDncRemarks("");
                 setDncReason(DNC_ACTIVATION_REASONS[0]);
                 setIsDncDialogOpen(true);
               }}
@@ -640,14 +740,16 @@ export const LeadWorkflowPage: React.FC = () => {
               Do Not Contact
             </Button>
           ) : (
-            (user?.role === 'ADMIN' || user?.role === 'MANAGER' || user?.role === 'TEAM_LEADER') && (
+            (user?.role === "ADMIN" ||
+              user?.role === "MANAGER" ||
+              user?.role === "TEAM_LEADER") && (
               <Button
                 size="sm"
                 variant="outline"
                 icon={<ShieldAlert className="w-3.5 h-3.5 text-emerald-600" />}
                 onClick={() => {
                   setRevokeDncError(null);
-                  setRevokeDncRemarks('');
+                  setRevokeDncRemarks("");
                   setRevokeDncReason(DNC_REVOCATION_REASONS[0]);
                   setIsRevokeDncDialogOpen(true);
                 }}
@@ -660,8 +762,11 @@ export const LeadWorkflowPage: React.FC = () => {
             )
           )}
 
-          {lead.status === 'ACTIVE' && !isRejectedLead && (
-            <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-2" title="Mark Rejected / Lost Actions">
+          {lead.status === "ACTIVE" && !isRejectedLead && (
+            <div
+              className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-2"
+              title="Mark Rejected / Lost Actions"
+            >
               <Button
                 size="sm"
                 variant="outline"
@@ -693,17 +798,19 @@ export const LeadWorkflowPage: React.FC = () => {
             </div>
           )}
 
-          {user?.role === 'ADMIN' && !lead.dealDone && lead.currentStage !== 'DEAL_DONE' && (
-            <Button
-              size="sm"
-              variant="outline"
-              icon={<Trash2 className="w-3.5 h-3.5 text-red-600" />}
-              onClick={() => setIsDeleteDialogOpen(true)}
-              className="col-span-2 sm:col-span-1 min-h-[40px] w-full sm:w-auto justify-center whitespace-normal text-center leading-tight text-red-700 border-red-200 hover:bg-red-50 font-semibold"
-            >
-              Delete Lead
-            </Button>
-          )}
+          {user?.role === "ADMIN" &&
+            !lead.dealDone &&
+            lead.currentStage !== "DEAL_DONE" && (
+              <Button
+                size="sm"
+                variant="outline"
+                icon={<Trash2 className="w-3.5 h-3.5 text-red-600" />}
+                onClick={() => setIsDeleteDialogOpen(true)}
+                className="col-span-2 sm:col-span-1 min-h-[40px] w-full sm:w-auto justify-center whitespace-normal text-center leading-tight text-red-700 border-red-200 hover:bg-red-50 font-semibold"
+              >
+                Delete Lead
+              </Button>
+            )}
         </div>
       </div>
 
@@ -713,14 +820,18 @@ export const LeadWorkflowPage: React.FC = () => {
       {error && (
         <div className="p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3 animate-in fade-in">
           <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-          <p className="text-sm text-red-800 leading-relaxed font-medium">{error}</p>
+          <p className="text-sm text-red-800 leading-relaxed font-medium">
+            {error}
+          </p>
         </div>
       )}
 
       {successMessage && (
         <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-lg flex items-start gap-3 animate-in fade-in">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-          <p className="text-sm text-emerald-800 leading-relaxed font-medium">{successMessage}</p>
+          <p className="text-sm text-emerald-800 leading-relaxed font-medium">
+            {successMessage}
+          </p>
         </div>
       )}
 
@@ -747,18 +858,22 @@ export const LeadWorkflowPage: React.FC = () => {
                   </span>
                 </div>
                 <p className="text-xs text-red-700 mt-0.5 break-words">
-                  All customer communication channels (Call, WhatsApp, Email, Meeting, Site Visit) and follow-up reminders are strictly prohibited.
+                  All customer communication channels (Call, WhatsApp, Email,
+                  Meeting, Site Visit) and follow-up reminders are strictly
+                  prohibited.
                 </p>
               </div>
             </div>
-            {(user?.role === 'ADMIN' || user?.role === 'MANAGER' || user?.role === 'TEAM_LEADER') && (
+            {(user?.role === "ADMIN" ||
+              user?.role === "MANAGER" ||
+              user?.role === "TEAM_LEADER") && (
               <Button
                 size="sm"
                 variant="outline"
                 icon={<ShieldAlert className="w-3.5 h-3.5 text-emerald-600" />}
                 onClick={() => {
                   setRevokeDncError(null);
-                  setRevokeDncRemarks('');
+                  setRevokeDncRemarks("");
                   setRevokeDncReason(DNC_REVOCATION_REASONS[0]);
                   setIsRevokeDncDialogOpen(true);
                 }}
@@ -774,13 +889,21 @@ export const LeadWorkflowPage: React.FC = () => {
               <div className="min-w-0 break-words">
                 <span className="font-semibold text-red-800">Reason: </span>
                 <span className="text-red-900">
-                  {dncDetails.reason ? (DNC_ACTIVATION_REASON_LABELS[dncDetails.reason as DncActivationReason] || dncDetails.reason) : 'Customer Requested'}
+                  {dncDetails.reason
+                    ? DNC_ACTIVATION_REASON_LABELS[
+                        dncDetails.reason as DncActivationReason
+                      ] || dncDetails.reason
+                    : "Customer Requested"}
                 </span>
               </div>
               {dncDetails.activatedByName && (
                 <div className="min-w-0 break-words">
-                  <span className="font-semibold text-red-800">Activated By: </span>
-                  <span className="text-red-900">{dncDetails.activatedByName}</span>
+                  <span className="font-semibold text-red-800">
+                    Activated By:{" "}
+                  </span>
+                  <span className="text-red-900">
+                    {dncDetails.activatedByName}
+                  </span>
                 </div>
               )}
               {dncDetails.remarks && (
@@ -797,112 +920,129 @@ export const LeadWorkflowPage: React.FC = () => {
       {/* -----------------------------------------------------------------------
        * REQ-36: Rejected vs Deal Lost Information Card
        * --------------------------------------------------------------------- */}
-      {isRejectedLead && (() => {
-        const isLost = lead.rejection?.closureType === 'DEAL_LOST';
-        const isExplicitReject = lead.rejection?.closureType === 'REJECTED';
-        const cardBg = isLost
-          ? 'bg-amber-50/80 border-amber-200'
-          : isExplicitReject
-          ? 'bg-red-50/70 border-red-200'
-          : 'bg-slate-50 border-slate-200';
-        const iconBg = isLost
-          ? 'bg-amber-100 text-amber-700'
-          : isExplicitReject
-          ? 'bg-red-100 text-red-700'
-          : 'bg-slate-100 text-slate-700';
-        const badgeBg = isLost
-          ? 'bg-amber-100 text-amber-800 border-amber-200'
-          : isExplicitReject
-          ? 'bg-red-100 text-red-800 border-red-200'
-          : 'bg-slate-200 text-slate-800 border-slate-300';
-        const titleText = isLost
-          ? 'Lead Marked as Rejected / Lost — Opportunity Marked as Deal Lost'
-          : isExplicitReject
-          ? 'Lead Marked as Rejected / Lost — Lead Rejected'
-          : 'Lead Marked as Rejected / Lost';
-        const badgeText = isLost ? 'DEAL LOST' : isExplicitReject ? 'REJECTED' : 'REJECTED / LOST (Legacy)';
-        const reasonLabel = isLost ? 'Deal Lost Reason' : 'Rejection Reason';
+      {isRejectedLead &&
+        (() => {
+          const isLost = lead.rejection?.closureType === "DEAL_LOST";
+          const isExplicitReject = lead.rejection?.closureType === "REJECTED";
+          const cardBg = isLost
+            ? "bg-amber-50/80 border-amber-200"
+            : isExplicitReject
+              ? "bg-red-50/70 border-red-200"
+              : "bg-slate-50 border-slate-200";
+          const iconBg = isLost
+            ? "bg-amber-100 text-amber-700"
+            : isExplicitReject
+              ? "bg-red-100 text-red-700"
+              : "bg-slate-100 text-slate-700";
+          const badgeBg = isLost
+            ? "bg-amber-100 text-amber-800 border-amber-200"
+            : isExplicitReject
+              ? "bg-red-100 text-red-800 border-red-200"
+              : "bg-slate-200 text-slate-800 border-slate-300";
+          const titleText = isLost
+            ? "Lead Marked as Rejected / Lost — Opportunity Marked as Deal Lost"
+            : isExplicitReject
+              ? "Lead Marked as Rejected / Lost — Lead Rejected"
+              : "Lead Marked as Rejected / Lost";
+          const badgeText = isLost
+            ? "DEAL LOST"
+            : isExplicitReject
+              ? "REJECTED"
+              : "REJECTED / LOST (Legacy)";
+          const reasonLabel = isLost ? "Deal Lost Reason" : "Rejection Reason";
 
-        return (
-          <div className={`p-4 sm:p-5 rounded-xl space-y-3 border min-w-0 ${cardBg}`}>
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <span className={`p-1.5 rounded-lg shrink-0 ${iconBg}`}>
-                  {isLost ? <AlertTriangle className="w-5 h-5" /> : <XCircle className="w-5 h-5" />}
+          return (
+            <div
+              className={`p-4 sm:p-5 rounded-xl space-y-3 border min-w-0 ${cardBg}`}
+            >
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className={`p-1.5 rounded-lg shrink-0 ${iconBg}`}>
+                    {isLost ? (
+                      <AlertTriangle className="w-5 h-5" />
+                    ) : (
+                      <XCircle className="w-5 h-5" />
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-slate-900 break-words">
+                      {titleText}
+                    </h3>
+                    <p className="text-xs text-slate-600 break-words">
+                      {isLost
+                        ? "This deal has concluded without closing and has been archived from active sales operations."
+                        : "This lead has been archived from the active sales pipeline and cannot advance through the deal workflow."}
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`px-3 py-1 rounded-full text-xs font-bold border ${badgeBg}`}
+                >
+                  {badgeText}
                 </span>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-slate-900 break-words">
-                    {titleText}
-                  </h3>
-                  <p className="text-xs text-slate-600 break-words">
-                    {isLost
-                      ? 'This deal has concluded without closing and has been archived from active sales operations.'
-                      : 'This lead has been archived from the active sales pipeline and cannot advance through the deal workflow.'}
-                  </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 text-xs border-t border-slate-200/60">
+                <div>
+                  <span className="font-semibold text-slate-700 uppercase text-[10px] block">
+                    {reasonLabel}
+                  </span>
+                  <span className="font-bold text-slate-900">
+                    {lead.rejection?.reason || "Closed / Lost"}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="font-semibold text-slate-700 uppercase text-[10px] block">
+                    Previous Workflow Stage
+                  </span>
+                  <span className="font-bold text-slate-900">
+                    {lead.rejection?.previousStage ||
+                      lead.currentStage ||
+                      "01. Follow-up"}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="font-semibold text-slate-700 uppercase text-[10px] block">
+                    Responsible Sales Agent
+                  </span>
+                  <span className="font-bold text-slate-900">
+                    {lead.rejection?.rejectedByName ||
+                      (typeof lead.rejection?.rejectedBy === "object"
+                        ? (lead.rejection.rejectedBy as any)?.name
+                        : null) ||
+                      assignedAgentName}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="font-semibold text-slate-700 uppercase text-[10px] block">
+                    Rejection Date &amp; Time
+                  </span>
+                  <span className="font-bold text-slate-900">
+                    {lead.rejection?.rejectedAt
+                      ? new Date(lead.rejection.rejectedAt).toLocaleString(
+                          "en-IN",
+                        )
+                      : new Date(lead.updatedAt).toLocaleString("en-IN")}
+                  </span>
                 </div>
               </div>
-              <span className={`px-3 py-1 rounded-full text-xs font-bold border ${badgeBg}`}>
-                {badgeText}
-              </span>
+
+              {lead.rejection?.remarks && (
+                <div className="pt-2 text-xs border-t border-slate-200/60 min-w-0">
+                  <span className="font-semibold text-slate-700 uppercase text-[10px] block mb-0.5">
+                    Remarks / Context:
+                  </span>
+                  <p className="text-slate-900 bg-white/80 p-2.5 rounded-lg border border-slate-200 leading-relaxed font-medium whitespace-pre-wrap break-words">
+                    {lead.rejection.remarks}
+                  </p>
+                </div>
+              )}
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 text-xs border-t border-slate-200/60">
-              <div>
-                <span className="font-semibold text-slate-700 uppercase text-[10px] block">
-                  {reasonLabel}
-                </span>
-                <span className="font-bold text-slate-900">
-                  {lead.rejection?.reason || 'Closed / Lost'}
-                </span>
-              </div>
-
-              <div>
-                <span className="font-semibold text-slate-700 uppercase text-[10px] block">
-                  Previous Workflow Stage
-                </span>
-                <span className="font-bold text-slate-900">
-                  {lead.rejection?.previousStage || lead.currentStage || '01. Follow-up'}
-                </span>
-              </div>
-
-              <div>
-                <span className="font-semibold text-slate-700 uppercase text-[10px] block">
-                  Responsible Sales Agent
-                </span>
-                <span className="font-bold text-slate-900">
-                  {lead.rejection?.rejectedByName ||
-                    (typeof lead.rejection?.rejectedBy === 'object'
-                      ? (lead.rejection.rejectedBy as any)?.name
-                      : null) ||
-                    assignedAgentName}
-                </span>
-              </div>
-
-              <div>
-                <span className="font-semibold text-slate-700 uppercase text-[10px] block">
-                  Rejection Date &amp; Time
-                </span>
-                <span className="font-bold text-slate-900">
-                  {lead.rejection?.rejectedAt
-                    ? new Date(lead.rejection.rejectedAt).toLocaleString('en-IN')
-                    : new Date(lead.updatedAt).toLocaleString('en-IN')}
-                </span>
-              </div>
-            </div>
-
-            {lead.rejection?.remarks && (
-              <div className="pt-2 text-xs border-t border-slate-200/60 min-w-0">
-                <span className="font-semibold text-slate-700 uppercase text-[10px] block mb-0.5">
-                  Remarks / Context:
-                </span>
-                <p className="text-slate-900 bg-white/80 p-2.5 rounded-lg border border-slate-200 leading-relaxed font-medium whitespace-pre-wrap break-words">
-                  {lead.rejection.remarks}
-                </p>
-              </div>
-            )}
-          </div>
-        );
-      })()}
+          );
+        })()}
 
       {/* -----------------------------------------------------------------------
        * Section 2: Complete Original Enquiry Card (Displaying All Saved Fields)
@@ -912,11 +1052,11 @@ export const LeadWorkflowPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <Building className="w-4 h-4 text-brand-primary shrink-0" />
             <h2 className="text-xs font-bold uppercase tracking-wider text-content-primary">
-              Enquiry Profile 
+              Enquiry Profile
             </h2>
           </div>
           <span className="text-[11px] text-content-muted min-w-0 break-words">
-            Created: {new Date(lead.createdAt).toLocaleString('en-IN')}
+            Created: {new Date(lead.createdAt).toLocaleString("en-IN")}
           </span>
         </div>
 
@@ -925,7 +1065,7 @@ export const LeadWorkflowPage: React.FC = () => {
             {/* 1. Customer Name */}
             <div className="space-y-1 min-w-0">
               <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
-                 Name
+                Name
               </span>
               <p className="font-bold text-content-primary text-sm flex items-start sm:items-center gap-1.5 min-w-0 break-words">
                 <User className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5 sm:mt-0" />
@@ -934,20 +1074,49 @@ export const LeadWorkflowPage: React.FC = () => {
             </div>
 
             {/* 2. Full Mobile Number (Unmasked for Authorized Employee) */}
+
             <div className="space-y-1 min-w-0">
               <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
                 Phone Number
               </span>
-              <p className="font-bold text-content-primary text-sm flex items-center gap-1.5 min-w-0">
-                <PhoneCall className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <a
-                  href={`tel:${lead.mobile}`}
-                  className="inline-flex items-center min-h-[36px] sm:min-h-0 text-brand-primary hover:underline font-mono break-all"
-                  title="Call prospect"
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowPhoneOptions((prev) => !prev)}
+                  className="flex items-center gap-1.5 min-h-[40px] text-brand-primary font-mono font-bold text-sm"
+                  disabled={!lead?.mobile}
                 >
-                  {lead.mobile}
-                </a>
-              </p>
+                  <PhoneCall className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  {lead?.mobile || "No phone number"}
+                </button>
+
+                {showPhoneOptions && !!phoneNumber && (
+                  <div className="absolute left-0 top-full mt-1 z-50 w-40 rounded-lg border bg-white shadow-lg p-2">
+                    {/* Call: Opens native phone dialer */}
+                    <a
+                      href={`tel:+${phoneNumber}`}
+                      onClick={() => setShowPhoneOptions(false)}
+                      className="flex items-center gap-2 min-h-[40px] px-3 rounded-md hover:bg-gray-100 text-sm"
+                    >
+                      <PhoneCall className="w-4 h-4 text-emerald-600" />
+                      Call
+                    </a>
+
+                    {/* WhatsApp: Opens WhatsApp chat */}
+                    <a
+                      href={`https://wa.me/${phoneNumber}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setShowPhoneOptions(false)}
+                      className="flex items-center gap-2 min-h-[40px] px-3 rounded-md hover:bg-gray-100 text-sm"
+                    >
+                      <MessageCircle className="w-4 h-4 text-green-600" />
+                      WhatsApp
+                    </a>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* 3. Email Address */}
@@ -958,11 +1127,16 @@ export const LeadWorkflowPage: React.FC = () => {
               <p className="font-medium text-content-primary flex items-start sm:items-center gap-1.5 min-w-0">
                 <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5 sm:mt-0" />
                 {lead.email ? (
-                  <a href={`mailto:${lead.email}`} className="inline-flex items-center min-h-[36px] sm:min-h-0 text-brand-primary hover:underline break-all min-w-0">
+                  <a
+                    href={`mailto:${lead.email}`}
+                    className="inline-flex items-center min-h-[36px] sm:min-h-0 text-brand-primary hover:underline break-all min-w-0"
+                  >
                     {lead.email}
                   </a>
                 ) : (
-                  <span className="text-content-muted italic">Not provided</span>
+                  <span className="text-content-muted italic">
+                    Not provided
+                  </span>
                 )}
               </p>
             </div>
@@ -976,20 +1150,24 @@ export const LeadWorkflowPage: React.FC = () => {
               <div>
                 {lead.preferredContactMethod ? (
                   <span className="inline-flex flex-wrap items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-blue-50 text-brand-primary border border-blue-200 max-w-full break-words">
-                    {lead.preferredContactMethod === 'WHATSAPP' && (
+                    {lead.preferredContactMethod === "WHATSAPP" && (
                       <MessageSquare className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                     )}
-                    {lead.preferredContactMethod === 'EMAIL' && (
+                    {lead.preferredContactMethod === "EMAIL" && (
                       <Mail className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                     )}
-                    {lead.preferredContactMethod === 'CALL' && (
+                    {lead.preferredContactMethod === "CALL" && (
                       <PhoneCall className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                     )}
                     <span>{lead.preferredContactMethod}</span>
-                    <span className="text-[10px] text-slate-500 font-normal ml-0.5">(Original)</span>
+                    <span className="text-[10px] text-slate-500 font-normal ml-0.5">
+                      (Original)
+                    </span>
                   </span>
                 ) : (
-                  <span className="text-content-muted italic">Not provided</span>
+                  <span className="text-content-muted italic">
+                    Not provided
+                  </span>
                 )}
               </div>
             </div>
@@ -1000,7 +1178,11 @@ export const LeadWorkflowPage: React.FC = () => {
                 Interested Project
               </span>
               <p className="font-semibold text-content-primary break-words">
-                {lead.projectName || <span className="text-content-muted italic">Not provided</span>}
+                {lead.projectName || (
+                  <span className="text-content-muted italic">
+                    Not provided
+                  </span>
+                )}
               </p>
             </div>
 
@@ -1010,7 +1192,11 @@ export const LeadWorkflowPage: React.FC = () => {
                 Requirement / Spec
               </span>
               <p className="font-semibold text-content-primary break-words">
-                {lead.requirement || <span className="text-content-muted italic">Not provided</span>}
+                {lead.requirement || (
+                  <span className="text-content-muted italic">
+                    Not provided
+                  </span>
+                )}
               </p>
             </div>
 
@@ -1023,10 +1209,13 @@ export const LeadWorkflowPage: React.FC = () => {
                 <IndianRupee className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 {lead.budgetMin || lead.budgetMax ? (
                   <span className="min-w-0 break-words">
-                    {formatCurrency(lead.budgetMin)} - {formatCurrency(lead.budgetMax)}
+                    {formatCurrency(lead.budgetMin)} -{" "}
+                    {formatCurrency(lead.budgetMax)}
                   </span>
                 ) : (
-                  <span className="text-content-muted italic">Not provided</span>
+                  <span className="text-content-muted italic">
+                    Not provided
+                  </span>
                 )}
               </p>
             </div>
@@ -1039,9 +1228,13 @@ export const LeadWorkflowPage: React.FC = () => {
               <p className="font-medium text-content-primary flex items-center gap-1 min-w-0 break-words">
                 <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 {lead.preferredContactTiming ? (
-                  <span className="min-w-0 break-words">{lead.preferredContactTiming}</span>
+                  <span className="min-w-0 break-words">
+                    {lead.preferredContactTiming}
+                  </span>
                 ) : (
-                  <span className="text-content-muted italic">Not provided</span>
+                  <span className="text-content-muted italic">
+                    Not provided
+                  </span>
                 )}
               </p>
             </div>
@@ -1056,7 +1249,9 @@ export const LeadWorkflowPage: React.FC = () => {
                 {lead.source ? (
                   <span className="min-w-0 break-words">{lead.source}</span>
                 ) : (
-                  <span className="text-content-muted italic">Not provided</span>
+                  <span className="text-content-muted italic">
+                    Not provided
+                  </span>
                 )}
               </p>
             </div>
@@ -1064,7 +1259,8 @@ export const LeadWorkflowPage: React.FC = () => {
             {/* 10. Assigned Owner & Reporting Hierarchy */}
             <div className="space-y-1 min-w-0">
               <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
-                {resolveLeadHierarchyDisplay(lead).primaryOwnerLabel || 'Assigned Owner'}
+                {resolveLeadHierarchyDisplay(lead).primaryOwnerLabel ||
+                  "Assigned Owner"}
               </span>
               <div className="font-semibold flex items-start gap-1.5 min-w-0">
                 <Briefcase className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
@@ -1089,7 +1285,7 @@ export const LeadWorkflowPage: React.FC = () => {
                     type="button"
                     data-testid="edit-lead-remark-btn"
                     onClick={() => {
-                      setRemarkDraft(lead.remark || '');
+                      setRemarkDraft(lead.remark || "");
                       setRemarkEditError(null);
                       setIsEditingRemark(true);
                     }}
@@ -1111,7 +1307,9 @@ export const LeadWorkflowPage: React.FC = () => {
                     className="w-full px-2.5 py-1.5 text-xs bg-surface-card border border-edge rounded-lg text-content-primary placeholder:text-content-muted focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary resize-y"
                   />
                   {remarkEditError && (
-                    <p className="text-[11px] text-status-danger">{remarkEditError}</p>
+                    <p className="text-[11px] text-status-danger">
+                      {remarkEditError}
+                    </p>
                   )}
                   <div className="flex items-center gap-2">
                     <Button
@@ -1132,7 +1330,7 @@ export const LeadWorkflowPage: React.FC = () => {
                       disabled={isSavingRemark}
                       onClick={() => {
                         setIsEditingRemark(false);
-                        setRemarkDraft(lead.remark || '');
+                        setRemarkDraft(lead.remark || "");
                         setRemarkEditError(null);
                       }}
                       className="min-h-[40px] sm:min-h-0 flex-1 sm:flex-initial justify-center"
@@ -1146,11 +1344,11 @@ export const LeadWorkflowPage: React.FC = () => {
                   data-testid="lead-profile-remark-value"
                   className={
                     lead.remark
-                      ? 'font-medium text-content-primary whitespace-pre-wrap break-words'
-                      : 'font-medium text-content-muted italic'
+                      ? "font-medium text-content-primary whitespace-pre-wrap break-words"
+                      : "font-medium text-content-muted italic"
                   }
                 >
-                  {lead.remark || 'Not provided'}
+                  {lead.remark || "Not provided"}
                 </p>
               )}
             </div>
@@ -1163,9 +1361,13 @@ export const LeadWorkflowPage: React.FC = () => {
               <p className="font-medium text-content-primary flex items-center gap-1 min-w-0 break-words">
                 <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 {lead.preferredLocation ? (
-                  <span className="min-w-0 break-words">{lead.preferredLocation}</span>
+                  <span className="min-w-0 break-words">
+                    {lead.preferredLocation}
+                  </span>
                 ) : (
-                  <span className="text-content-muted italic">Not provided</span>
+                  <span className="text-content-muted italic">
+                    Not provided
+                  </span>
                 )}
               </p>
             </div>
@@ -1213,7 +1415,9 @@ export const LeadWorkflowPage: React.FC = () => {
               <span
                 className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border max-w-full break-words ${step1OutcomeMeta.badgeCls}`}
               >
-                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${step1OutcomeMeta.dotCls}`} />
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${step1OutcomeMeta.dotCls}`}
+                />
                 <span>{step1OutcomeMeta.label}</span>
               </span>
             )}
@@ -1225,7 +1429,9 @@ export const LeadWorkflowPage: React.FC = () => {
                 <span>Next: {nextScheduleBadgeText}</span>
               </span>
             ) : (
-              <span className="text-content-muted font-medium">No upcoming follow-up scheduled</span>
+              <span className="text-content-muted font-medium">
+                No upcoming follow-up scheduled
+              </span>
             )}
           </div>
         </div>
@@ -1238,7 +1444,7 @@ export const LeadWorkflowPage: React.FC = () => {
                 Current Interaction Outcome
               </span>
               <span className="font-bold text-content-primary block break-words">
-                {step1OutcomeMeta?.label || 'Not Yet Logged'}
+                {step1OutcomeMeta?.label || "Not Yet Logged"}
               </span>
             </div>
 
@@ -1247,7 +1453,7 @@ export const LeadWorkflowPage: React.FC = () => {
                 Active Scheduled Follow-up
               </span>
               <span className="font-bold text-content-primary block break-words">
-                {nextScheduleBadgeText || 'Not scheduled'}
+                {nextScheduleBadgeText || "Not scheduled"}
               </span>
             </div>
 
@@ -1255,29 +1461,41 @@ export const LeadWorkflowPage: React.FC = () => {
               <span className="text-[10px] font-bold uppercase tracking-wider text-content-muted block mb-1">
                 Scheduled Milestone
               </span>
-              {lead.siteVisitPlan?.siteVisitDate && !lead.siteVisitPlan?.isCancelled ? (
+              {lead.siteVisitPlan?.siteVisitDate &&
+              !lead.siteVisitPlan?.isCancelled ? (
                 <span className="font-semibold text-indigo-800 block">
-                  Site Visit: {lead.siteVisitPlan.siteVisitDate} {lead.siteVisitPlan.siteVisitTime || ''}{' '}
-                  {lead.siteVisitPlan.siteVisitAddress ? `(${lead.siteVisitPlan.siteVisitAddress})` : ''}
+                  Site Visit: {lead.siteVisitPlan.siteVisitDate}{" "}
+                  {lead.siteVisitPlan.siteVisitTime || ""}{" "}
+                  {lead.siteVisitPlan.siteVisitAddress
+                    ? `(${lead.siteVisitPlan.siteVisitAddress})`
+                    : ""}
                 </span>
-              ) : lead.meetingPlan?.meetingDate && !lead.meetingPlan?.isCancelled ? (
+              ) : lead.meetingPlan?.meetingDate &&
+                !lead.meetingPlan?.isCancelled ? (
                 <span className="font-semibold text-emerald-800 block">
-                  Meeting: {lead.meetingPlan.meetingDate} {lead.meetingPlan.meetingTime || ''}{' '}
-                  {lead.meetingPlan.meetingPlace ? `(${lead.meetingPlan.meetingPlace})` : ''}
+                  Meeting: {lead.meetingPlan.meetingDate}{" "}
+                  {lead.meetingPlan.meetingTime || ""}{" "}
+                  {lead.meetingPlan.meetingPlace
+                    ? `(${lead.meetingPlan.meetingPlace})`
+                    : ""}
                 </span>
               ) : (
-                <span className="text-content-muted italic">No meeting or site visit planned</span>
+                <span className="text-content-muted italic">
+                  No meeting or site visit planned
+                </span>
               )}
             </div>
           </div>
 
           {lead.isDoNotContact ? (
             <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-900 font-medium">
-              Customer is marked Do Not Contact. New follow-up updates are disabled.
+              Customer is marked Do Not Contact. New follow-up updates are
+              disabled.
             </div>
-          ) : isRejectedLead || lead.status === 'CLOSED' ? (
+          ) : isRejectedLead || lead.status === "CLOSED" ? (
             <div className="p-3.5 rounded-lg bg-slate-50 border border-edge text-xs text-content-secondary font-medium">
-              This lead is closed ({lead.rejection?.closureType || 'CLOSED'}). New follow-up updates are disabled.
+              This lead is closed ({lead.rejection?.closureType || "CLOSED"}).
+              New follow-up updates are disabled.
             </div>
           ) : isDealDoneCompleted ? (
             <div
@@ -1289,31 +1507,45 @@ export const LeadWorkflowPage: React.FC = () => {
                 <span>Deal Done — Lead Completed (100%)</span>
               </div>
               <p className="text-[11px] text-emerald-800">
-                All customer journey stages have been completed and locked. This lead now resides in Completed Deals with full interaction history preserved below.
+                All customer journey stages have been completed and locked. This
+                lead now resides in Completed Deals with full interaction
+                history preserved below.
               </p>
             </div>
           ) : (
             <FollowUpUpdateForm
               lead={inlineFollowUpLead}
               taskId={nextPendingFollowUp?._id}
-              resetKey={`${lead.id}-${lead.updatedAt}-${lead.lastFollowUpOutcome || ''}-${lead.journeyProgress ?? 0}-${nextPendingFollowUp?._id || 'none'}`}
+              resetKey={`${lead.id}-${lead.updatedAt}-${lead.lastFollowUpOutcome || ""}-${lead.journeyProgress ?? 0}-${nextPendingFollowUp?._id || "none"}`}
               inlineMode={true}
-              submitLabel={nextPendingFollowUp ? 'Update Follow-up' : 'Set Follow-up'}
+              submitLabel={
+                nextPendingFollowUp ? "Update Follow-up" : "Set Follow-up"
+              }
               initialChannel={
-                lead.preferredContactMethod === 'WHATSAPP' || lead.preferredContactMethod === 'EMAIL'
+                lead.preferredContactMethod === "WHATSAPP" ||
+                lead.preferredContactMethod === "EMAIL"
                   ? lead.preferredContactMethod
-                  : 'CALL'
+                  : "CALL"
               }
-              initialOutcome={stageWiseOutcomeState.nextEligibleOutcome || 'CONNECTED'}
+              initialOutcome={
+                stageWiseOutcomeState.nextEligibleOutcome || "CONNECTED"
+              }
               initialNextFollowUpDate={
-                (lead.nextFollowUpDate as string | undefined) || nextPendingFollowUp?.followUpDate
+                (lead.nextFollowUpDate as string | undefined) ||
+                nextPendingFollowUp?.followUpDate
               }
-              initialNextFollowUpTime={lead.nextFollowUpTime || nextPendingFollowUp?.followUpTime}
+              initialNextFollowUpTime={
+                lead.nextFollowUpTime || nextPendingFollowUp?.followUpTime
+              }
               initialMeetingDetails={
-                lead.meetingPlan && !lead.meetingPlan.isCancelled ? lead.meetingPlan : null
+                lead.meetingPlan && !lead.meetingPlan.isCancelled
+                  ? lead.meetingPlan
+                  : null
               }
               initialSiteVisitDetails={
-                lead.siteVisitPlan && !lead.siteVisitPlan.isCancelled ? lead.siteVisitPlan : null
+                lead.siteVisitPlan && !lead.siteVisitPlan.isCancelled
+                  ? lead.siteVisitPlan
+                  : null
               }
               availableManagers={managers}
               onLogged={() => {
@@ -1335,7 +1567,6 @@ export const LeadWorkflowPage: React.FC = () => {
         onLoadMoreActivities={handleLoadMoreActivities}
       />
 
-
       {/* -----------------------------------------------------------------------
        * Mark Lead as Rejected / Lost Modal Dialog
        * --------------------------------------------------------------------- */}
@@ -1355,7 +1586,9 @@ export const LeadWorkflowPage: React.FC = () => {
                   Mark Lead as Rejected / Lost
                 </h3>
                 <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  Record the customer&apos;s rejection reason for &ldquo;<strong>{lead.name}</strong>&rdquo;. This action will archive the lead and remove it from the active sales pipeline.
+                  Record the customer&apos;s rejection reason for &ldquo;
+                  <strong>{lead.name}</strong>&rdquo;. This action will archive
+                  the lead and remove it from the active sales pipeline.
                 </p>
               </div>
             </div>
@@ -1368,9 +1601,11 @@ export const LeadWorkflowPage: React.FC = () => {
 
             {/* Current Stage Indicator */}
             <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs flex items-center justify-between">
-              <span className="text-slate-600 font-medium">Current Workflow Stage:</span>
+              <span className="text-slate-600 font-medium">
+                Current Workflow Stage:
+              </span>
               <span className="font-bold text-brand-primary">
-                {lead.currentStage || '01. Follow-up'}
+                {lead.currentStage || "01. Follow-up"}
               </span>
             </div>
 
@@ -1396,7 +1631,11 @@ export const LeadWorkflowPage: React.FC = () => {
             {/* Additional Remarks */}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Remarks <span className="text-red-600 font-bold">* Mandatory remarks required (Mandatory for &apos;Other&apos; and all reasons)</span>
+                Remarks{" "}
+                <span className="text-red-600 font-bold">
+                  * Mandatory remarks required (Mandatory for &apos;Other&apos;
+                  and all reasons)
+                </span>
               </label>
               <textarea
                 id="reject-remarks"
@@ -1420,10 +1659,12 @@ export const LeadWorkflowPage: React.FC = () => {
                 />
                 <div>
                   <span className="text-xs font-bold text-red-950 block">
-                    I confirm that this lead is lost and should be marked as Rejected / Lost *
+                    I confirm that this lead is lost and should be marked as
+                    Rejected / Lost *
                   </span>
                   <span className="text-[11px] text-red-700 block mt-0.5">
-                    This lead will be excluded from the active sales pipeline and cannot be marked Deal Done without authorized recovery.
+                    This lead will be excluded from the active sales pipeline
+                    and cannot be marked Deal Done without authorized recovery.
                   </span>
                 </div>
               </label>
@@ -1454,7 +1695,7 @@ export const LeadWorkflowPage: React.FC = () => {
                 }
                 className="w-full sm:w-auto min-h-[40px] bg-red-600 hover:bg-red-700 text-white"
               >
-                {isSaving ? 'Submitting...' : 'Confirm Rejection'}
+                {isSaving ? "Submitting..." : "Confirm Rejection"}
               </Button>
             </div>
           </div>
@@ -1480,7 +1721,9 @@ export const LeadWorkflowPage: React.FC = () => {
                   Mark Opportunity as Deal Lost
                 </h3>
                 <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  Record that deal negotiations for &ldquo;<strong>{lead.name}</strong>&rdquo; have concluded without closure. Associated follow-up tasks will be safely cancelled.
+                  Record that deal negotiations for &ldquo;
+                  <strong>{lead.name}</strong>&rdquo; have concluded without
+                  closure. Associated follow-up tasks will be safely cancelled.
                 </p>
               </div>
             </div>
@@ -1493,9 +1736,11 @@ export const LeadWorkflowPage: React.FC = () => {
 
             {/* Current Stage Indicator */}
             <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs flex items-center justify-between">
-              <span className="text-slate-600 font-medium">Current Workflow Stage:</span>
+              <span className="text-slate-600 font-medium">
+                Current Workflow Stage:
+              </span>
               <span className="font-bold text-brand-primary">
-                {lead.currentStage || '01. Follow-up'}
+                {lead.currentStage || "01. Follow-up"}
               </span>
             </div>
 
@@ -1521,7 +1766,10 @@ export const LeadWorkflowPage: React.FC = () => {
             {/* Mandatory Remarks */}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Remarks <span className="text-amber-700 font-bold">* Mandatory remarks required</span>
+                Remarks{" "}
+                <span className="text-amber-700 font-bold">
+                  * Mandatory remarks required
+                </span>
               </label>
               <textarea
                 id="deal-lost-remarks"
@@ -1545,10 +1793,12 @@ export const LeadWorkflowPage: React.FC = () => {
                 />
                 <div>
                   <span className="text-xs font-bold text-amber-950 block">
-                    I confirm that this opportunity should be marked as Deal Lost *
+                    I confirm that this opportunity should be marked as Deal
+                    Lost *
                   </span>
                   <span className="text-[11px] text-amber-700 block mt-0.5">
-                    This lead will be closed and removed from active pipeline tracking.
+                    This lead will be closed and removed from active pipeline
+                    tracking.
                   </span>
                 </div>
               </label>
@@ -1579,7 +1829,7 @@ export const LeadWorkflowPage: React.FC = () => {
                 }
                 className="w-full sm:w-auto min-h-[40px] bg-amber-600 hover:bg-amber-700 text-white"
               >
-                {isSaving ? 'Submitting...' : 'Confirm Deal Lost'}
+                {isSaving ? "Submitting..." : "Confirm Deal Lost"}
               </Button>
             </div>
           </div>
@@ -1609,7 +1859,10 @@ export const LeadWorkflowPage: React.FC = () => {
             </div>
 
             <p className="text-xs text-content-secondary leading-relaxed mb-5">
-              Are you sure you want to permanently delete lead <strong className="text-content-primary">{lead.name}</strong>? All associated follow-up tasks and activity records will be deleted. This action cannot be undone.
+              Are you sure you want to permanently delete lead{" "}
+              <strong className="text-content-primary">{lead.name}</strong>? All
+              associated follow-up tasks and activity records will be deleted.
+              This action cannot be undone.
             </p>
 
             <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5">
@@ -1656,7 +1909,11 @@ export const LeadWorkflowPage: React.FC = () => {
                   Mark Customer as Do Not Contact (DNC)
                 </h3>
                 <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  Activating DNC applies at the customer level ({lead?.mobile}). All customer communication channels (Call, WhatsApp, Email, Meeting, Site Visit) and follow-up reminders will be strictly blocked. Active follow-up tasks will be automatically cancelled.
+                  Activating DNC applies at the customer level ({lead?.mobile}).
+                  All customer communication channels (Call, WhatsApp, Email,
+                  Meeting, Site Visit) and follow-up reminders will be strictly
+                  blocked. Active follow-up tasks will be automatically
+                  cancelled.
                 </p>
               </div>
             </div>
@@ -1720,7 +1977,7 @@ export const LeadWorkflowPage: React.FC = () => {
                 className="w-full sm:w-auto min-h-[40px] bg-red-600 hover:bg-red-700 text-white"
                 data-testid="confirm-enable-dnc-btn"
               >
-                {isSaving ? 'Submitting...' : 'Confirm Do Not Contact'}
+                {isSaving ? "Submitting..." : "Confirm Do Not Contact"}
               </Button>
             </div>
           </div>
@@ -1747,7 +2004,10 @@ export const LeadWorkflowPage: React.FC = () => {
                   Revoke Do Not Contact Restriction
                 </h3>
                 <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  Revoking DNC removes communication blocks for customer ({lead?.mobile}). Previously cancelled tasks will not be reopened; you may schedule fresh follow-ups once revoked. Authorized for Team Leaders, Managers, and Admins only.
+                  Revoking DNC removes communication blocks for customer (
+                  {lead?.mobile}). Previously cancelled tasks will not be
+                  reopened; you may schedule fresh follow-ups once revoked.
+                  Authorized for Team Leaders, Managers, and Admins only.
                 </p>
               </div>
             </div>
@@ -1807,17 +2067,18 @@ export const LeadWorkflowPage: React.FC = () => {
                 size="sm"
                 variant="primary"
                 onClick={handleRevokeDnc}
-                disabled={isSaving || !revokeDncReason || !revokeDncRemarks.trim()}
+                disabled={
+                  isSaving || !revokeDncReason || !revokeDncRemarks.trim()
+                }
                 className="w-full sm:w-auto min-h-[40px] bg-emerald-600 hover:bg-emerald-700 text-white"
                 data-testid="confirm-revoke-dnc-btn"
               >
-                {isSaving ? 'Submitting...' : 'Confirm Revocation'}
+                {isSaving ? "Submitting..." : "Confirm Revocation"}
               </Button>
             </div>
           </div>
         </div>
       )}
-
     </div>
   );
 };

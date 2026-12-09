@@ -5,11 +5,36 @@ export type NotificationType =
   | 'NEW_ACTIVITY'
   | 'NEW_FOLLOW_UP'
   | 'MEETING_SCHEDULED'
+  | 'MEETING_CANCELLED'
   | 'SITE_VISIT_SCHEDULED'
+  | 'SITE_VISIT_CANCELLED'
   | 'WORKFLOW_UPDATE'
   | 'SYSTEM_ALERT'
   | 'RETURNING_CUSTOMER_RE_ENQUIRY'
-  | 'DUPLICATE_ENQUIRY';
+  | 'DUPLICATE_ENQUIRY'
+  | 'FOLLOW_UP_REMINDER'
+  | 'FOLLOW_UP_OVERDUE'
+  | 'TASK_ASSIGNED'
+  | 'TASK_DEADLINE_APPROACHING'
+  | 'TASK_OVERDUE'
+  | 'TASK_COMPLETED'
+  | 'SITE_VISIT_REQUESTED'
+  | 'SITE_VISIT_APPROVAL_REQUIRED'
+  | 'SITE_VISIT_CONFIRMED'
+  | 'SITE_VISIT_COMPLETED'
+  | 'DEAL_COMPLETED'
+  | 'DEAL_LOST'
+  | 'SLA_BREACH'
+  | 'MANAGER_ESCALATION';
+
+export type DevicePlatform = 'web' | 'android' | 'ios';
+export type NotificationPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+export type NotificationEntityType =
+  | 'ENQUIRY'
+  | 'FOLLOW_UP_TASK'
+  | 'BULK_IMPORT'
+  | 'USER'
+  | 'SYSTEM';
 
 export interface LeadNotificationMetadata {
   leadId: string;
@@ -46,15 +71,20 @@ export interface LeadNotificationMetadata {
 
 export interface NotificationItem {
   id: string;
+  userId?: string;
   recipient: string;
   sender?: string | null;
   senderName: string;
   type: NotificationType;
   title: string;
   message: string;
+  body?: string;
   relatedEnquiryId?: string | null;
   relatedCustomerName?: string | null;
   relatedStage?: string | null;
+  entityType?: NotificationEntityType | null;
+  entityId?: string | null;
+  priority?: NotificationPriority;
   link?: string | null;
   isRead: boolean;
   readAt?: string | null;
@@ -98,3 +128,38 @@ export interface MarkAllReadResponse {
     markedCount: number;
   };
 }
+
+export interface RegisterDeviceInput {
+  token: string;
+  platform: DevicePlatform;
+  deviceId?: string;
+  deviceName?: string;
+}
+
+export interface RegisterDeviceResponseData {
+  device?: {
+    id: string;
+    platform: DevicePlatform;
+    deviceId: string | null;
+    deviceName: string | null;
+    isActive: boolean;
+    lastSeenAt: string;
+  };
+}
+
+export interface NotificationPreferenceData {
+  pushEnabled: boolean;
+  leadAssigned: boolean;
+  leadReassigned: boolean;
+  followUpReminder: boolean;
+  taskReminder: boolean;
+  taskOverdue: boolean;
+  siteVisit: boolean;
+  dealUpdates: boolean;
+  slaEscalation: boolean;
+  updatedAt?: string;
+}
+
+export type UpdateNotificationPreferenceInput = Partial<
+  Omit<NotificationPreferenceData, 'updatedAt'>
+>;

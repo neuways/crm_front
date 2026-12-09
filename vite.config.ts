@@ -9,6 +9,17 @@ const __dirname = path.dirname(__filename);
 export default defineConfig({
   root: __dirname,
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+          'lucide-icons': ['lucide-react'],
+          sweetalert2: ['sweetalert2'],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     host: true,

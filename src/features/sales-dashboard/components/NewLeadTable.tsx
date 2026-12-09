@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useContext } from 'react';
+import React, { useState, useMemo, useEffect, useContext } from "react";
 import {
   SlidersHorizontal,
   Download,
@@ -8,26 +8,29 @@ import {
   CalendarCheck,
   UserCheck,
   RotateCcw,
-} from 'lucide-react';
-import { Card } from '../../../components/ui/Card.js';
-import { Button } from '../../../components/ui/Button.js';
-import { StatusBadge } from '../../../components/ui/StatusBadge.js';
-import { LoadingState } from '../../../components/ui/LoadingState.js';
-import { EmptyState } from '../../../components/ui/EmptyState.js';
-import { ErrorState } from '../../../components/ui/ErrorState.js';
-import { NewLeadItem, DashboardPeriod } from '../types/dashboard.types.js';
-import { matchesTableFilters, TableFilterState } from '../utils/dashboardFilters.js';
-import { AuthContext } from '../../../context/AuthContext.js';
-import { downloadNewLeadsCsv } from '../../../utils/leadCsvExport.js';
-import { isLeadAssignmentLockedForSupervisor } from '../../../utils/leadAssignment.js';
-import { LeadHierarchyDisplay } from '../../../components/ui/LeadHierarchyDisplay.js';
-import { LeadMobileContactActions } from '../../../components/ui/LeadMobileContactActions.js';
+} from "lucide-react";
+import { Card } from "../../../components/ui/Card.js";
+import { Button } from "../../../components/ui/Button.js";
+import { StatusBadge } from "../../../components/ui/StatusBadge.js";
+import { LoadingState } from "../../../components/ui/LoadingState.js";
+import { EmptyState } from "../../../components/ui/EmptyState.js";
+import { ErrorState } from "../../../components/ui/ErrorState.js";
+import { NewLeadItem, DashboardPeriod } from "../types/dashboard.types.js";
+import {
+  matchesTableFilters,
+  TableFilterState,
+} from "../utils/dashboardFilters.js";
+import { AuthContext } from "../../../context/AuthContext.js";
+import { downloadNewLeadsCsv } from "../../../utils/leadCsvExport.js";
+import { isLeadAssignmentLockedForSupervisor } from "../../../utils/leadAssignment.js";
+import { LeadHierarchyDisplay } from "../../../components/ui/LeadHierarchyDisplay.js";
+import { LeadMobileContactActions } from "../../../components/ui/LeadMobileContactActions.js";
 import {
   FOLLOW_UP_OUTCOME_META,
   formatFollowUpScheduleLabel,
   getFollowUpOutcomeMeta,
   getWorkflowStageMeta,
-} from '../../../utils/followUpOutcome.js';
+} from "../../../utils/followUpOutcome.js";
 
 export interface NewLeadServerPagination {
   page: number;
@@ -67,7 +70,7 @@ export interface NewLeadTableProps {
 
 export const NewLeadTable: React.FC<NewLeadTableProps> = ({
   leads,
-  title = 'Leads',
+  title = "Leads",
   isLoading = false,
   error = null,
   selectedPeriod,
@@ -90,11 +93,11 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
   serverPagination,
 }) => {
   const auth = useContext(AuthContext);
-  const isSalesUser = hideAgentFilter ?? (auth?.user?.role === 'SALES');
-  const isTeamLeader = auth?.user?.role === 'TEAM_LEADER';
-  const isSupervisor = auth?.user?.role === 'MANAGER' || isTeamLeader;
+  const isSalesUser = hideAgentFilter ?? auth?.user?.role === "SALES";
+  const isTeamLeader = auth?.user?.role === "TEAM_LEADER";
+  const isSupervisor = auth?.user?.role === "MANAGER" || isTeamLeader;
   const canAssignLeads =
-    auth?.user?.role !== 'SALES' && !isSalesUser && Boolean(onAssignLeadClick);
+    auth?.user?.role !== "SALES" && !isSalesUser && Boolean(onAssignLeadClick);
   const isLeadAssignableForViewer = (item: NewLeadItem): boolean => {
     if (!canAssignLeads) return false;
     if (!isSupervisor) return true;
@@ -106,24 +109,30 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState<boolean>(
     Boolean(
-      (initialStageFilter && initialStageFilter !== 'ALL') ||
-        (showProjectFilter && initialProjectFilter && initialProjectFilter !== 'ALL')
-    )
+      (initialStageFilter && initialStageFilter !== "ALL") ||
+      (showProjectFilter &&
+        initialProjectFilter &&
+        initialProjectFilter !== "ALL"),
+    ),
   );
 
   // Table filter criteria state
-  const [stageFilter, setStageFilter] = useState<string>(initialStageFilter || 'ALL');
-  const [statusFilter, setStatusFilter] = useState<string>('ALL');
-  const [agentFilter, setAgentFilter] = useState<string>('ALL');
-  const [projectFilter, setProjectFilter] = useState<string>(initialProjectFilter || 'ALL');
-  const [followUpFilter, setFollowUpFilter] = useState<string>('ALL');
-  const [outcomeFilter, setOutcomeFilter] = useState<string>('ALL');
+  const [stageFilter, setStageFilter] = useState<string>(
+    initialStageFilter || "ALL",
+  );
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [agentFilter, setAgentFilter] = useState<string>("ALL");
+  const [projectFilter, setProjectFilter] = useState<string>(
+    initialProjectFilter || "ALL",
+  );
+  const [followUpFilter, setFollowUpFilter] = useState<string>("ALL");
+  const [outcomeFilter, setOutcomeFilter] = useState<string>("ALL");
 
   useEffect(() => {
     if (initialStageFilter) {
       setStageFilter(initialStageFilter);
       setCurrentPage(1);
-      if (initialStageFilter !== 'ALL') {
+      if (initialStageFilter !== "ALL") {
         setIsFilterPanelOpen(true);
       }
     }
@@ -133,7 +142,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
     if (initialProjectFilter) {
       setProjectFilter(initialProjectFilter);
       setCurrentPage(1);
-      if (showProjectFilter && initialProjectFilter !== 'ALL') {
+      if (showProjectFilter && initialProjectFilter !== "ALL") {
         setIsFilterPanelOpen(true);
       }
     }
@@ -154,9 +163,9 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
   const distinctProjects = useMemo(() => {
     const byLower = new Map<string, string>();
     const addProject = (raw?: string | null) => {
-      if (typeof raw !== 'string') return;
+      if (typeof raw !== "string") return;
       const trimmed = raw.trim();
-      if (!trimmed || trimmed.toUpperCase() === 'ALL') return;
+      if (!trimmed || trimmed.toUpperCase() === "ALL") return;
       const lower = trimmed.toLowerCase();
       if (!byLower.has(lower)) {
         byLower.set(lower, trimmed);
@@ -164,9 +173,9 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
     };
     (projectOptions || []).forEach(addProject);
     leads.forEach((l) => addProject(l.projectName));
-    if (projectFilter !== 'ALL') addProject(projectFilter);
+    if (projectFilter !== "ALL") addProject(projectFilter);
     return Array.from(byLower.values()).sort((a, b) =>
-      a.localeCompare(b, undefined, { sensitivity: 'base' })
+      a.localeCompare(b, undefined, { sensitivity: "base" }),
     );
   }, [projectOptions, leads, projectFilter]);
 
@@ -176,25 +185,25 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
 
   // Active filters count
   const activeFiltersCount =
-    (stageFilter !== 'ALL' ? 1 : 0) +
-    (statusFilter !== 'ALL' ? 1 : 0) +
-    (!isSalesUser && agentFilter !== 'ALL' ? 1 : 0) +
-    (showProjectFilter && projectFilter !== 'ALL' ? 1 : 0) +
-    (followUpFilter !== 'ALL' ? 1 : 0) +
-    (outcomeFilter !== 'ALL' ? 1 : 0);
+    (stageFilter !== "ALL" ? 1 : 0) +
+    (statusFilter !== "ALL" ? 1 : 0) +
+    (!isSalesUser && agentFilter !== "ALL" ? 1 : 0) +
+    (showProjectFilter && projectFilter !== "ALL" ? 1 : 0) +
+    (followUpFilter !== "ALL" ? 1 : 0) +
+    (outcomeFilter !== "ALL" ? 1 : 0);
   const hasActiveTableFilters = activeFiltersCount > 0;
 
   // Reset table filters to initial default state
   const handleResetFilters = () => {
-    setStageFilter('ALL');
-    setStatusFilter('ALL');
-    setAgentFilter('ALL');
-    setProjectFilter('ALL');
-    setFollowUpFilter('ALL');
-    setOutcomeFilter('ALL');
+    setStageFilter("ALL");
+    setStatusFilter("ALL");
+    setAgentFilter("ALL");
+    setProjectFilter("ALL");
+    setFollowUpFilter("ALL");
+    setOutcomeFilter("ALL");
     setCurrentPage(1);
-    onStageFilterChange?.('ALL');
-    onProjectFilterChange?.('ALL');
+    onStageFilterChange?.("ALL");
+    onProjectFilterChange?.("ALL");
     onResetServerFilters?.();
   };
 
@@ -204,29 +213,50 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
       matchesTableFilters(lead, {
         stage: stageFilter,
         status: statusFilter,
-        agent: isSalesUser ? 'ALL' : agentFilter,
-        project: showProjectFilter ? projectFilter : 'ALL',
+        agent: isSalesUser ? "ALL" : agentFilter,
+        project: showProjectFilter ? projectFilter : "ALL",
         followUp: followUpFilter,
         outcome: outcomeFilter,
-      })
+      }),
     );
-  }, [leads, stageFilter, statusFilter, agentFilter, projectFilter, showProjectFilter, followUpFilter, outcomeFilter, isSalesUser]);
+  }, [
+    leads,
+    stageFilter,
+    statusFilter,
+    agentFilter,
+    projectFilter,
+    showProjectFilter,
+    followUpFilter,
+    outcomeFilter,
+    isSalesUser,
+  ]);
 
   // Reset page to 1 whenever filters or source leads change
   useEffect(() => {
     setCurrentPage(1);
-  }, [stageFilter, statusFilter, agentFilter, projectFilter, followUpFilter, outcomeFilter, leads]);
+  }, [
+    stageFilter,
+    statusFilter,
+    agentFilter,
+    projectFilter,
+    followUpFilter,
+    outcomeFilter,
+    leads,
+  ]);
 
   // Pagination parameters (server-driven when serverPagination is provided, else local displayedLeads)
   const pageSize = serverPagination ? serverPagination.limit : 10;
-  const totalRowsCount = serverPagination ? serverPagination.total : displayedLeads.length;
+  const totalRowsCount = serverPagination
+    ? serverPagination.total
+    : displayedLeads.length;
   const totalPages = serverPagination
     ? Math.max(1, serverPagination.totalPages)
     : Math.max(1, Math.ceil(displayedLeads.length / pageSize));
   const safeCurrentPage = serverPagination
     ? Math.min(Math.max(1, serverPagination.page), totalPages)
     : Math.min(currentPage, totalPages);
-  const startIdx = totalRowsCount === 0 ? 0 : (safeCurrentPage - 1) * pageSize + 1;
+  const startIdx =
+    totalRowsCount === 0 ? 0 : (safeCurrentPage - 1) * pageSize + 1;
   const endIdx = serverPagination
     ? Math.min(safeCurrentPage * pageSize, totalRowsCount)
     : Math.min(safeCurrentPage * pageSize, displayedLeads.length);
@@ -235,14 +265,17 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
   const adjustedStart = Math.max(1, windowEnd - 4);
   const pageNumbers = Array.from(
     { length: windowEnd - adjustedStart + 1 },
-    (_, i) => adjustedStart + i
+    (_, i) => adjustedStart + i,
   );
   const paginatedRows = useMemo(
     () =>
       serverPagination
         ? displayedLeads
-        : displayedLeads.slice((safeCurrentPage - 1) * pageSize, safeCurrentPage * pageSize),
-    [serverPagination, displayedLeads, safeCurrentPage, pageSize]
+        : displayedLeads.slice(
+            (safeCurrentPage - 1) * pageSize,
+            safeCurrentPage * pageSize,
+          ),
+    [serverPagination, displayedLeads, safeCurrentPage, pageSize],
   );
 
   const handlePageSelect = (nextPage: number) => {
@@ -259,7 +292,10 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
       {/* Card Header matching Stitch design */}
       <div className="p-4 sm:p-5 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 border-b border-edge">
         <div className="flex items-center gap-2 sm:gap-3 flex-wrap min-w-0">
-          <span className="h-2.5 w-2.5 rounded-full bg-brand-primary shrink-0" aria-hidden="true" />
+          <span
+            className="h-2.5 w-2.5 rounded-full bg-brand-primary shrink-0"
+            aria-hidden="true"
+          />
           <h2 className="text-base sm:text-lg font-bold text-content-primary">
             {title}
           </h2>
@@ -283,7 +319,9 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
         <div className="flex items-center gap-2 flex-wrap shrink-0">
           <Button
             size="sm"
-            variant={isFilterPanelOpen || hasActiveTableFilters ? 'primary' : 'outline'}
+            variant={
+              isFilterPanelOpen || hasActiveTableFilters ? "primary" : "outline"
+            }
             icon={<SlidersHorizontal className="h-3.5 w-3.5" />}
             onClick={() => setIsFilterPanelOpen((prev) => !prev)}
             aria-expanded={isFilterPanelOpen}
@@ -308,20 +346,22 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                 onExport({
                   stage: stageFilter,
                   status: statusFilter,
-                  agent: isSalesUser ? 'ALL' : agentFilter,
-                  project: showProjectFilter ? projectFilter : 'ALL',
+                  agent: isSalesUser ? "ALL" : agentFilter,
+                  project: showProjectFilter ? projectFilter : "ALL",
                   followUp: followUpFilter,
                   outcome: outcomeFilter,
                 });
               } else if (displayedLeads.length === 0) {
-                onShowNotice('No leads match the selected filters to export.');
+                onShowNotice("No leads match the selected filters to export.");
               } else {
-                downloadNewLeadsCsv(displayedLeads, 'new-leads');
-                onShowNotice(`Exported ${displayedLeads.length} lead${displayedLeads.length === 1 ? '' : 's'} to CSV.`);
+                downloadNewLeadsCsv(displayedLeads, "new-leads");
+                onShowNotice(
+                  `Exported ${displayedLeads.length} lead${displayedLeads.length === 1 ? "" : "s"} to CSV.`,
+                );
               }
             }}
           >
-            {isExporting ? 'Exporting...' : 'Export'}
+            {isExporting ? "Exporting..." : "Export"}
           </Button>
         </div>
       </div>
@@ -331,7 +371,10 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
         <div className="p-3.5 sm:px-6 bg-surface-subtle border-b border-edge grid grid-cols-1 sm:flex sm:flex-wrap sm:items-end gap-3 text-xs animate-in fade-in duration-150">
           {/* Current Stage */}
           <div className="flex flex-col gap-1 sm:min-w-[140px] min-w-0">
-            <label htmlFor="filter-lead-stage" className="text-[10px] font-bold uppercase tracking-wider text-content-muted">
+            <label
+              htmlFor="filter-lead-stage"
+              className="text-[10px] font-bold uppercase tracking-wider text-content-muted"
+            >
               Current Stage
             </label>
             <select
@@ -345,16 +388,19 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
               className="w-full sm:w-auto min-h-[40px] sm:min-h-0 px-2.5 py-1.5 bg-surface-card border border-edge rounded-lg text-content-primary text-xs focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
             >
               <option value="ALL">All Stages</option>
-              <option value="FOLLOW_UP">01. Follow-up</option>
-              <option value="MEETING_PLAN">02. Meeting Plan</option>
-              <option value="SITE_VISIT_PLAN">03. Site Visit Plan</option>
-              <option value="DEAL_DONE">04. Deal Done</option>
+              <option value="FOLLOW_UP"> Follow-up</option>
+              <option value="MEETING_PLAN"> Meeting Plan</option>
+              <option value="SITE_VISIT_PLAN"> Site Visit Plan</option>
+              <option value="DEAL_DONE"> Deal Done</option>
             </select>
           </div>
 
           {/* Status */}
           <div className="flex flex-col gap-1 min-w-[110px]">
-            <label htmlFor="filter-lead-status" className="text-[10px] font-bold uppercase tracking-wider text-content-muted">
+            <label
+              htmlFor="filter-lead-status"
+              className="text-[10px] font-bold uppercase tracking-wider text-content-muted"
+            >
               Status
             </label>
             <select
@@ -371,7 +417,10 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
           {/* Assigned Agent (Visible to Admin and Manager; hidden for Sales Agent) */}
           {!isSalesUser && (
             <div className="flex flex-col gap-1 min-w-[140px]">
-              <label htmlFor="filter-lead-agent" className="text-[10px] font-bold uppercase tracking-wider text-content-muted">
+              <label
+                htmlFor="filter-lead-agent"
+                className="text-[10px] font-bold uppercase tracking-wider text-content-muted"
+              >
                 Assigned Agent
               </label>
               <select
@@ -396,7 +445,10 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
           {/* Project */}
           {showProjectFilter && (
             <div className="flex flex-col gap-1 min-w-[140px]">
-              <label htmlFor="filter-lead-project" className="text-[10px] font-bold uppercase tracking-wider text-content-muted">
+              <label
+                htmlFor="filter-lead-project"
+                className="text-[10px] font-bold uppercase tracking-wider text-content-muted"
+              >
                 Project
               </label>
               <select
@@ -421,7 +473,10 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
 
           {/* Follow-up Date */}
           <div className="flex flex-col gap-1 min-w-[140px]">
-            <label htmlFor="filter-lead-followup" className="text-[10px] font-bold uppercase tracking-wider text-content-muted">
+            <label
+              htmlFor="filter-lead-followup"
+              className="text-[10px] font-bold uppercase tracking-wider text-content-muted"
+            >
               Follow-up Date
             </label>
             <select
@@ -441,7 +496,10 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
 
           {/* Follow-up Outcome */}
           <div className="flex flex-col gap-1 min-w-[165px]">
-            <label htmlFor="filter-lead-outcome" className="text-[10px] font-bold uppercase tracking-wider text-content-muted">
+            <label
+              htmlFor="filter-lead-outcome"
+              className="text-[10px] font-bold uppercase tracking-wider text-content-muted"
+            >
               Follow-up Outcome
             </label>
             <select
@@ -451,7 +509,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
               className="w-full sm:w-auto min-h-[40px] sm:min-h-0 px-2.5 py-1.5 bg-surface-card border border-edge rounded-lg text-content-primary text-xs focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
             >
               <option value="ALL">All Outcomes</option>
-              <option value="__NONE__">Pending First Call</option>
+              <option value="__NONE__">First Call</option>
               {Object.values(FOLLOW_UP_OUTCOME_META).map((meta) => (
                 <option key={meta.value} value={meta.value}>
                   {meta.label}
@@ -485,20 +543,20 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
           <ErrorState message={error} onRetry={onRetry} />
         </div>
       ) : leads.length === 0 ? (
-        selectedPeriod === 'today' ? (
+        selectedPeriod === "today" ? (
           <EmptyState
             title="No Enquiries for Today"
             description="There are currently no new leads or follow-ups scheduled for today in your queue."
             actionLabel={onPeriodChange ? "View This Week's Leads" : undefined}
-            onAction={onPeriodChange ? () => onPeriodChange('week') : undefined}
+            onAction={onPeriodChange ? () => onPeriodChange("week") : undefined}
           />
         ) : (
           <EmptyState
             title="No New Leads"
             description={
               serverPagination
-                ? 'There are currently no active assigned leads matching the selected filters.'
-                : 'There are currently no new enquiries in your operational queue.'
+                ? "There are currently no active assigned leads matching the selected filters."
+                : "There are currently no new enquiries in your operational queue."
             }
           />
         )
@@ -510,7 +568,11 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
           onAction={handleResetFilters}
         />
       ) : (
-        <div className={isLoading ? 'opacity-60 pointer-events-none transition-opacity' : ''}>
+        <div
+          className={
+            isLoading ? "opacity-60 pointer-events-none transition-opacity" : ""
+          }
+        >
           {error && (
             <div className="p-4 border-b border-edge">
               <ErrorState message={error} onRetry={onRetry} />
@@ -520,22 +582,28 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
           <div className="md:hidden divide-y divide-edge-subtle">
             {paginatedRows.map((lead) => {
               const stageBadge = getWorkflowStageMeta(lead.currentStage);
-              const outcomeMeta = getFollowUpOutcomeMeta(lead.lastFollowUpOutcome);
+              const outcomeMeta = getFollowUpOutcomeMeta(
+                lead.lastFollowUpOutcome,
+              );
               const nextFollowUpFormatted = formatFollowUpScheduleLabel(
                 lead.nextFollowUpDate,
-                lead.nextFollowUpTime
+                lead.nextFollowUpTime,
               );
-              const activitySource = lead.lastFollowUpAt || lead.updatedAt || lead.createdAt;
+              const activitySource =
+                lead.lastFollowUpAt || lead.updatedAt || lead.createdAt;
               const lastTriedFormatted =
                 activitySource && !isNaN(new Date(activitySource).getTime())
-                  ? new Date(activitySource).toLocaleDateString('en-IN', {
-                      day: '2-digit',
-                      month: 'short',
+                  ? new Date(activitySource).toLocaleDateString("en-IN", {
+                      day: "2-digit",
+                      month: "short",
                     })
                   : null;
 
               return (
-                <div key={`mobile-${lead.id}`} className="p-4 space-y-3 bg-surface-card">
+                <div
+                  key={`mobile-${lead.id}`}
+                  className="p-4 space-y-3 bg-surface-card"
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div
@@ -575,12 +643,12 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                     </div>
                     <span
                       className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded shrink-0 ${
-                        lead.status === 'ACTIVE'
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
-                          : 'bg-slate-100 text-slate-600 border border-slate-200'
+                        lead.status === "ACTIVE"
+                          ? "bg-emerald-50 text-emerald-700 border border-emerald-100"
+                          : "bg-slate-100 text-slate-600 border border-slate-200"
                       }`}
                     >
-                      {lead.status || 'ACTIVE'}
+                      {lead.status || "ACTIVE"}
                     </span>
                   </div>
 
@@ -608,7 +676,9 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                       <span
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${outcomeMeta.badgeCls}`}
                       >
-                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${outcomeMeta.dotCls}`} />
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${outcomeMeta.dotCls}`}
+                        />
                         <span>{outcomeMeta.label}</span>
                       </span>
                     )}
@@ -622,20 +692,24 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                           Next: {nextFollowUpFormatted}
                         </span>
                       )}
-                      {lastTriedFormatted && <span>Last activity {lastTriedFormatted}</span>}
+                      {lastTriedFormatted && (
+                        <span>Last activity {lastTriedFormatted}</span>
+                      )}
                     </div>
                   )}
 
-                  {hasRowActions && lead.status !== 'CLOSED' && (
+                  {hasRowActions && lead.status !== "CLOSED" && (
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       {onFollowUpClick && (
                         <Button
                           type="button"
                           size="sm"
-                          variant="outline"
+                          variant="success"
                           onClick={() => onFollowUpClick(lead)}
-                          icon={<CalendarCheck className="h-3.5 w-3.5 text-brand-primary" />}
-                          className="flex-1 min-w-[120px] min-h-[40px] border-brand-primary/30 text-brand-primary hover:bg-brand-primary/10"
+                          icon={
+                            <CalendarCheck className="h-3.5 w-3.5 text-white" />
+                          }
+                          className="flex-1 min-w-[120px] min-h-[40px]"
                         >
                           Follow-up
                         </Button>
@@ -646,7 +720,9 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                           size="sm"
                           variant="outline"
                           onClick={() => onAssignLeadClick?.(lead)}
-                          icon={<UserCheck className="h-3.5 w-3.5 text-indigo-600" />}
+                          icon={
+                            <UserCheck className="h-3.5 w-3.5 text-indigo-600" />
+                          }
                           className="flex-1 min-w-[120px] min-h-[40px] border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100"
                         >
                           Assign Lead
@@ -668,7 +744,10 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                     Sr. No.
                   </th>
                   {hasRowActions && (
-                    <th scope="col" className="py-3.5 px-3 text-left min-w-[195px]">
+                    <th
+                      scope="col"
+                      className="py-3.5 px-3 text-left min-w-[195px]"
+                    >
                       Actions
                     </th>
                   )}
@@ -691,236 +770,257 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
               </thead>
               <tbody className="divide-y divide-edge-subtle">
                 {paginatedRows.map((lead, idx) => {
-                    const rowSrNo = String(
-                      (safeCurrentPage - 1) * pageSize + idx + 1
-                    ).padStart(2, '0');
-                    const stageBadge = getWorkflowStageMeta(lead.currentStage);
-                    const outcomeMeta = getFollowUpOutcomeMeta(lead.lastFollowUpOutcome);
-                    const nextFollowUpFormatted = formatFollowUpScheduleLabel(
-                      lead.nextFollowUpDate,
-                      lead.nextFollowUpTime
-                    );
-                    const activitySource = lead.lastFollowUpAt || lead.updatedAt || lead.createdAt;
-                    const lastTriedFormatted =
-                      activitySource && !isNaN(new Date(activitySource).getTime())
-                        ? new Date(activitySource).toLocaleDateString('en-IN', {
-                            day: '2-digit',
-                            month: 'short',
-                          })
-                        : null;
+                  const rowSrNo = String(
+                    (safeCurrentPage - 1) * pageSize + idx + 1,
+                  ).padStart(2, "0");
+                  const stageBadge = getWorkflowStageMeta(lead.currentStage);
+                  const outcomeMeta = getFollowUpOutcomeMeta(
+                    lead.lastFollowUpOutcome,
+                  );
+                  const nextFollowUpFormatted = formatFollowUpScheduleLabel(
+                    lead.nextFollowUpDate,
+                    lead.nextFollowUpTime,
+                  );
+                  const activitySource =
+                    lead.lastFollowUpAt || lead.updatedAt || lead.createdAt;
+                  const lastTriedFormatted =
+                    activitySource && !isNaN(new Date(activitySource).getTime())
+                      ? new Date(activitySource).toLocaleDateString("en-IN", {
+                          day: "2-digit",
+                          month: "short",
+                        })
+                      : null;
 
-                    return (
-                      <tr
-                        key={lead.id}
-                        className="hover:bg-surface-table-hover transition-colors duration-100 group"
-                      >
-                        {/* 1. Sr. No. */}
-                        <td className="py-3.5 pl-6 pr-3 font-semibold text-content-subtle text-xs">
-                          {rowSrNo}
-                        </td>
+                  return (
+                    <tr
+                      key={lead.id}
+                      className="hover:bg-surface-table-hover transition-colors duration-100 group"
+                    >
+                      {/* 1. Sr. No. */}
+                      <td className="py-3.5 pl-6 pr-3 font-semibold text-content-subtle text-xs">
+                        {rowSrNo}
+                      </td>
 
-                        {/* 2. Actions */}
-                        {hasRowActions && (
-                          <td className="py-3.5 px-3 text-left align-middle whitespace-nowrap">
-                            {lead.status === 'CLOSED' ? (
-                              <span className="text-[11px] text-content-subtle italic">Closed</span>
-                            ) : (
-                              <div className="inline-flex flex-wrap items-center justify-start gap-1.5">
-                                {onFollowUpClick && (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => onFollowUpClick(lead)}
-                                    icon={<CalendarCheck className="h-3.5 w-3.5 text-brand-primary" />}
-                                    data-testid={`lead-followup-btn-${lead.id}`}
-                                    className="whitespace-nowrap border-brand-primary/30 text-brand-primary hover:bg-brand-primary/10"
-                                    title="Update follow-up outcome and schedule next follow-up"
-                                  >
-                                    Follow-up
-                                  </Button>
-                                )}
-                                {isLeadAssignableForViewer(lead) && (
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => onAssignLeadClick?.(lead)}
-                                    icon={<UserCheck className="h-3.5 w-3.5 text-indigo-600" />}
-                                    data-testid={`lead-assign-btn-${lead.id}`}
-                                    className="whitespace-nowrap border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100"
-                                    title="Assign or reassign this lead to an eligible Sales Agent"
-                                  >
-                                    Assign Lead
-                                  </Button>
-                                )}
-                              </div>
-                            )}
-                          </td>
-                        )}
-
-                        {/* 3. Name & Info (Customer Name opens Lead Details inline workflow) */}
-                        <td className="py-3.5 px-3">
-                          <div className="flex items-center gap-2.5">
-                            <div
-                              className={`h-7 w-7 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 ${lead.avatarColor}`}
-                            >
-                              {lead.initials}
-                            </div>
-                            <div>
-                              <div className="flex items-center gap-1.5">
-                                {handleLeadOpen ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleLeadOpen(lead)}
-                                    data-testid={`lead-name-link-${lead.id}`}
-                                    className="font-semibold text-content-primary hover:text-brand-primary hover:underline text-left cursor-pointer transition-colors"
-                                    title="Open full Lead Details & Follow-up Management"
-                                  >
-                                    {lead.name}
-                                  </button>
-                                ) : (
-                                  <span className="font-semibold text-content-primary block">
-                                    {lead.name}
-                                  </span>
-                                )}
-                                {lead.isDoNotContact && (
-                                  <span
-                                    data-testid="lead-dnc-badge"
-                                    className="inline-flex items-center text-[9px] font-bold px-1.5 py-0.2 rounded bg-red-100 text-red-700 border border-red-200"
-                                    title="Do Not Contact Restricted"
-                                  >
-                                    DNC
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-content-muted">
-                                {lead.projectName && (
-                                  <span className="font-medium text-slate-600">
-                                    {lead.projectName}
-                                  </span>
-                                )}
-                                {lead.assignedTo ? (
-                                  <LeadHierarchyDisplay
-                                    lead={lead}
-                                    variant="badges"
-                                    hideSupervisors={isSalesUser}
-                                  />
-                                ) : (
-                                  <span className="inline-flex items-center bg-amber-50 text-amber-700 px-1.5 py-0.2 rounded border border-amber-200 font-medium">
-                                    Unassigned
-                                  </span>
-                                )}
-                              </div>
-                              {((lead as any).latestRemark || lead.remark) && (
-                                <p
-                                  className="mt-1 text-[11px] text-content-muted truncate max-w-[260px]"
-                                  title={(lead as any).latestRemark || lead.remark}
+                      {/* 2. Actions */}
+                      {hasRowActions && (
+                        <td className="py-3.5 px-3 text-left align-middle whitespace-nowrap">
+                          {lead.status === "CLOSED" ? (
+                            <span className="text-[11px] text-content-subtle italic">
+                              Closed
+                            </span>
+                          ) : (
+                            <div className="inline-flex flex-wrap items-center justify-start gap-1.5">
+                              {onFollowUpClick && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="success"
+                                  onClick={() => onFollowUpClick(lead)}
+                                  icon={
+                                    <CalendarCheck className="h-3.5 w-3.5 text-white" />
+                                  }
+                                  data-testid={`lead-followup-btn-${lead.id}`}
+                                  className="whitespace-nowrap"
+                                  title="Update follow-up outcome and schedule next follow-up"
                                 >
-                                  {(lead as any).latestRemark || lead.remark}
-                                </p>
+                                  Follow-up
+                                </Button>
+                              )}
+                              {isLeadAssignableForViewer(lead) && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => onAssignLeadClick?.(lead)}
+                                  icon={
+                                    <UserCheck className="h-3.5 w-3.5 text-indigo-600" />
+                                  }
+                                  data-testid={`lead-assign-btn-${lead.id}`}
+                                  className="whitespace-nowrap border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100"
+                                  title="Assign or reassign this lead to an eligible Sales Agent"
+                                >
+                                  Assign Lead
+                                </Button>
                               )}
                             </div>
+                          )}
+                        </td>
+                      )}
+
+                      {/* 3. Name & Info (Customer Name opens Lead Details inline workflow) */}
+                      <td className="py-3.5 px-3">
+                        <div className="flex items-center gap-2.5">
+                          <div
+                            className={`h-7 w-7 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 ${lead.avatarColor}`}
+                          >
+                            {lead.initials}
                           </div>
-                        </td>
-
-                        {/* 3. Mobile (Privacy Masked with Call / WhatsApp Contact Actions) */}
-                        <td className="py-3.5 px-3 text-content-secondary font-mono text-xs">
-                          <LeadMobileContactActions
-                            displayMobile={lead.mobile}
-                            rawMobile={lead.rawMobile}
-                            normalizedMobile={lead.normalizedMobile}
-                            leadName={lead.name}
-                          />
-                        </td>
-
-                        {/* 4. Current Stage */}
-                        <td className="py-3.5 px-3">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border ${stageBadge.cls}`}
-                          >
-                            {stageBadge.label}
-                          </span>
-                        </td>
-
-                        {/* 5. Status */}
-                        <td className="py-3.5 px-3">
-                          <span
-                            className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded ${
-                              lead.status === 'ACTIVE'
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
-                                : 'bg-slate-100 text-slate-600 border border-slate-200'
-                            }`}
-                          >
-                            {lead.status || 'ACTIVE'}
-                          </span>
-                        </td>
-
-                        {/* 6. Follow-up Outcome & Next Follow-up */}
-                        <td className="py-3.5 pl-3 pr-6 text-xs">
-                          <div className="flex flex-col items-start gap-1">
-                            {outcomeMeta ? (
-                              <span
-                                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold border ${outcomeMeta.badgeCls}`}
-                              >
-                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${outcomeMeta.dotCls}`} />
-                                <span>{outcomeMeta.label}</span>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                                Pending First Call
-                              </span>
-                            )}
-
-                            {typeof lead.journeyProgress === 'number' && (
-                              <span
-                                data-testid={`lead-journey-progress-${lead.id}`}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold"
-                                title="Customer Journey Progress (separate from BANT qualification)"
-                              >
-                                Journey {lead.journeyProgress}%
-                                {lead.journeyProgressStage ? ` · ${lead.journeyProgressStage}` : ''}
-                              </span>
-                            )}
-
-                            {lead.negotiation &&
-                              (lead.negotiation.finalNegotiatedAmount !== undefined ||
-                                lead.negotiation.customerOfferedPrice !== undefined ||
-                                lead.negotiation.quotedPrice !== undefined) && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-violet-50 text-violet-800 border border-violet-200 text-[10px] font-semibold">
-                                  Negotiation:{' '}
-                                  {lead.negotiation.finalNegotiatedAmount !== undefined
-                                    ? `₹${Number(lead.negotiation.finalNegotiatedAmount).toLocaleString('en-IN')}`
-                                    : lead.negotiation.customerOfferedPrice !== undefined
-                                    ? `Offer ₹${Number(lead.negotiation.customerOfferedPrice).toLocaleString('en-IN')}`
-                                    : `Quoted ₹${Number(lead.negotiation.quotedPrice).toLocaleString('en-IN')}`}
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              {handleLeadOpen ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleLeadOpen(lead)}
+                                  data-testid={`lead-name-link-${lead.id}`}
+                                  className="font-semibold text-content-primary hover:text-brand-primary hover:underline text-left cursor-pointer transition-colors"
+                                  title="Open full Lead Details & Follow-up Management"
+                                >
+                                  {lead.name}
+                                </button>
+                              ) : (
+                                <span className="font-semibold text-content-primary block">
+                                  {lead.name}
                                 </span>
                               )}
-
-                            {nextFollowUpFormatted ? (
-                              <div className="flex flex-col gap-0.5">
-                                <div className="flex items-center gap-1 text-[11px] text-blue-900 font-medium">
-                                  <Calendar className="h-3 w-3 text-brand-primary shrink-0" />
-                                  <span>Next: {nextFollowUpFormatted}</span>
-                                </div>
-                                {lastTriedFormatted && (
-                                  <span className="text-[10px] text-content-muted">
-                                    Last activity {lastTriedFormatted}
-                                  </span>
-                                )}
-                              </div>
-                            ) : lastTriedFormatted ? (
-                              <span className="text-[11px] text-content-muted">
-                                Last activity {lastTriedFormatted}
-                              </span>
-                            ) : (
-                              <span className="text-content-muted italic text-[11px]">No callback scheduled</span>
+                              {lead.isDoNotContact && (
+                                <span
+                                  data-testid="lead-dnc-badge"
+                                  className="inline-flex items-center text-[9px] font-bold px-1.5 py-0.2 rounded bg-red-100 text-red-700 border border-red-200"
+                                  title="Do Not Contact Restricted"
+                                >
+                                  DNC
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-content-muted">
+                              {lead.projectName && (
+                                <span className="font-medium text-slate-600">
+                                  {lead.projectName}
+                                </span>
+                              )}
+                              {lead.assignedTo ? (
+                                <LeadHierarchyDisplay
+                                  lead={lead}
+                                  variant="badges"
+                                  hideSupervisors={isSalesUser}
+                                />
+                              ) : (
+                                <span className="inline-flex items-center bg-amber-50 text-amber-700 px-1.5 py-0.2 rounded border border-amber-200 font-medium">
+                                  Unassigned
+                                </span>
+                              )}
+                            </div>
+                            {((lead as any).latestRemark || lead.remark) && (
+                              <p
+                                className="mt-1 text-[11px] text-content-muted truncate max-w-[260px]"
+                                title={
+                                  (lead as any).latestRemark || lead.remark
+                                }
+                              >
+                                {(lead as any).latestRemark || lead.remark}
+                              </p>
                             )}
                           </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                        </div>
+                      </td>
+
+                      {/* 3. Mobile (Privacy Masked with Call / WhatsApp Contact Actions) */}
+                      <td className="py-3.5 px-3 text-content-secondary font-mono text-xs">
+                        <LeadMobileContactActions
+                          displayMobile={lead.mobile}
+                          rawMobile={lead.rawMobile}
+                          normalizedMobile={lead.normalizedMobile}
+                          leadName={lead.name}
+                        />
+                      </td>
+
+                      {/* 4. Current Stage */}
+                      <td className="py-3.5 px-3">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border ${stageBadge.cls}`}
+                        >
+                          {stageBadge.label}
+                        </span>
+                      </td>
+
+                      {/* 5. Status */}
+                      <td className="py-3.5 px-3">
+                        <span
+                          className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded ${
+                            lead.status === "ACTIVE"
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-100"
+                              : "bg-slate-100 text-slate-600 border border-slate-200"
+                          }`}
+                        >
+                          {lead.status || "ACTIVE"}
+                        </span>
+                      </td>
+
+                      {/* 6. Follow-up Outcome & Next Follow-up */}
+                      <td className="py-3.5 pl-3 pr-6 text-xs">
+                        <div className="flex flex-col items-start gap-1">
+                          {outcomeMeta ? (
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold border ${outcomeMeta.badgeCls}`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full shrink-0 ${outcomeMeta.dotCls}`}
+                              />
+                              <span>{outcomeMeta.label}</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                              new lead
+                            </span>
+                          )}
+
+                          {typeof lead.journeyProgress === "number" && (
+                            <span
+                              data-testid={`lead-journey-progress-${lead.id}`}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold"
+                              title="Customer Journey Progress (separate from BANT qualification)"
+                            >
+                              Journey {lead.journeyProgress}%
+                              {lead.journeyProgressStage
+                                ? ` · ${lead.journeyProgressStage}`
+                                : ""}
+                            </span>
+                          )}
+
+                          {lead.negotiation &&
+                            (lead.negotiation.finalNegotiatedAmount !==
+                              undefined ||
+                              lead.negotiation.customerOfferedPrice !==
+                                undefined ||
+                              lead.negotiation.quotedPrice !== undefined) && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-violet-50 text-violet-800 border border-violet-200 text-[10px] font-semibold">
+                                Negotiation:{" "}
+                                {lead.negotiation.finalNegotiatedAmount !==
+                                undefined
+                                  ? `₹${Number(lead.negotiation.finalNegotiatedAmount).toLocaleString("en-IN")}`
+                                  : lead.negotiation.customerOfferedPrice !==
+                                      undefined
+                                    ? `Offer ₹${Number(lead.negotiation.customerOfferedPrice).toLocaleString("en-IN")}`
+                                    : `Quoted ₹${Number(lead.negotiation.quotedPrice).toLocaleString("en-IN")}`}
+                              </span>
+                            )}
+
+                          {nextFollowUpFormatted ? (
+                            <div className="flex flex-col gap-0.5">
+                              <div className="flex items-center gap-1 text-[11px] text-blue-900 font-medium">
+                                <Calendar className="h-3 w-3 text-brand-primary shrink-0" />
+                                <span> {nextFollowUpFormatted}</span>
+                              </div>
+                              {lastTriedFormatted && (
+                                <span className="text-[10px] text-content-muted">
+                                  Last activity {lastTriedFormatted}
+                                </span>
+                              )}
+                            </div>
+                          ) : lastTriedFormatted ? (
+                            <span className="text-[11px] text-content-muted">
+                              Last activity {lastTriedFormatted}
+                            </span>
+                          ) : (
+                            <span className="text-content-muted italic text-[11px]">
+                              No callback scheduled
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -929,30 +1029,41 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
           <div className="p-3.5 sm:px-6 border-t border-edge flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-content-muted">
             <div className="flex flex-wrap items-center gap-3">
               <div>
-                Showing <span className="font-semibold text-content-primary">{startIdx}</span> to{' '}
-                <span className="font-semibold text-content-primary">{endIdx}</span> of{' '}
+                Showing{" "}
                 <span className="font-semibold text-content-primary">
-                  {serverPagination ? serverPagination.total : displayedLeads.length}
-                </span>{' '}
-                {serverPagination ? 'assigned leads' : 'new leads'}
+                  {startIdx}
+                </span>{" "}
+                to{" "}
+                <span className="font-semibold text-content-primary">
+                  {endIdx}
+                </span>{" "}
+                of{" "}
+                <span className="font-semibold text-content-primary">
+                  {serverPagination
+                    ? serverPagination.total
+                    : displayedLeads.length}
+                </span>{" "}
+                {serverPagination ? "assigned leads" : "new leads"}
               </div>
               {serverPagination?.onPageSizeChange && (
                 <div className="inline-flex items-center gap-1.5">
                   <span>Show:</span>
-                  {(serverPagination.pageSizeOptions || [10, 25, 50]).map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      onClick={() => serverPagination.onPageSizeChange?.(opt)}
-                      className={`px-2 py-0.5 rounded border text-[11px] font-semibold transition-colors ${
-                        pageSize === opt
-                          ? 'bg-brand-primary text-white border-brand-primary'
-                          : 'bg-surface-subtle text-content-secondary border-edge hover:bg-surface-table-hover'
-                      }`}
-                    >
-                      {opt}
-                    </button>
-                  ))}
+                  {(serverPagination.pageSizeOptions || [10, 25, 50]).map(
+                    (opt) => (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => serverPagination.onPageSizeChange?.(opt)}
+                        className={`px-2 py-0.5 rounded border text-[11px] font-semibold transition-colors ${
+                          pageSize === opt
+                            ? "bg-brand-primary text-white border-brand-primary"
+                            : "bg-surface-subtle text-content-secondary border-edge hover:bg-surface-table-hover"
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    ),
+                  )}
                 </div>
               )}
             </div>
@@ -975,11 +1086,13 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                   onClick={() => handlePageSelect(pageNum)}
                   className={`h-7 min-w-7 px-1.5 rounded border text-xs font-medium transition-colors ${
                     safeCurrentPage === pageNum
-                      ? 'bg-brand-primary text-white border-brand-primary font-bold'
-                      : 'border-edge hover:bg-surface-subtle text-content-secondary'
+                      ? "bg-brand-primary text-white border-brand-primary font-bold"
+                      : "border-edge hover:bg-surface-subtle text-content-secondary"
                   }`}
                   aria-label={`Page ${pageNum}`}
-                  aria-current={safeCurrentPage === pageNum ? 'page' : undefined}
+                  aria-current={
+                    safeCurrentPage === pageNum ? "page" : undefined
+                  }
                 >
                   {pageNum}
                 </button>

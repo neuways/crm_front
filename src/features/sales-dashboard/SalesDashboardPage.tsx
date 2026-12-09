@@ -50,7 +50,7 @@ export const SalesDashboardPage: React.FC = () => {
     includeSummary: false,
     includeFollowUpSchedule: true,
     scheduleCountsOnly: true,
-    includeQualification: true,
+    includeQualification: false,
     classificationMode: "activity",
   });
 
@@ -246,13 +246,14 @@ export const SalesDashboardPage: React.FC = () => {
       />
 
       {/* -------------------------------------------------------------
-       * 4B. Focused Lead Qualification Matrix (10%–100% | Hot Leads & Poss Leads)
+       * 4B. Focused Lead Qualification Matrix (0%–80% | Hot, Warm, Cold & Completed Deals)
        * ------------------------------------------------------------- */}
       <LeadQualificationMatrix
         overview={qualificationOverview}
         isLoading={isLoadingQualification}
         error={qualificationError}
         onRetry={() => void refreshQualification()}
+        onLeadClick={(id) => navigate(`/sales/leads/${id}/workflow`)}
         className="mb-0"
       />
 

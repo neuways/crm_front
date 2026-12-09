@@ -21,7 +21,10 @@ import { ErrorState } from '../../components/ui/ErrorState.js';
 import { EmptyState } from '../../components/ui/EmptyState.js';
 import { SalesFollowUpManager } from '../sales-dashboard/components/SalesFollowUpManager.js';
 import { LeadQualificationMatrix } from '../sales-dashboard/components/LeadQualificationMatrix.js';
-import { useLeadQualificationOverview } from '../sales-dashboard/hooks/useLeadQualificationOverview.js';
+import {
+  subscribeToFollowUpSyncEvents,
+  useLeadQualificationOverview,
+} from '../sales-dashboard/hooks/useLeadQualificationOverview.js';
 import { NewLeadTable } from '../sales-dashboard/components/NewLeadTable.js';
 import { WorkloadRecordsDrilldown } from './components/WorkloadRecordsDrilldown.js';
 import { NewEnquiryModal } from '../sales-dashboard/components/NewEnquiryModal.js';
@@ -65,6 +68,12 @@ const DEFAULT_MANAGER_SCHEDULE: SalesFollowUpScheduleData = {
     pending: { connected: 0, detailsShared: 0, meetingPlanned: 0, meetingDone: 0, siteVisitPlanned: 0, siteVisitDone: 0, dealDone: 0 },
     today: { connected: 0, detailsShared: 0, meetingPlanned: 0, meetingDone: 0, siteVisitPlanned: 0, siteVisitDone: 0, dealDone: 0 },
     future: { connected: 0, detailsShared: 0, meetingPlanned: 0, meetingDone: 0, siteVisitPlanned: 0, siteVisitDone: 0, dealDone: 0 },
+  },
+  outcomeStageCounts: {
+    pending: { noAnswer: 0, callBackRequested: 0, connected: 0, detailsShared: 0, meetingPlanned: 0, meetingDone: 0, siteVisitPlanned: 0, siteVisitDone: 0, negotiation: 0 },
+    today: { noAnswer: 0, callBackRequested: 0, connected: 0, detailsShared: 0, meetingPlanned: 0, meetingDone: 0, siteVisitPlanned: 0, siteVisitDone: 0, negotiation: 0, dealDone: 0 },
+    future: { noAnswer: 0, callBackRequested: 0, connected: 0, detailsShared: 0, meetingPlanned: 0, meetingDone: 0, siteVisitPlanned: 0, siteVisitDone: 0, negotiation: 0 },
+    totals: { pending: 0, today: 0, future: 0 },
   },
   outcomesSummary: { negotiation: 0, dealLost: 0, bookedOuterSide: 0, junk: 0 },
   pending: [],
@@ -149,10 +158,12 @@ export const ManagerDashboardPage: React.FC = () => {
     });
   }, []);
 
-  const fetchManagerData = useCallback(async () => {
+  const fetchManagerData = useCallback(async (fetchOpts?: { silent?: boolean }) => {
     const reqSeq = ++fetchSeqRef.current;
-    setIsLoadingSummary(true);
-    setSummaryError(null);
+    if (!fetchOpts?.silent) {
+      setIsLoadingSummary(true);
+      setSummaryError(null);
+    }
     try {
       const [sumRes, teamRes, scheduleRes] = await Promise.all([
         enquiryService.getDashboardSummary(),
@@ -160,7 +171,7 @@ export const ManagerDashboardPage: React.FC = () => {
         enquiryService
           .getFollowUpSchedule({
             countsOnly: true,
-            includeQualification: true,
+            includeQualification: false,
             classificationMode: 'manager_activity',
           })
           .catch((err: unknown) => ({
@@ -209,10 +220,12 @@ export const ManagerDashboardPage: React.FC = () => {
     }
   }, []);
 
-  const fetchManagerNewLeads = useCallback(async () => {
+  const fetchManagerNewLeads = useCallback(async (fetchOpts?: { silent?: boolean }) => {
     const reqSeq = ++leadsFetchSeqRef.current;
-    setIsLoadingManagerLeads(true);
-    setManagerLeadsError(null);
+    if (!fetchOpts?.silent) {
+      setIsLoadingManagerLeads(true);
+      setManagerLeadsError(null);
+    }
     try {
       const res = await enquiryService.getEnquiries({
         assignedOnly: true,
@@ -289,30 +302,21 @@ export const ManagerDashboardPage: React.FC = () => {
     fetchManagerNewLeads();
   }, [fetchManagerNewLeads]);
 
-  // Auto-refresh when network connectivity is restored or follow-up updates occur
+  // Auto-refresh when network connectivity is restored, follow-up updates occur, focus returns, or cross-tab sync fires
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const handleSync = () => {
-      fetchManagerData();
-      fetchManagerNewLeads();
+    return subscribeToFollowUpSyncEvents(() => {
+      void fetchManagerData({ silent: true });
+      void fetchManagerNewLeads({ silent: true });
       setWorkloadRefreshToken((prev) => prev + 1);
-    };
-
-    window.addEventListener('nueways:reconnected', handleSync);
-    window.addEventListener('nueways:followup-updated', handleSync);
-    return () => {
-      window.removeEventListener('nueways:reconnected', handleSync);
-      window.removeEventListener('nueways:followup-updated', handleSync);
-    };
+    });
   }, [fetchManagerData, fetchManagerNewLeads]);
 
-  const handleRefreshAll = () => {
-    fetchManagerData();
-    fetchManagerNewLeads();
+  const handleRefreshAll = useCallback(() => {
+    void fetchManagerData();
+    void fetchManagerNewLeads();
     void refreshQualification();
     setWorkloadRefreshToken((prev) => prev + 1);
-  };
+  }, [fetchManagerData, fetchManagerNewLeads, refreshQualification]);
 
   const workloadAgentParam = searchParams.get('workloadAgent') || '';
   const rawWorkloadCategoryParam = (searchParams.get('workloadCategory') || '').toUpperCase();
@@ -469,7 +473,8 @@ export const ManagerDashboardPage: React.FC = () => {
     followUpSchedule.outcomesSummary?.negotiation ?? summary?.negotiationCount ?? 0;
   const bookedOuterSideCount =
     followUpSchedule.outcomesSummary?.bookedOuterSide ?? summary?.bookedOuterSideCount ?? 0;
-  const overdueFollowUpCount = followUpSchedule.counts?.pending ?? 0;
+  const overdueFollowUpCount =
+    followUpSchedule.outcomeStageCounts?.totals?.pending ?? followUpSchedule.counts?.pending ?? 0;
 
   // Stage Breakdown
   const stageFollowUp = summary?.stageBreakdown?.followUp ?? 0;
@@ -563,13 +568,13 @@ export const ManagerDashboardPage: React.FC = () => {
       </div>
 
       {summaryError && summary && (
-        <ErrorState message={summaryError} onRetry={fetchManagerData} />
+        <ErrorState message={summaryError} onRetry={() => void fetchManagerData()} />
       )}
 
       {isLoadingSummary && !summary ? (
         <LoadingState message="Loading manager overview metrics..." rows={2} />
       ) : summaryError && !summary ? (
-        <ErrorState message={summaryError} onRetry={fetchManagerData} />
+        <ErrorState message={summaryError} onRetry={() => void fetchManagerData()} />
       ) : (
         <>
           {/* -------------------------------------------------------------
@@ -795,7 +800,7 @@ export const ManagerDashboardPage: React.FC = () => {
           leads={managerNewLeads}
           isLoading={isLoadingManagerLeads}
           error={managerLeadsError}
-          onRetry={fetchManagerNewLeads}
+          onRetry={() => void fetchManagerNewLeads()}
           onLeadClick={handleOpenLeadDetails}
           onFollowUpClick={(lead) => setQuickFollowUpLead(lead)}
           onAssignLeadClick={handleOpenAssignFromNewLead}
@@ -866,7 +871,7 @@ export const ManagerDashboardPage: React.FC = () => {
                 refreshToken={workloadRefreshToken}
                 onBack={handleCloseWorkloadDrilldown}
                 onNavigate={(path) => navigate(path)}
-                onParentRefresh={fetchManagerData}
+                onParentRefresh={handleRefreshAll}
               />
             ) : (
               <>
@@ -1183,13 +1188,20 @@ export const ManagerDashboardPage: React.FC = () => {
       
 
       {/* -------------------------------------------------------------
-       * Focused Lead Qualification Matrix (10%–100% | Hot Leads & Poss Leads)
+       * Focused Lead Qualification Matrix (0%–80% | Hot, Warm, Cold & Completed Deals)
        * ------------------------------------------------------------- */}
       <LeadQualificationMatrix
         overview={qualificationOverview}
         isLoading={isLoadingQualification}
         error={qualificationError}
         onRetry={() => void refreshQualification()}
+        onLeadClick={(id) =>
+          navigate(
+            isTeamLeader
+              ? `/team-leader/leads/${id}/workflow`
+              : `/manager/leads/${id}/workflow`
+          )
+        }
         className="mb-0"
       />
 

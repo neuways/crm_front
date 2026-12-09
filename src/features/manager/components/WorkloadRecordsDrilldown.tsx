@@ -104,12 +104,15 @@ const WORKFLOW_STAGE_FILTER_OPTIONS = [
 ];
 
 const TODAY_STAGE_KEY_OPTIONS = [
-  { value: 'CONNECTED', label: 'Connected' },
+  { value: 'NO_ANSWER', label: 'No Answer' },
+  { value: 'CALL_BACK_REQUESTED', label: 'Call Back Requested' },
+  { value: 'CONNECTED', label: 'Connected & Discussed' },
   { value: 'DETAILS_SHARED', label: 'Details Shared' },
   { value: 'MEETING_SCHEDULED', label: 'Meeting Planned' },
   { value: 'MEETING_DONE', label: 'Meeting Done' },
   { value: 'SITE_VISIT_PLANNED', label: 'Site Visit Planned' },
   { value: 'SITE_VISIT_COMPLETED', label: 'Site Visit Done' },
+  { value: 'NEGOTIATION', label: 'Negotiation' },
   { value: 'DEAL_DONE', label: 'Deal Done' }
 ];
 

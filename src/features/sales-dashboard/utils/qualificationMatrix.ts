@@ -1,33 +1,48 @@
 import type {
   LeadQualificationOverviewData,
+  MatrixQualificationCategory,
   QualifiedJourneyProspectItem,
 } from '../../../types/enquiry.types.js';
 
-export type QualificationMatrixCategory = 'HOT' | 'POSS';
+export type QualificationGridCategory = 'HOT' | 'WARM' | 'COLD';
+export type QualificationMatrixCategory = MatrixQualificationCategory;
 
-export type QualificationPercentageValue = 10 | 20 | 30 | 40 | 50 | 60 | 80 | 100;
+export type QualificationPercentageValue = 0 | 5 | 10 | 20 | 30 | 40 | 50 | 60 | 80;
+export type QualificationLeadPercentageValue = QualificationPercentageValue | 100;
 
 export const QUALIFICATION_PERCENTAGES: readonly QualificationPercentageValue[] = [
-  10, 20, 30, 40, 50, 60, 80, 100,
+  0, 5, 10, 20, 30, 40, 50, 60, 80,
 ] as const;
 
-export const STAGE_MILESTONE_BY_PERCENTAGE: Record<QualificationPercentageValue, string> = {
-  10: 'Initial Connect Done',
-  20: 'Brochure & Plan Shared',
-  30: 'Budget & Need Screened',
-  40: 'Meeting Scheduled',
-  50: 'Unit Options Shortlisted',
-  60: 'Site Visit Completed',
-  80: 'Commercial Negotiation',
-  100: 'Booking Ready',
+export const STAGE_MILESTONE_BY_PERCENTAGE: Record<QualificationLeadPercentageValue, string> = {
+  0: 'No Answer',
+  5: 'Call Back Requested',
+  10: 'Connected & Discussed',
+  20: 'Details Shared',
+  30: 'Meeting Planned',
+  40: 'Meeting Done',
+  50: 'Site Visit Planned',
+  60: 'Site Visit Done',
+  80: 'Negotiation',
+  100: 'Deal Done',
 };
+
+export function resolveQualificationCategoryForPercentage(
+  percentage: number,
+  isCompletedDeal: boolean = false
+): QualificationMatrixCategory {
+  if (isCompletedDeal || percentage >= 100) return 'COMPLETED';
+  if (percentage === 40 || percentage === 60 || percentage === 80) return 'HOT';
+  if (percentage === 20 || percentage === 30 || percentage === 50) return 'WARM';
+  return 'COLD';
+}
 
 export interface QualificationMatrixLeadItem {
   id: string;
   name: string;
   initials: string;
   category: QualificationMatrixCategory;
-  percentage: QualificationPercentageValue;
+  percentage: QualificationLeadPercentageValue;
   mobile: string;
   rawMobile: string;
   projectName: string;
@@ -102,12 +117,30 @@ function formatRelativeDate(iso?: string): string {
 export function mapOverviewProspectToMatrixLead(
   prospect: QualifiedJourneyProspectItem
 ): QualificationMatrixLeadItem {
-  const category: QualificationMatrixCategory =
-    prospect.priority === 'HOT' ? 'HOT' : 'POSS';
-  const rawPct = prospect.matrixPercentage ?? prospect.journeyProgress ?? 10;
+  const isCompleted =
+    prospect.qualificationCategory === 'COMPLETED' ||
+    prospect.currentStage === 'DEAL_DONE' ||
+    (typeof prospect.matrixPercentage === 'number' && prospect.matrixPercentage >= 100) ||
+    prospect.journeyProgress >= 100;
+
+  const rawPct =
+    typeof prospect.matrixPercentage === 'number'
+      ? prospect.matrixPercentage
+      : typeof prospect.journeyProgress === 'number'
+      ? prospect.journeyProgress
+      : 0;
+
+  const validLeadPercentages: readonly QualificationLeadPercentageValue[] = [
+    ...QUALIFICATION_PERCENTAGES,
+    100,
+  ];
   const pct = (
-    (QUALIFICATION_PERCENTAGES as readonly number[]).includes(rawPct) ? rawPct : 10
-  ) as QualificationPercentageValue;
+    validLeadPercentages.includes(rawPct as QualificationLeadPercentageValue) ? rawPct : 0
+  ) as QualificationLeadPercentageValue;
+
+  const category: QualificationMatrixCategory =
+    prospect.qualificationCategory ||
+    resolveQualificationCategoryForPercentage(pct, isCompleted);
 
   const mobile = (prospect.mobile || '').trim();
   const hierarchy = prospect.reportingHierarchy;
@@ -156,11 +189,15 @@ export function mapOverviewProspectToMatrixLead(
 }
 
 export function extractCountsFromOverview(overview?: LeadQualificationOverviewData | null): {
-  byCell: Record<QualificationMatrixCategory, Record<QualificationPercentageValue, number>>;
+  byCell: Record<QualificationGridCategory, Record<QualificationPercentageValue, number>>;
   totalHot: number;
-  totalPoss: number;
+  totalWarm: number;
+  totalCold: number;
+  totalCompletedDeals: number;
 } {
   const emptyRow = (): Record<QualificationPercentageValue, number> => ({
+    0: 0,
+    5: 0,
     10: 0,
     20: 0,
     30: 0,
@@ -168,89 +205,136 @@ export function extractCountsFromOverview(overview?: LeadQualificationOverviewDa
     50: 0,
     60: 0,
     80: 0,
-    100: 0,
   });
 
   const hotByPct = emptyRow();
-  const possByPct = emptyRow();
+  const warmByPct = emptyRow();
+  const coldByPct = emptyRow();
 
   if (!overview) {
     return {
-      byCell: { HOT: hotByPct, POSS: possByPct },
+      byCell: { HOT: hotByPct, WARM: warmByPct, COLD: coldByPct },
       totalHot: 0,
-      totalPoss: 0,
+      totalWarm: 0,
+      totalCold: 0,
+      totalCompletedDeals: 0,
     };
   }
 
   const hotArr = overview.matrixHotRow?.values;
-  const possArr = overview.matrixPossRow?.values;
+  const warmArr = overview.matrixWarmRow?.values;
+  const coldArr = overview.matrixColdRow?.values;
   const pctValues = overview.matrixPercentValues;
 
-  if (Array.isArray(hotArr) && Array.isArray(possArr) && hotArr.length === 8 && possArr.length === 8) {
-    QUALIFICATION_PERCENTAGES.forEach((pct, idx) => {
-      hotByPct[pct] = Number(hotArr[idx]) || 0;
-      possByPct[pct] = Number(possArr[idx]) || 0;
-    });
-  } else if (Array.isArray(overview.hotRow?.values) && Array.isArray(overview.possRow?.values)) {
-    const legacyValues = Array.isArray(pctValues) && pctValues.length === overview.hotRow.values.length
-      ? pctValues
-      : [10, 20, 30, 40, 60, 100];
-    legacyValues.forEach((pct, idx) => {
+  if (
+    Array.isArray(pctValues) &&
+    Array.isArray(hotArr) &&
+    Array.isArray(warmArr) &&
+    Array.isArray(coldArr)
+  ) {
+    pctValues.forEach((pct, idx) => {
       if ((QUALIFICATION_PERCENTAGES as readonly number[]).includes(pct)) {
         const key = pct as QualificationPercentageValue;
-        hotByPct[key] = Number(overview.hotRow.values[idx]) || 0;
-        possByPct[key] = Number(overview.possRow.values[idx]) || 0;
+        hotByPct[key] = Number(hotArr[idx]) || 0;
+        warmByPct[key] = Number(warmArr[idx]) || 0;
+        coldByPct[key] = Number(coldArr[idx]) || 0;
       }
+    });
+  } else if (Array.isArray(hotArr) && hotArr.length === QUALIFICATION_PERCENTAGES.length) {
+    QUALIFICATION_PERCENTAGES.forEach((pct, idx) => {
+      hotByPct[pct] = Number(hotArr[idx]) || 0;
+      if (Array.isArray(warmArr)) warmByPct[pct] = Number(warmArr[idx]) || 0;
+      if (Array.isArray(coldArr)) coldByPct[pct] = Number(coldArr[idx]) || 0;
     });
   }
 
   const totalHot =
     typeof overview.matrixHotCount === 'number'
       ? overview.matrixHotCount
-      : QUALIFICATION_PERCENTAGES.reduce((sum, pct) => sum + hotByPct[pct], 0);
-  const totalPoss =
-    typeof overview.matrixPossCount === 'number'
-      ? overview.matrixPossCount
-      : QUALIFICATION_PERCENTAGES.reduce((sum, pct) => sum + possByPct[pct], 0);
+      : QUALIFICATION_PERCENTAGES.reduce<number>((sum, pct) => sum + hotByPct[pct], 0);
+  const totalWarm =
+    typeof overview.matrixWarmCount === 'number'
+      ? overview.matrixWarmCount
+      : QUALIFICATION_PERCENTAGES.reduce<number>((sum, pct) => sum + warmByPct[pct], 0);
+  const totalCold =
+    typeof overview.matrixColdCount === 'number'
+      ? overview.matrixColdCount
+      : QUALIFICATION_PERCENTAGES.reduce<number>((sum, pct) => sum + coldByPct[pct], 0);
+  const totalCompletedDeals =
+    typeof overview.completedDealsCount === 'number' ? overview.completedDealsCount : 0;
 
   return {
-    byCell: { HOT: hotByPct, POSS: possByPct },
+    byCell: { HOT: hotByPct, WARM: warmByPct, COLD: coldByPct },
     totalHot,
-    totalPoss,
+    totalWarm,
+    totalCold,
+    totalCompletedDeals,
   };
 }
 
 export function getQualificationMatrixCounts(
   leads: readonly QualificationMatrixLeadItem[]
 ): {
-  byCell: Record<QualificationMatrixCategory, Record<QualificationPercentageValue, number>>;
+  byCell: Record<QualificationGridCategory, Record<QualificationPercentageValue, number>>;
   totalHot: number;
-  totalPoss: number;
+  totalWarm: number;
+  totalCold: number;
+  totalCompletedDeals: number;
 } {
-  const byCell: Record<QualificationMatrixCategory, Record<QualificationPercentageValue, number>> = {
-    HOT: { 10: 0, 20: 0, 30: 0, 40: 0, 50: 0, 60: 0, 80: 0, 100: 0 },
-    POSS: { 10: 0, 20: 0, 30: 0, 40: 0, 50: 0, 60: 0, 80: 0, 100: 0 },
+  const emptyRow = (): Record<QualificationPercentageValue, number> => ({
+    0: 0,
+    5: 0,
+    10: 0,
+    20: 0,
+    30: 0,
+    40: 0,
+    50: 0,
+    60: 0,
+    80: 0,
+  });
+
+  const byCell: Record<QualificationGridCategory, Record<QualificationPercentageValue, number>> = {
+    HOT: emptyRow(),
+    WARM: emptyRow(),
+    COLD: emptyRow(),
   };
 
   let totalHot = 0;
-  let totalPoss = 0;
+  let totalWarm = 0;
+  let totalCold = 0;
+  let totalCompletedDeals = 0;
 
   for (const lead of leads) {
-    byCell[lead.category][lead.percentage] = (byCell[lead.category][lead.percentage] || 0) + 1;
+    if (lead.category === 'COMPLETED' || lead.percentage >= 100) {
+      totalCompletedDeals += 1;
+      continue;
+    }
+    const pct = lead.percentage as QualificationPercentageValue;
+    if ((QUALIFICATION_PERCENTAGES as readonly number[]).includes(pct)) {
+      byCell[lead.category][pct] = (byCell[lead.category][pct] || 0) + 1;
+    }
     if (lead.category === 'HOT') {
       totalHot += 1;
+    } else if (lead.category === 'WARM') {
+      totalWarm += 1;
     } else {
-      totalPoss += 1;
+      totalCold += 1;
     }
   }
 
-  return { byCell, totalHot, totalPoss };
+  return { byCell, totalHot, totalWarm, totalCold, totalCompletedDeals };
 }
 
 export function filterQualificationMatrixLeads(
   leads: readonly QualificationMatrixLeadItem[],
   category: QualificationMatrixCategory,
-  percentage: QualificationPercentageValue
+  percentage?: QualificationPercentageValue
 ): QualificationMatrixLeadItem[] {
-  return leads.filter((lead) => lead.category === category && lead.percentage === percentage);
+  if (category === 'COMPLETED') {
+    return leads.filter((lead) => lead.category === 'COMPLETED' || lead.percentage >= 100);
+  }
+  if (typeof percentage === 'number') {
+    return leads.filter((lead) => lead.category === category && lead.percentage === percentage);
+  }
+  return leads.filter((lead) => lead.category === category);
 }

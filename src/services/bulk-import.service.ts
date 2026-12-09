@@ -76,10 +76,7 @@ export class BulkImportClientService {
    * Downloads safe CSV error report.
    */
   async downloadReport(importId: string, category: 'DUPLICATE' | 'INVALID' | 'FAILED' | 'ALL'): Promise<void> {
-    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('nueways_auth_token') : null;
-    const response = await fetch(`/api/v1/bulk-import/report/${importId}?category=${category}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {}
-    });
+    const response = await api.authorizedFetch(`/bulk-import/report/${importId}?category=${category}`);
 
     if (!response.ok) {
       throw new Error(`Failed to download report: HTTP ${response.status}`);
@@ -100,10 +97,7 @@ export class BulkImportClientService {
    * Downloads standard sample template CSV.
    */
   async downloadTemplate(): Promise<void> {
-    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('nueways_auth_token') : null;
-    const response = await fetch('/api/v1/bulk-import/template', {
-      headers: token ? { Authorization: `Bearer ${token}` } : {}
-    });
+    const response = await api.authorizedFetch('/bulk-import/template');
 
     if (!response.ok) {
       throw new Error(`Failed to download template: HTTP ${response.status}`);

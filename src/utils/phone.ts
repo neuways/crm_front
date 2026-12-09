@@ -83,14 +83,23 @@ export const resolveLeadContactLinks = (
 
     let normalizedE164: string | null = null;
 
-    if (trimmed.startsWith('+')) {
-      // Explicit international E.164 input (e.g. "+1 (415) 555-2671", "+91 98765 43210")
-      if (GENERAL_E164_REGEX.test(`+${digitsOnly}`)) {
-        normalizedE164 = `+${digitsOnly}`;
+    const hasExplicitPlus = /^\(?\s*\+/.test(trimmed);
+
+    if (hasExplicitPlus) {
+      // Normalize accidental trunk 0 after +91 (e.g. "+91 09876543210") without duplicating +91
+      const normalizedDigits = /^910[6-9]\d{9}$/.test(digitsOnly)
+        ? `91${digitsOnly.slice(3)}`
+        : digitsOnly;
+      // Explicit international E.164 input (e.g. "+1 (415) 555-2671", "(+91) 98765-43210")
+      if (GENERAL_E164_REGEX.test(`+${normalizedDigits}`)) {
+        normalizedE164 = `+${normalizedDigits}`;
       }
     } else if (trimmed.startsWith('00')) {
       // Explicit '00' international dialing prefix (e.g. "00919876543210", "00442071838750")
-      const stripped = digitsOnly.slice(2);
+      let stripped = digitsOnly.slice(2);
+      if (/^910[6-9]\d{9}$/.test(stripped)) {
+        stripped = `91${stripped.slice(3)}`;
+      }
       if (GENERAL_E164_REGEX.test(`+${stripped}`)) {
         normalizedE164 = `+${stripped}`;
       }

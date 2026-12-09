@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { X, Clock, PhoneCall, ArrowRight, AlertCircle, User, Building } from 'lucide-react';
+import { X, Clock, PhoneCall, ArrowRight, AlertCircle, User, Building, Calendar } from 'lucide-react';
 import { Button } from '../../../components/ui/Button.js';
 import { enquiryService } from '../../../services/enquiry.service.js';
 import {
@@ -10,6 +10,7 @@ import {
 } from '../../../types/enquiry.types.js';
 import { PendingStageFilterSelection } from './PendingStageAgentBreakdown.js';
 import { LeadHierarchyDisplay } from '../../../components/ui/LeadHierarchyDisplay.js';
+import { LeadMobileContactActions } from '../../../components/ui/LeadMobileContactActions.js';
 
 export interface FilteredPendingLeadsModalProps {
   filter: PendingStageFilterSelection | null;
@@ -108,7 +109,7 @@ export const FilteredPendingLeadsModal: React.FC<FilteredPendingLeadsModalProps>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto divide-y divide-edge custom-scrollbar">
+        <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-edge custom-scrollbar">
           {error && (
             <div className="m-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
               {error}
@@ -136,9 +137,13 @@ export const FilteredPendingLeadsModal: React.FC<FilteredPendingLeadsModalProps>
                     <span className="text-sm font-bold text-content-primary">
                       {item.customerName}
                     </span>
-                    <span className="text-xs font-mono text-brand-primary font-semibold">
-                      {item.mobile}
-                    </span>
+                    <LeadMobileContactActions
+                      displayMobile={item.mobile}
+                      rawMobile={item.mobile}
+                      normalizedMobile={item.normalizedMobile}
+                      leadName={item.customerName}
+                      triggerClassName="text-xs font-mono text-brand-primary font-semibold min-h-[32px] inline-flex items-center"
+                    />
                     {item.isDoNotContact && (
                       <span
                         data-testid="lead-dnc-badge"
@@ -150,6 +155,12 @@ export const FilteredPendingLeadsModal: React.FC<FilteredPendingLeadsModalProps>
                     <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
                       {item.currentStageLabel} · {item.lastFollowUpOutcomeLabel}
                     </span>
+                    {typeof item.journeyProgress === 'number' && (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">
+                        Journey {item.journeyProgress}%
+                        {item.journeyProgressStage ? ` · ${item.journeyProgressStage}` : ''}
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-content-muted">
@@ -165,14 +176,28 @@ export const FilteredPendingLeadsModal: React.FC<FilteredPendingLeadsModalProps>
                       <Building className="w-3.5 h-3.5 text-slate-400" />
                       Project: <strong className="text-content-secondary">{item.projectName || 'General'}</strong>
                     </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                      Scheduled:{' '}
+                      <strong className="text-content-secondary">
+                        {item.scheduledDate} at {item.scheduledTime}
+                      </strong>
+                    </span>
                     <span className="inline-flex items-center gap-1 text-red-700 font-semibold">
                       <Clock className="w-3.5 h-3.5" />
                       Missed: {item.overdueSinceLabel} ({item.overdueDurationLabel})
                     </span>
                   </div>
+
+                  {item.previousRemark && (
+                    <p className="text-xs text-content-secondary line-clamp-2">
+                      <span className="font-semibold text-content-muted">Last Remark: </span>
+                      {item.previousRemark}
+                    </p>
+                  )}
                 </div>
 
-                <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full lg:w-auto shrink-0">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto shrink-0">
                   <Button
                     size="sm"
                     variant="primary"

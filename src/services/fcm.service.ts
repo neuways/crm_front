@@ -1,0 +1,440 @@
+import type { MessagePayload, Messaging, Unsubscribe } from 'firebase/messaging';
+import { API_BASE_URL, api } from './api.js';
+import { notificationService } from './notification.service.js';
+import {
+  getFirebaseMessagingInstance,
+  getFirebaseVapidKey,
+  getFirebaseWebConfig,
+  isFirebaseWebConfigured
+} from '../config/firebase.js';
+
+const DEVICE_ID_STORAGE_KEY = 'nueways_fcm_device_id';
+const REGISTERED_TOKEN_STORAGE_KEY = 'nueways_fcm_token';
+const REGISTERED_USER_STORAGE_KEY = 'nueways_fcm_user_id';
+const TOKEN_REFRESH_THROTTLE_MS = 5 * 60 * 1000;
+
+export type FcmSyncStatus =
+  | 'registered'
+  | 'unconfigured'
+  | 'unsupported'
+  | 'permission_required'
+  | 'denied'
+  | 'failed';
+
+export interface FcmSyncResult {
+  status: FcmSyncStatus;
+  token?: string;
+  reason?: string;
+}
+
+export interface StoredDeviceRegistration {
+  token: string | null;
+  deviceId: string | null;
+  userId: string | null;
+}
+
+const getSafeStorage = (): Storage | null => {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return null;
+    }
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+};
+
+export const getOrCreateBrowserDeviceId = (): string => {
+  const storage = getSafeStorage();
+  const existing = storage?.getItem(DEVICE_ID_STORAGE_KEY)?.trim();
+  if (existing) {
+    return existing;
+  }
+
+  const generated =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? `web-${crypto.randomUUID()}`
+      : `web-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+  try {
+    storage?.setItem(DEVICE_ID_STORAGE_KEY, generated);
+  } catch {
+    // Ignore storage write failures in private mode
+  }
+  return generated;
+};
+
+const getBrowserDeviceName = (): string => {
+  if (typeof navigator === 'undefined' || !navigator.userAgent) {
+    return 'Neuways Web Client';
+  }
+  const ua = navigator.userAgent;
+  const browser = ua.includes('Edg/')
+    ? 'Edge'
+    : ua.includes('Chrome/')
+    ? 'Chrome'
+    : ua.includes('Firefox/')
+    ? 'Firefox'
+    : ua.includes('Safari/')
+    ? 'Safari'
+    : 'Browser';
+
+  const os = ua.includes('Windows')
+    ? 'Windows'
+    : ua.includes('Mac OS')
+    ? 'macOS'
+    : ua.includes('Android')
+    ? 'Android'
+    : ua.includes('iPhone') || ua.includes('iPad')
+    ? 'iOS'
+    : ua.includes('Linux')
+    ? 'Linux'
+    : 'Web';
+
+  return `${browser} on ${os}`;
+};
+
+const buildServiceWorkerUrl = (): string | null => {
+  const webConfig = getFirebaseWebConfig();
+  if (!webConfig) {
+    return null;
+  }
+
+  const params = new URLSearchParams();
+  if (webConfig.apiKey) params.set('apiKey', String(webConfig.apiKey));
+  if (webConfig.authDomain) params.set('authDomain', String(webConfig.authDomain));
+  if (webConfig.projectId) params.set('projectId', String(webConfig.projectId));
+  if (webConfig.storageBucket) params.set('storageBucket', String(webConfig.storageBucket));
+  if (webConfig.messagingSenderId) params.set('messagingSenderId', String(webConfig.messagingSenderId));
+  if (webConfig.appId) params.set('appId', String(webConfig.appId));
+
+  return `/firebase-messaging-sw.js?${params.toString()}`;
+};
+
+class FcmClientService {
+  private foregroundUnsubscribe: Unsubscribe | null = null;
+  private swMessageHandlerBound = false;
+  private lastRefreshCheckAt = 0;
+  private inflightSync: Promise<FcmSyncResult> | null = null;
+  private inflightSyncUserId: string | null = null;
+  private registeredSessionKey: string | null = null;
+
+  isBrowserPushSupported(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      typeof navigator !== 'undefined' &&
+      'Notification' in window &&
+      'serviceWorker' in navigator
+    );
+  }
+
+  getNotificationPermission(): NotificationPermission | 'unsupported' {
+    if (!this.isBrowserPushSupported()) {
+      return 'unsupported';
+    }
+    return window.Notification.permission;
+  }
+
+  getStoredDeviceRegistration(): StoredDeviceRegistration {
+    const storage = getSafeStorage();
+    return {
+      token: storage?.getItem(REGISTERED_TOKEN_STORAGE_KEY)?.trim() || null,
+      deviceId: storage?.getItem(DEVICE_ID_STORAGE_KEY)?.trim() || null,
+      userId: storage?.getItem(REGISTERED_USER_STORAGE_KEY)?.trim() || null
+    };
+  }
+
+  private saveRegisteredDeviceState(userId: string, token: string): void {
+    const storage = getSafeStorage();
+    try {
+      storage?.setItem(REGISTERED_TOKEN_STORAGE_KEY, token);
+      storage?.setItem(REGISTERED_USER_STORAGE_KEY, userId);
+    } catch {
+      // Ignore storage write failure
+    }
+    this.registeredSessionKey = `${userId}:${token}`;
+  }
+
+  private clearStoredTokenState(): void {
+    const storage = getSafeStorage();
+    try {
+      storage?.removeItem(REGISTERED_TOKEN_STORAGE_KEY);
+      storage?.removeItem(REGISTERED_USER_STORAGE_KEY);
+    } catch {
+      // Ignore storage error
+    }
+    this.registeredSessionKey = null;
+    this.lastRefreshCheckAt = 0;
+  }
+
+  private tearDownListeners(): void {
+    if (this.foregroundUnsubscribe) {
+      try {
+        this.foregroundUnsubscribe();
+      } catch {
+        // Ignore unsubscribe error
+      }
+      this.foregroundUnsubscribe = null;
+    }
+  }
+
+  private attachServiceWorkerMessageListener(): void {
+    if (
+      this.swMessageHandlerBound ||
+      typeof window === 'undefined' ||
+      typeof navigator === 'undefined' ||
+      !('serviceWorker' in navigator)
+    ) {
+      return;
+    }
+
+    this.swMessageHandlerBound = true;
+    navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
+      const payload = event.data as {
+        type?: string;
+        link?: string;
+        notificationId?: string;
+        isFirebaseMessaging?: boolean;
+        messageType?: string;
+        fcmOptions?: { link?: string };
+      } | null;
+
+      if (!payload || typeof payload !== 'object') {
+        return;
+      }
+
+      if (payload.type === 'CRM_PUSH_RECEIVED') {
+        window.dispatchEvent(new CustomEvent('crm:notification-refresh'));
+      } else if (payload.type === 'FCM_NAVIGATE' && typeof payload.link === 'string') {
+        const cleanLink = payload.link.trim();
+        if (cleanLink.startsWith('/')) {
+          window.dispatchEvent(new CustomEvent('crm:navigate', { detail: { path: cleanLink } }));
+        }
+      } else if (
+        payload.isFirebaseMessaging &&
+        payload.messageType === 'notification-clicked' &&
+        typeof payload.fcmOptions?.link === 'string'
+      ) {
+        const cleanLink = payload.fcmOptions.link.trim();
+        if (cleanLink.startsWith('/')) {
+          window.dispatchEvent(new CustomEvent('crm:navigate', { detail: { path: cleanLink } }));
+        }
+      }
+    });
+  }
+
+  private async setupForegroundListener(messaging: Messaging): Promise<void> {
+    this.tearDownListeners();
+    try {
+      const { onMessage } = await import('firebase/messaging');
+      this.foregroundUnsubscribe = onMessage(messaging, (payload: MessagePayload) => {
+        if (typeof window === 'undefined') return;
+
+        window.dispatchEvent(new CustomEvent('crm:notification-refresh'));
+
+        const title = payload.notification?.title || payload.data?.title || 'Neuways CRM';
+        const body = payload.notification?.body || payload.data?.body || '';
+        const rawLink = payload.data?.link || payload.fcmOptions?.link || '/notifications';
+        const link = typeof rawLink === 'string' && rawLink.startsWith('/') ? rawLink : '/notifications';
+
+        window.dispatchEvent(
+          new CustomEvent('crm:push-toast', {
+            detail: {
+              title,
+              body,
+              link,
+              notificationId: payload.data?.notificationId || null
+            }
+          })
+        );
+      });
+    } catch {
+      // Non-fatal if foreground messaging fails to bind
+    }
+  }
+
+  /**
+   * Registers/syncs this browser's FCM token for the authenticated CRM user.
+   * Safe no-op when unconfigured, unsupported, or permission not yet granted.
+   */
+  async syncAuthenticatedDevice(
+    userId: string,
+    options?: { requestPermission?: boolean }
+  ): Promise<FcmSyncResult> {
+    if (!userId || userId === 'demo-agent') {
+      return { status: 'unsupported', reason: 'Demo or unauthenticated session' };
+    }
+
+    if (!this.isBrowserPushSupported()) {
+      return { status: 'unsupported', reason: 'Push notifications unavailable in this environment' };
+    }
+
+    if (!isFirebaseWebConfigured()) {
+      return { status: 'unconfigured', reason: 'Firebase Web SDK config variables not set' };
+    }
+
+    if (
+      this.inflightSync &&
+      this.inflightSyncUserId === userId &&
+      !options?.requestPermission
+    ) {
+      return this.inflightSync;
+    }
+
+    const syncWork = (async (): Promise<FcmSyncResult> => {
+      try {
+        let permission = window.Notification.permission;
+        if (permission === 'default' && options?.requestPermission) {
+          permission = await window.Notification.requestPermission();
+        }
+
+        if (permission === 'denied') {
+          return { status: 'denied', reason: 'Notification permission blocked in browser' };
+        }
+        if (permission !== 'granted') {
+          return { status: 'permission_required', reason: 'Awaiting notification permission' };
+        }
+
+        const swUrl = buildServiceWorkerUrl();
+        const vapidKey = getFirebaseVapidKey();
+        if (!swUrl || !vapidKey) {
+          return { status: 'unconfigured' };
+        }
+
+        this.attachServiceWorkerMessageListener();
+
+        const registration = await navigator.serviceWorker.register(swUrl, {
+          scope: '/',
+          updateViaCache: 'none'
+        });
+        await registration.update().catch(() => undefined);
+        await navigator.serviceWorker.ready;
+
+        const messaging = await getFirebaseMessagingInstance();
+        if (!messaging) {
+          return { status: 'unsupported', reason: 'Firebase Messaging unsupported in browser' };
+        }
+
+        await this.setupForegroundListener(messaging);
+
+        const { getToken } = await import('firebase/messaging');
+        const fcmToken = await getToken(messaging, {
+          vapidKey,
+          serviceWorkerRegistration: registration
+        });
+
+        if (!fcmToken) {
+          return { status: 'failed', reason: 'Firebase failed to return a registration token' };
+        }
+
+        const stored = this.getStoredDeviceRegistration();
+        const sessionKey = `${userId}:${fcmToken}`;
+        const alreadyRegisteredForUser =
+          stored.token === fcmToken &&
+          stored.userId === userId &&
+          this.registeredSessionKey === sessionKey;
+
+        if (!alreadyRegisteredForUser) {
+          const deviceId = getOrCreateBrowserDeviceId();
+          const deviceName = getBrowserDeviceName();
+          const ok = await notificationService.registerDeviceToken({
+            token: fcmToken,
+            platform: 'web',
+            deviceId,
+            deviceName
+          });
+
+          if (!ok) {
+            return { status: 'failed', reason: 'Backend device registration failed' };
+          }
+          this.saveRegisteredDeviceState(userId, fcmToken);
+        }
+
+        this.lastRefreshCheckAt = Date.now();
+        return { status: 'registered', token: fcmToken };
+      } catch (err: unknown) {
+        return {
+          status: 'failed',
+          reason: err instanceof Error ? err.message : 'Failed initializing web push notifications'
+        };
+      } finally {
+        if (this.inflightSyncUserId === userId) {
+          this.inflightSync = null;
+          this.inflightSyncUserId = null;
+        }
+      }
+    })();
+
+    this.inflightSyncUserId = userId;
+    this.inflightSync = syncWork;
+    return syncWork;
+  }
+
+  /**
+   * Throttled check on tab focus/visibility to catch rotated FCM tokens and re-register cleanly.
+   */
+  async refreshTokenIfNeeded(userId: string): Promise<void> {
+    if (!userId || userId === 'demo-agent') return;
+    if (this.getNotificationPermission() !== 'granted') return;
+    if (!isFirebaseWebConfigured()) return;
+
+    const now = Date.now();
+    if (now - this.lastRefreshCheckAt < TOKEN_REFRESH_THROTTLE_MS) {
+      return;
+    }
+
+    await this.syncAuthenticatedDevice(userId, { requestPermission: false });
+  }
+
+  /**
+   * Unregisters the current browser's FCM token using a captured auth token before client state clears.
+   * Returns captured device identifiers so POST /auth/logout can also perform backup cleanup.
+   */
+  cleanupOnLogout(capturedAccessToken?: string | null): {
+    deviceToken?: string;
+    deviceId?: string;
+  } {
+    const stored = this.getStoredDeviceRegistration();
+    const deviceToken = stored.token || undefined;
+    const deviceId = stored.deviceId || undefined;
+
+    this.tearDownListeners();
+    this.clearStoredTokenState();
+
+    if (deviceToken || deviceId) {
+      const tokenToUse = capturedAccessToken !== undefined ? capturedAccessToken : api.getToken();
+      const params = new URLSearchParams();
+      if (deviceToken) params.set('token', deviceToken);
+      if (deviceId) params.set('deviceId', deviceId);
+
+      if (typeof fetch === 'function') {
+        fetch(`${API_BASE_URL}/notifications/unregister-device?${params.toString()}`, {
+          method: 'DELETE',
+          headers: {
+            ...(tokenToUse ? { Authorization: `Bearer ${tokenToUse}` } : {})
+          },
+          credentials: 'include',
+          keepalive: true
+        }).catch(() => undefined);
+      }
+
+      // Also revoke local Firebase Web SDK token cache in background when configured
+      if (this.isBrowserPushSupported() && isFirebaseWebConfigured()) {
+        void getFirebaseMessagingInstance()
+          .then(async (messaging) => {
+            if (!messaging) return;
+            const { deleteToken } = await import('firebase/messaging');
+            await deleteToken(messaging).catch(() => undefined);
+          })
+          .catch(() => undefined);
+      }
+    }
+
+    return {
+      ...(deviceToken ? { deviceToken } : {}),
+      ...(deviceId ? { deviceId } : {})
+    };
+  }
+}
+
+export const fcmService = new FcmClientService();
