@@ -481,12 +481,9 @@ export const ManagerDashboardPage: React.FC = () => {
   const stageMeetingPlan = summary?.stageBreakdown?.meetingPlan ?? 0;
   const stageSiteVisitPlan = summary?.stageBreakdown?.siteVisitPlan ?? 0;
   const stageDealDone = summary?.stageBreakdown?.dealDone ?? completedDealCount;
-  const totalStageLeads = (stageFollowUp + stageMeetingPlan + stageSiteVisitPlan + stageDealDone) || 1;
+  
 
-  const pctFollowUp = Math.round((stageFollowUp / totalStageLeads) * 100);
-  const pctMeeting = Math.round((stageMeetingPlan / totalStageLeads) * 100);
-  const pctSiteVisit = Math.round((stageSiteVisitPlan / totalStageLeads) * 100);
-  const pctDealDone = Math.round((stageDealDone / totalStageLeads) * 100);
+  
 
   return (
     <div className="w-full max-w-full min-w-0 overflow-x-hidden space-y-6">
