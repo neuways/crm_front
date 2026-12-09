@@ -45,7 +45,8 @@ import {
   matchesTableFilters,
   TableFilterState,
 } from "../sales-dashboard/utils/dashboardFilters.js";
-import { NewLeadItem } from "../sales-dashboard/types/dashboard.types.js";
+import { NewLeadItem, DashboardPeriod } from "../sales-dashboard/types/dashboard.types.js";
+import { PeriodSelector } from "../../components/ui/PeriodSelector.js";
 import { downloadNewLeadsCsv } from "../../utils/leadCsvExport.js";
 import { resolveEnquiryForAssignment } from "../../utils/resolveEnquiryForAssignment.js";
 import {
@@ -156,9 +157,17 @@ const hasAssignedAgent = (enquiry: IEnquiry): boolean => {
   );
 };
 
+const parseManagerPeriodParam = (raw: string | null): DashboardPeriod => {
+  if (raw === "week" || raw === "month") return raw;
+  return "today";
+};
+
 export const ManagerDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedPeriod, setSelectedPeriod] = useState<DashboardPeriod>(() =>
+    parseManagerPeriodParam(searchParams.get("period")),
+  );
   const [workloadRefreshToken, setWorkloadRefreshToken] = useState<number>(0);
   const { currentUser, onShowPlaceholderNotice } =
     useOutletContext<OutletContextType>();
@@ -210,7 +219,57 @@ export const ManagerDashboardPage: React.FC = () => {
     isLoading: isLoadingQualification,
     error: qualificationError,
     refresh: refreshQualification,
-  } = useLeadQualificationOverview({ enabled: true, isDemoMode: false });
+  } = useLeadQualificationOverview({
+    enabled: true,
+    isDemoMode: false,
+    period: selectedPeriod,
+  });
+
+  const resetPeriodScopedState = useCallback(() => {
+    rawManagerEnquiriesMapRef.current.clear();
+    setSummary(null);
+    setFollowUpSchedule(DEFAULT_MANAGER_SCHEDULE);
+    setTeam([]);
+    setSummaryError(null);
+    setIsLoadingSummary(true);
+    setManagerNewLeads([]);
+    setManagerLeadsError(null);
+    setIsLoadingManagerLeads(true);
+    setLeadsTotal(0);
+    setLeadsTotalPages(1);
+  }, []);
+
+  const urlPeriod = parseManagerPeriodParam(searchParams.get("period"));
+  useEffect(() => {
+    if (urlPeriod !== selectedPeriod) {
+      resetPeriodScopedState();
+      setSelectedPeriod(urlPeriod);
+      setLeadsPage(1);
+    }
+  }, [urlPeriod, selectedPeriod, resetPeriodScopedState]);
+
+  const handlePeriodChange = useCallback(
+    (nextPeriod: DashboardPeriod) => {
+      if (nextPeriod !== selectedPeriod) {
+        resetPeriodScopedState();
+        setSelectedPeriod(nextPeriod);
+        setLeadsPage(1);
+      }
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (nextPeriod === "today") {
+            next.delete("period");
+          } else {
+            next.set("period", nextPeriod);
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [selectedPeriod, resetPeriodScopedState, setSearchParams],
+  );
 
   const mergeProjectOptions = useCallback((incoming?: string[]) => {
     if (!Array.isArray(incoming) || incoming.length === 0) return;
@@ -242,13 +301,14 @@ export const ManagerDashboardPage: React.FC = () => {
       }
       try {
         const [sumRes, teamRes, scheduleRes] = await Promise.all([
-          enquiryService.getDashboardSummary(),
-          enquiryService.getTeamPerformance(),
+          enquiryService.getDashboardSummary({ period: selectedPeriod }),
+          enquiryService.getTeamPerformance({ period: selectedPeriod }),
           enquiryService
             .getFollowUpSchedule({
               countsOnly: true,
               includeQualification: false,
               classificationMode: "manager_activity",
+              period: selectedPeriod,
             })
             .catch((err: unknown) => ({
               success: false as const,
@@ -289,10 +349,20 @@ export const ManagerDashboardPage: React.FC = () => {
         }
 
         if (errors.length > 0) {
+          if (!fetchOpts?.silent) {
+            setSummary(null);
+            setFollowUpSchedule(DEFAULT_MANAGER_SCHEDULE);
+            setTeam([]);
+          }
           setSummaryError(errors[0]);
         }
       } catch (err: unknown) {
         if (reqSeq !== fetchSeqRef.current) return;
+        if (!fetchOpts?.silent) {
+          setSummary(null);
+          setFollowUpSchedule(DEFAULT_MANAGER_SCHEDULE);
+          setTeam([]);
+        }
         setSummaryError(
           err instanceof Error
             ? err.message
@@ -304,7 +374,7 @@ export const ManagerDashboardPage: React.FC = () => {
         }
       }
     },
-    [],
+    [selectedPeriod],
   );
 
   const fetchManagerNewLeads = useCallback(
@@ -318,9 +388,12 @@ export const ManagerDashboardPage: React.FC = () => {
         const res = await enquiryService.getEnquiries({
           assignedOnly: true,
           unassigned: false,
+          includeSelf: true,
           newLeadsOnly: true,
           status: "ACTIVE",
           excludeCompletedDeals: true,
+          period: selectedPeriod,
+          dateField: "createdAt",
           currentStage:
             tableStageFilter !== "ALL" ? tableStageFilter : undefined,
           project:
@@ -378,10 +451,20 @@ export const ManagerDashboardPage: React.FC = () => {
           setLeadsTotal(effectiveTotal);
           setLeadsTotalPages(Math.max(1, computedTotalPages));
         } else {
+          if (!fetchOpts?.silent) {
+            setManagerNewLeads([]);
+            setLeadsTotal(0);
+            setLeadsTotalPages(1);
+          }
           setManagerLeadsError(res.message || "Failed to load team New Leads.");
         }
       } catch (err: unknown) {
         if (reqSeq !== leadsFetchSeqRef.current) return;
+        if (!fetchOpts?.silent) {
+          setManagerNewLeads([]);
+          setLeadsTotal(0);
+          setLeadsTotalPages(1);
+        }
         setManagerLeadsError(
           err instanceof Error ? err.message : "Unable to load team New Leads.",
         );
@@ -394,6 +477,7 @@ export const ManagerDashboardPage: React.FC = () => {
     [
       leadsPage,
       leadsLimit,
+      selectedPeriod,
       tableStageFilter,
       tableProjectFilter,
       mergeProjectOptions,
@@ -497,9 +581,12 @@ export const ManagerDashboardPage: React.FC = () => {
         const res = await enquiryService.getEnquiries({
           assignedOnly: true,
           unassigned: false,
+          includeSelf: true,
           newLeadsOnly: true,
           status: "ACTIVE",
           excludeCompletedDeals: true,
+          period: selectedPeriod,
+          dateField: "createdAt",
           currentStage: effectiveStage !== "ALL" ? effectiveStage : undefined,
           project: effectiveProject !== "ALL" ? effectiveProject : undefined,
           page: currentPage,
@@ -613,8 +700,8 @@ export const ManagerDashboardPage: React.FC = () => {
       {/* -------------------------------------------------------------
        * Top Dashboard Header & Controls
        * ------------------------------------------------------------- */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 min-w-0">
-        <div className="min-w-0">
+      <div className="flex flex-col xl:flex-row xl:flex-wrap xl:items-center justify-between gap-4 pb-2 min-w-0">
+        <div className="min-w-0 xl:flex-1 xl:min-w-[400px]">
           <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-brand-primary uppercase mb-1">
             <span>Neuways CRM</span>
             <span className="text-slate-300">/</span>
@@ -624,77 +711,85 @@ export const ManagerDashboardPage: React.FC = () => {
           </div>
 
           <h1 className="text-2xl sm:text-3xl font-extrabold text-content-primary tracking-tight">
-            {isTeamLeader ? "Team Leader Overview" : "Manager Overview"}
+            {isTeamLeader ? "Team Leader Dashboard" : "Manager Dashboard"}
           </h1>
           <p className="text-xs sm:text-sm text-content-muted mt-1 max-w-2xl leading-relaxed break-words">
             Welcome back,{" "}
             <span className="font-semibold text-content-secondary">
               {currentUser.name}
             </span>
-            . Real-time performance overview, lead pipeline, and workload
-            tracking for your sales team.
+            .{" "}
+            {isTeamLeader
+              ? "Real-time performance overview, lead pipeline, and workload tracking for your supervised sales team."
+              : "Real-time performance overview, lead pipeline, and workload tracking for your sales team."}
           </p>
         </div>
 
-        {/* Right: Controls & Actions */}
-        <div
-          data-testid="manager-action-buttons"
-          className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5 w-full lg:w-auto shrink-0"
-        >
-          <Button
-            size="sm"
-            variant="outline"
-            icon={
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${isLoadingSummary ? "animate-spin" : ""}`}
-              />
-            }
-            onClick={handleRefreshAll}
-            disabled={isLoadingSummary}
-            className="min-h-[40px] w-full sm:w-auto px-2 sm:px-2.5 text-[11px] sm:text-xs justify-center"
+        {/* Right: Period Filter, Controls & Actions */}
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center xl:flex-col xl:items-end 2xl:flex-row 2xl:items-center gap-2.5 w-full xl:w-auto max-w-full min-w-0">
+          <PeriodSelector
+            selectedPeriod={selectedPeriod}
+            onPeriodChange={handlePeriodChange}
+          />
+          <div
+            data-testid="manager-action-buttons"
+            className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto"
           >
-            Refresh
-          </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              icon={
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${isLoadingSummary || isLoadingManagerLeads ? "animate-spin" : ""}`}
+                />
+              }
+              onClick={handleRefreshAll}
+              disabled={isLoadingSummary || isLoadingManagerLeads}
+              className="min-h-[40px] w-full sm:w-auto justify-center"
+            >
+              Refresh
+            </Button>
 
-          <Button
-            size="sm"
-            variant="outline"
-            icon={<Users className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
-            onClick={() =>
-              navigate(isTeamLeader ? "/team-leader/team" : "/manager/team")
-            }
-            className="min-h-[40px] w-full sm:w-auto px-2 sm:px-2.5 text-[11px] sm:text-xs justify-center"
-          >
-            Sales Team
-          </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              icon={<Users className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
+              onClick={() =>
+                navigate(isTeamLeader ? "/team-leader/team" : "/manager/team")
+              }
+              className="min-h-[40px] w-full sm:w-auto justify-center"
+            >
+              Sales Team
+            </Button>
 
-          <Button
-            size="sm"
-            variant="outline"
-            icon={
-              <FileSpreadsheet className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-emerald-600" />
-            }
-            onClick={() => navigate("/bulk-upload")}
-            title="Bulk Data Upload (Excel / CSV)"
-            className="hover:border-emerald-500 hover:text-emerald-700 font-medium min-h-[40px] w-full sm:w-auto px-1.5 sm:px-2.5 text-[11px] sm:text-xs leading-tight justify-center text-center"
-          >
-            <span className="sm:hidden">Bulk Upload</span>
-            <span className="hidden sm:inline">Bulk Data Upload</span>
-            <span className="hidden sm:inline-block text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
-              Excel / CSV
-            </span>
-          </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              icon={
+                <FileSpreadsheet className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-emerald-600 shrink-0" />
+              }
+              onClick={() => navigate("/bulk-upload")}
+              title="Bulk Data Upload (Excel / CSV)"
+              className="hover:border-emerald-500 hover:text-emerald-700 font-medium min-h-[40px] w-full sm:w-auto justify-center"
+            >
+              <span className="sm:hidden">Bulk Upload</span>
+              <span className="hidden sm:inline">Bulk Data Upload</span>
+              <span className="hidden sm:inline-block text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
+                Excel / CSV
+              </span>
+            </Button>
 
-          <Button
-            size="sm"
-            variant="primary"
-            icon={<Plus className="h-4 w-4" />}
-            onClick={() => setIsNewEnquiryModalOpen(true)}
-            className="col-span-3 w-full sm:w-auto min-h-[40px] shadow-sm shadow-blue-500/20 justify-center"
-            data-testid="manager-new-lead-btn"
-          >
-            New Lead
-          </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              icon={<Plus className="h-4 w-4" />}
+              onClick={() => setIsNewEnquiryModalOpen(true)}
+              className="w-full sm:w-auto min-h-[40px] shadow-sm shadow-blue-500/20 justify-center"
+              data-testid="manager-new-lead-btn"
+            >
+              New Lead
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -956,6 +1051,8 @@ export const ManagerDashboardPage: React.FC = () => {
               leads={managerNewLeads}
               isLoading={isLoadingManagerLeads}
               error={managerLeadsError}
+              selectedPeriod={selectedPeriod}
+              onPeriodChange={handlePeriodChange}
               onRetry={() => void fetchManagerNewLeads()}
               onLeadClick={handleOpenLeadDetails}
               onFollowUpClick={(lead) => setQuickFollowUpLead(lead)}
@@ -999,6 +1096,7 @@ export const ManagerDashboardPage: React.FC = () => {
               <SalesFollowUpManager
                 schedule={followUpSchedule}
                 isLoading={isLoadingSummary}
+                selectedPeriod={selectedPeriod}
                 viewerRole="TEAM_LEADER"
                 classificationMode="manager_activity"
                 mobileStagePills={true}
@@ -1008,6 +1106,7 @@ export const ManagerDashboardPage: React.FC = () => {
               <SalesFollowUpManager
                 schedule={followUpSchedule}
                 isLoading={isLoadingSummary}
+                selectedPeriod={selectedPeriod}
                 viewerRole="MANAGER"
                 classificationMode="manager_activity"
                 mobileStagePills={true}
@@ -1024,6 +1123,7 @@ export const ManagerDashboardPage: React.FC = () => {
                 agentId={activeWorkloadSelection.agentId}
                 agentName={activeWorkloadSelection.agentName}
                 category={activeWorkloadSelection.category}
+                period={selectedPeriod}
                 refreshToken={workloadRefreshToken}
                 onBack={handleCloseWorkloadDrilldown}
                 onNavigate={(path) => navigate(path)}
@@ -1434,6 +1534,7 @@ export const ManagerDashboardPage: React.FC = () => {
        * ------------------------------------------------------------- */}
       <LeadQualificationMatrix
         overview={qualificationOverview}
+        period={selectedPeriod}
         isLoading={isLoadingQualification}
         error={qualificationError}
         onRetry={() => void refreshQualification()}

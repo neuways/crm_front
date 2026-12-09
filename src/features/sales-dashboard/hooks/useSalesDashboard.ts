@@ -398,7 +398,52 @@ export const useSalesDashboard = (
         onProjectsLoadedRef.current?.((res.data as any).availableProjects);
       }
       if (res.data && Array.isArray(res.data.enquiries)) {
-        const liveLeads: NewLeadItem[] = res.data.enquiries
+        let allActiveEnquiries = [...res.data.enquiries];
+        const totalPages = Math.max(1, Number(res.data.pagination?.totalPages ?? 1));
+        if (totalPages > 1) {
+          const remainingPages = Array.from({ length: totalPages - 1 }, (_, i) => i + 2);
+          const remainingResponses = await Promise.all(
+            remainingPages.map((pageNum) =>
+              enquiryService.getEnquiries({
+                page: pageNum,
+                limit: 100,
+                status: "ACTIVE",
+                rejected: false,
+                excludeCompletedDeals: true,
+                assignedOnly: true,
+                unassigned: false,
+              })
+            )
+          );
+
+          if (reqSeq !== fetchSeqRef.current) return;
+
+          const failedRemaining = remainingResponses.find((r) => !r.success);
+          if (failedRemaining) {
+            setLeadsError(
+              failedRemaining.message || "Failed to retrieve remaining assigned leads from backend.",
+            );
+            setNewLeads([]);
+            return;
+          }
+
+          const seenIds = new Set(
+            allActiveEnquiries
+              .map((e) => e.id || (e as any)._id)
+              .filter(Boolean)
+              .map((id) => id.toString()),
+          );
+          for (const extraRes of remainingResponses) {
+            for (const row of extraRes.data?.enquiries || []) {
+              const rowId = (row.id || (row as any)._id)?.toString();
+              if (!rowId || seenIds.has(rowId)) continue;
+              seenIds.add(rowId);
+              allActiveEnquiries.push(row);
+            }
+          }
+        }
+
+        const liveLeads: NewLeadItem[] = allActiveEnquiries
           .filter((e) => e.status !== "CLOSED" && !e.rejection?.reason)
           .map((e, index) => mapEnquiryToNewLeadItem(e, index));
 

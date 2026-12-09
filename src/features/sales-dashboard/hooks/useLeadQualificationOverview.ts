@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { enquiryService } from '../../../services/enquiry.service.js';
 import { LeadQualificationOverviewData } from '../../../types/enquiry.types.js';
-import { LeadQualificationMatrix } from '../types/dashboard.types.js';
+import { DashboardPeriod, LeadQualificationMatrix } from '../types/dashboard.types.js';
 
 export interface UseLeadQualificationOverviewOptions {
   enabled?: boolean;
   isDemoMode?: boolean;
   pageSize?: number;
+  period?: DashboardPeriod;
 }
 
 const DEFAULT_MATRIX: LeadQualificationMatrix = {
@@ -83,12 +84,14 @@ export function useLeadQualificationOverview(options?: UseLeadQualificationOverv
   const enabled = options?.enabled ?? true;
   const isDemoMode = options?.isDemoMode ?? false;
   const pageSize = options?.pageSize ?? 20;
+  const period = options?.period;
 
   const [overview, setOverview] = useState<LeadQualificationOverviewData | null>(null);
   const [page, setPage] = useState<number>(1);
   const [isLoading, setIsLoading] = useState<boolean>(enabled && !isDemoMode);
   const [error, setError] = useState<string | null>(null);
   const seqRef = useRef<number>(0);
+  const prevPeriodRef = useRef<DashboardPeriod | undefined>(period);
 
   const fetchOverview = useCallback(
     async (targetPage: number = page, fetchOpts?: { silent?: boolean }) => {
@@ -105,16 +108,23 @@ export function useLeadQualificationOverview(options?: UseLeadQualificationOverv
         const res = await enquiryService.getLeadQualificationOverview({
           page: targetPage,
           limit: pageSize,
+          ...(period ? { period } : {}),
         });
         if (seq !== seqRef.current) return;
         if (res.success && res.data) {
           setOverview(res.data);
           setPage(res.data.pagination.page);
         } else {
+          if (!fetchOpts?.silent) {
+            setOverview(null);
+          }
           setError(res.message || 'Failed to load Lead Qualification distribution.');
         }
       } catch (err: unknown) {
         if (seq !== seqRef.current) return;
+        if (!fetchOpts?.silent) {
+          setOverview(null);
+        }
         setError(err instanceof Error ? err.message : 'Unable to load Lead Qualification distribution.');
       } finally {
         if (seq === seqRef.current && !fetchOpts?.silent) {
@@ -122,12 +132,22 @@ export function useLeadQualificationOverview(options?: UseLeadQualificationOverv
         }
       }
     },
-    [enabled, isDemoMode, page, pageSize]
+    [enabled, isDemoMode, page, pageSize, period]
   );
 
   useEffect(() => {
+    if (prevPeriodRef.current !== period) {
+      prevPeriodRef.current = period;
+      setOverview(null);
+      setError(null);
+      setIsLoading(enabled && !isDemoMode);
+      if (page !== 1) {
+        setPage(1);
+        return;
+      }
+    }
     void fetchOverview(page);
-  }, [fetchOverview, page]);
+  }, [fetchOverview, page, period, enabled, isDemoMode]);
 
   useEffect(() => {
     if (!enabled || isDemoMode) return;

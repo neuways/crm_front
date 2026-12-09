@@ -41,6 +41,7 @@ import { CustomerJourneyBreadcrumb } from "./components/CustomerJourneyBreadcrum
 import { mapEnquiryToNewLeadItem } from "./hooks/useSalesDashboard.js";
 import { resolveLeadHierarchyDisplay } from "../../utils/leadHierarchy.js";
 import { LeadHierarchyDisplay } from "../../components/ui/LeadHierarchyDisplay.js";
+import { resolveLeadContactLinks } from "../../utils/phone.js";
 import {
   IEnquiry,
   ActiveManagerSummary,
@@ -81,8 +82,7 @@ export const LeadWorkflowPage: React.FC = () => {
   //Calling and massaging
   const [showPhoneOptions, setShowPhoneOptions] = useState(false);
 
-  const rawMobile = String(lead?.mobile || "").replace(/\D/g, "");
-  const phoneNumber = rawMobile.length === 10 ? `91${rawMobile}` : rawMobile;
+  const contactLinks = resolveLeadContactLinks(lead?.normalizedMobile, lead?.mobile);
   // ---------------------------------------------------------------------------
   // Lead Rejection, Deal Lost, DNC & Delete Dialog State
   // ---------------------------------------------------------------------------
@@ -1085,17 +1085,17 @@ export const LeadWorkflowPage: React.FC = () => {
                   type="button"
                   onClick={() => setShowPhoneOptions((prev) => !prev)}
                   className="flex items-center gap-1.5 min-h-[40px] text-brand-primary font-mono font-bold text-sm"
-                  disabled={!lead?.mobile}
+                  disabled={!contactLinks.isValid}
                 >
                   <PhoneCall className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                   {lead?.mobile || "No phone number"}
                 </button>
 
-                {showPhoneOptions && !!phoneNumber && (
+                {showPhoneOptions && contactLinks.isValid && contactLinks.telHref && contactLinks.whatsappHref && (
                   <div className="absolute left-0 top-full mt-1 z-50 w-40 rounded-lg border bg-white shadow-lg p-2">
                     {/* Call: Opens native phone dialer */}
                     <a
-                      href={`tel:+${phoneNumber}`}
+                      href={contactLinks.telHref}
                       onClick={() => setShowPhoneOptions(false)}
                       className="flex items-center gap-2 min-h-[40px] px-3 rounded-md hover:bg-gray-100 text-sm"
                     >
@@ -1105,7 +1105,7 @@ export const LeadWorkflowPage: React.FC = () => {
 
                     {/* WhatsApp: Opens WhatsApp chat */}
                     <a
-                      href={`https://wa.me/${phoneNumber}`}
+                      href={contactLinks.whatsappHref}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => setShowPhoneOptions(false)}

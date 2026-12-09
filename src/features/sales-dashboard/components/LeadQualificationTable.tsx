@@ -22,6 +22,7 @@ import {
 import { enquiryService } from '../../../services/enquiry.service.js';
 import { getFollowUpOutcomeMeta, getWorkflowStageMeta } from '../../../utils/followUpOutcome.js';
 import { LeadHierarchyDisplay } from '../../../components/ui/LeadHierarchyDisplay.js';
+import { LeadMobileContactActions } from '../../../components/ui/LeadMobileContactActions.js';
 
 export interface LeadQualificationTableProps {
   matrix: LeadQualificationMatrix;
@@ -321,9 +322,13 @@ export const LeadQualificationTable: React.FC<LeadQualificationTableProps> = ({
                           {item.customerName}
                         </span>
                         {item.mobile && (
-                          <span className="text-xs font-mono text-brand-primary font-semibold">
-                            {item.mobile}
-                          </span>
+                          <LeadMobileContactActions
+                            displayMobile={item.mobile}
+                            rawMobile={item.mobile}
+                            normalizedMobile={item.normalizedMobile}
+                            leadName={item.customerName}
+                            triggerClassName="text-xs font-mono text-brand-primary font-semibold"
+                          />
                         )}
                         <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${stageMeta.cls}`}>
                           {stageMeta.label}

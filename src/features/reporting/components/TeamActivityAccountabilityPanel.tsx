@@ -28,6 +28,8 @@ export interface TeamActivityAccountabilityPanelProps {
   viewerRole: 'ADMIN' | 'MANAGER' | 'TEAM_LEADER';
   title?: string;
   subtitle?: string;
+  externalPeriod?: ReportPeriod;
+  refreshToken?: number;
   initialReportData?: {
     employees: EmployeeWorkSummary[];
     managers?: Array<{ id: string; name: string }>;
@@ -40,6 +42,7 @@ const EMPLOYEES_PER_PAGE = 5;
 const PERIOD_OPTIONS: Array<{ value: ReportPeriod; label: string }> = [
   { value: 'today', label: 'Today' },
   { value: 'yesterday', label: 'Yesterday' },
+  { value: 'week', label: 'This Week' },
   { value: '7d', label: 'Last 7 Days' },
   { value: 'month', label: 'This Month' },
   { value: 'custom', label: 'Custom Range' },
@@ -49,10 +52,12 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
   viewerRole,
   title = 'Team Work & Call Accountability',
   subtitle = 'Live per-employee call attempts, follow-up outcomes, pipeline conversions, and idle tracking',
+  externalPeriod,
+  refreshToken = 0,
   initialReportData,
 }) => {
   const navigate = useNavigate();
-  const [period, setPeriod] = useState<ReportPeriod>('today');
+  const [period, setPeriod] = useState<ReportPeriod>(externalPeriod || 'today');
   const [startDate, setStartDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [endDate, setEndDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [managerFilter, setManagerFilter] = useState<string>('ALL');
@@ -92,9 +97,16 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
         setManagers(res.data.managers || []);
         setSummary(res.data.summary || null);
       } else {
+        setEmployees([]);
+        setManagers([]);
+        setSummary(null);
         setError(res.message || 'Unable to load accountability report.');
       }
     } catch (err: unknown) {
+      setEmployees([]);
+      setManagers([]);
+      setSummary(null);
+      setError(err instanceof Error ? err.message : 'Error loading accountability report.');
       setError(err instanceof Error ? err.message : 'Error loading accountability report.');
     } finally {
       setIsLoading(false);
@@ -102,8 +114,15 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
   }, [period, startDate, endDate, managerFilter, viewerRole]);
 
   useEffect(() => {
+    if (externalPeriod) {
+      setPeriod(externalPeriod);
+      setCurrentPage(1);
+    }
+  }, [externalPeriod]);
+
+  useEffect(() => {
     loadReport();
-  }, [loadReport]);
+  }, [loadReport, refreshToken]);
 
   const handleOpenEmployeeLog = async (emp: EmployeeWorkSummary) => {
     setDrawerEmployee(emp);

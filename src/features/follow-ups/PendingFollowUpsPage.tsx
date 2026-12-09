@@ -27,6 +27,7 @@ import {
 import { FilteredPendingLeadsModal } from '../manager/components/FilteredPendingLeadsModal.js';
 import { QuickCallLogModal } from '../sales-dashboard/components/QuickCallLogModal.js';
 import { LeadHierarchyDisplay } from '../../components/ui/LeadHierarchyDisplay.js';
+import { LeadMobileContactActions } from '../../components/ui/LeadMobileContactActions.js';
 import { NewLeadItem } from '../sales-dashboard/types/dashboard.types.js';
 
 function mapOverdueItemToQuickLogLead(item: ManagerPendingOverdueLeadItem): NewLeadItem {
@@ -43,6 +44,8 @@ function mapOverdueItemToQuickLogLead(item: ManagerPendingOverdueLeadItem): NewL
     initials: initials.toUpperCase(),
     avatarColor: 'bg-blue-100 text-brand-primary',
     mobile: item.mobile,
+    rawMobile: item.mobile,
+    normalizedMobile: item.normalizedMobile,
     price: item.price || 'Budget TBD',
     remark: item.previousRemark || 'Overdue follow-up pending',
     isMockData: false,
@@ -55,8 +58,13 @@ function mapOverdueItemToQuickLogLead(item: ManagerPendingOverdueLeadItem): NewL
     lastFollowUpOutcome: item.lastFollowUpOutcome,
     journeyProgress: item.journeyProgress,
     journeyProgressStage: item.journeyProgressStage,
+    journeyMilestones: item.journeyMilestones,
     negotiation: item.negotiation,
+    dealDone: item.dealDone,
+    meetingPlan: item.meetingPlan,
+    siteVisitPlan: item.siteVisitPlan,
     projectName: item.projectName,
+    preferredContactMethod: item.preferredContactMethod,
     isDoNotContact: item.isDoNotContact,
   };
 }
@@ -307,6 +315,13 @@ const RolePendingFollowUpsContent: React.FC<RolePendingFollowUpsContentProps> = 
                     <span className="text-sm font-bold text-content-primary">
                       {lead.customerName}
                     </span>
+                    <LeadMobileContactActions
+                      displayMobile={lead.mobile}
+                      rawMobile={lead.mobile}
+                      normalizedMobile={lead.normalizedMobile}
+                      leadName={lead.customerName}
+                      triggerClassName="text-xs font-mono text-brand-primary font-semibold min-h-[32px] inline-flex items-center"
+                    />
                     {lead.isDoNotContact && (
                       <span
                         data-testid="lead-dnc-badge"
@@ -355,9 +370,15 @@ const RolePendingFollowUpsContent: React.FC<RolePendingFollowUpsContentProps> = 
                       Overdue Since: {lead.overdueSinceLabel}
                     </span>
                   </div>
+                  {lead.previousRemark && (
+                    <p className="text-xs text-content-secondary line-clamp-2">
+                      <span className="font-semibold text-content-muted">Last Remark: </span>
+                      {lead.previousRemark}
+                    </p>
+                  )}
                 </div>
 
-                <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full lg:w-auto self-start lg:self-auto shrink-0">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto self-start lg:self-auto shrink-0">
                   <Button
                     size="sm"
                     variant="primary"

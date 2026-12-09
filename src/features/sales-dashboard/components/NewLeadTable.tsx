@@ -27,7 +27,9 @@ import { LeadHierarchyDisplay } from "../../../components/ui/LeadHierarchyDispla
 import { LeadMobileContactActions } from "../../../components/ui/LeadMobileContactActions.js";
 import {
   FOLLOW_UP_OUTCOME_META,
-  formatFollowUpScheduleLabel,
+  formatCrmCreatedDisplay,
+  formatCrmLastActivityLabel,
+  formatCrmNextFollowUpLabel,
   getFollowUpOutcomeMeta,
   getWorkflowStageMeta,
 } from "../../../utils/followUpOutcome.js";
@@ -147,6 +149,30 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
       }
     }
   }, [initialProjectFilter, showProjectFilter]);
+
+  const resolveLeadOutcomeCellState = (lead: NewLeadItem) => {
+    const stageBadge = getWorkflowStageMeta(lead.currentStage);
+    const outcomeMeta = getFollowUpOutcomeMeta(lead.lastFollowUpOutcome);
+    const isNewLead = !outcomeMeta && !lead.lastFollowUpAt;
+    const createdDisplay = isNewLead
+      ? formatCrmCreatedDisplay(lead.createdAt)
+      : null;
+    const nextFollowUpFormatted = !isNewLead
+      ? formatCrmNextFollowUpLabel(lead.nextFollowUpDate, lead.nextFollowUpTime)
+      : null;
+    const lastActivityFormatted = !isNewLead
+      ? formatCrmLastActivityLabel(lead.lastFollowUpAt)
+      : null;
+
+    return {
+      stageBadge,
+      outcomeMeta,
+      isNewLead,
+      createdDisplay,
+      nextFollowUpFormatted,
+      lastActivityFormatted,
+    };
+  };
 
   // Compute distinct assigned agents present in the current leads dataset
   const distinctAgents = useMemo(() => {
@@ -581,23 +607,14 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
           {/* Mobile Card View (< md) for easy Follow-up & Assign Lead access */}
           <div className="md:hidden divide-y divide-edge-subtle">
             {paginatedRows.map((lead) => {
-              const stageBadge = getWorkflowStageMeta(lead.currentStage);
-              const outcomeMeta = getFollowUpOutcomeMeta(
-                lead.lastFollowUpOutcome,
-              );
-              const nextFollowUpFormatted = formatFollowUpScheduleLabel(
-                lead.nextFollowUpDate,
-                lead.nextFollowUpTime,
-              );
-              const activitySource =
-                lead.lastFollowUpAt || lead.updatedAt || lead.createdAt;
-              const lastTriedFormatted =
-                activitySource && !isNaN(new Date(activitySource).getTime())
-                  ? new Date(activitySource).toLocaleDateString("en-IN", {
-                      day: "2-digit",
-                      month: "short",
-                    })
-                  : null;
+              const {
+                stageBadge,
+                outcomeMeta,
+                isNewLead,
+                createdDisplay,
+                nextFollowUpFormatted,
+                lastActivityFormatted,
+              } = resolveLeadOutcomeCellState(lead);
 
               return (
                 <div
@@ -672,7 +689,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                     >
                       {stageBadge.label}
                     </span>
-                    {outcomeMeta && (
+                    {outcomeMeta ? (
                       <span
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${outcomeMeta.badgeCls}`}
                       >
@@ -681,21 +698,45 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                         />
                         <span>{outcomeMeta.label}</span>
                       </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                        New Lead
+                      </span>
+                    )}
+                    {typeof lead.journeyProgress === "number" && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">
+                        Journey {lead.journeyProgress}%
+                        {lead.journeyProgressStage
+                          ? ` · ${lead.journeyProgressStage}`
+                          : ""}
+                      </span>
                     )}
                   </div>
 
-                  {(nextFollowUpFormatted || lastTriedFormatted) && (
-                    <div className="text-[11px] text-content-muted flex flex-wrap items-center gap-2">
-                      {nextFollowUpFormatted && (
-                        <span className="inline-flex items-center gap-1 text-blue-900 font-medium">
-                          <Calendar className="h-3 w-3 text-brand-primary shrink-0" />
-                          Next: {nextFollowUpFormatted}
+                  {isNewLead ? (
+                    createdDisplay && (
+                      <div className="text-[11px] text-content-muted flex flex-wrap items-center gap-1.5">
+                        <span className="font-medium text-content-secondary">
+                          {createdDisplay.statusLabel}
                         </span>
-                      )}
-                      {lastTriedFormatted && (
-                        <span>Last activity {lastTriedFormatted}</span>
-                      )}
-                    </div>
+                        <span aria-hidden="true">·</span>
+                        <span>{createdDisplay.dateTimeLabel}</span>
+                      </div>
+                    )
+                  ) : (
+                    (nextFollowUpFormatted || lastActivityFormatted) && (
+                      <div className="text-[11px] text-content-muted flex flex-col gap-0.5">
+                        {nextFollowUpFormatted && (
+                          <span className="inline-flex items-center gap-1 text-blue-900 font-medium">
+                            <Calendar className="h-3 w-3 text-brand-primary shrink-0" />
+                            <span>Next: {nextFollowUpFormatted}</span>
+                          </span>
+                        )}
+                        {lastActivityFormatted && (
+                          <span>Last activity: {lastActivityFormatted}</span>
+                        )}
+                      </div>
+                    )
                   )}
 
                   {hasRowActions && lead.status !== "CLOSED" && (
@@ -773,23 +814,14 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                   const rowSrNo = String(
                     (safeCurrentPage - 1) * pageSize + idx + 1,
                   ).padStart(2, "0");
-                  const stageBadge = getWorkflowStageMeta(lead.currentStage);
-                  const outcomeMeta = getFollowUpOutcomeMeta(
-                    lead.lastFollowUpOutcome,
-                  );
-                  const nextFollowUpFormatted = formatFollowUpScheduleLabel(
-                    lead.nextFollowUpDate,
-                    lead.nextFollowUpTime,
-                  );
-                  const activitySource =
-                    lead.lastFollowUpAt || lead.updatedAt || lead.createdAt;
-                  const lastTriedFormatted =
-                    activitySource && !isNaN(new Date(activitySource).getTime())
-                      ? new Date(activitySource).toLocaleDateString("en-IN", {
-                          day: "2-digit",
-                          month: "short",
-                        })
-                      : null;
+                  const {
+                    stageBadge,
+                    outcomeMeta,
+                    isNewLead,
+                    createdDisplay,
+                    nextFollowUpFormatted,
+                    lastActivityFormatted,
+                  } = resolveLeadOutcomeCellState(lead);
 
                   return (
                     <tr
@@ -959,8 +991,8 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                               <span>{outcomeMeta.label}</span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                              new lead
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                              New Lead
                             </span>
                           )}
 
@@ -995,22 +1027,40 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                               </span>
                             )}
 
-                          {nextFollowUpFormatted ? (
-                            <div className="flex flex-col gap-0.5">
-                              <div className="flex items-center gap-1 text-[11px] text-blue-900 font-medium">
-                                <Calendar className="h-3 w-3 text-brand-primary shrink-0" />
-                                <span> {nextFollowUpFormatted}</span>
+                          {isNewLead ? (
+                            createdDisplay && (
+                              <div
+                                data-testid={`lead-created-display-${lead.id}`}
+                                className="flex flex-col gap-0.5 text-[11px]"
+                              >
+                                <span className="font-medium text-content-secondary">
+                                  {createdDisplay.statusLabel}
+                                </span>
+                                <span className="text-content-muted">
+                                  {createdDisplay.dateTimeLabel}
+                                </span>
                               </div>
-                              {lastTriedFormatted && (
-                                <span className="text-[10px] text-content-muted">
-                                  Last activity {lastTriedFormatted}
+                            )
+                          ) : nextFollowUpFormatted || lastActivityFormatted ? (
+                            <div className="flex flex-col gap-0.5">
+                              {nextFollowUpFormatted && (
+                                <div
+                                  data-testid={`lead-next-followup-${lead.id}`}
+                                  className="flex items-center gap-1 text-[11px] text-blue-900 font-semibold"
+                                >
+                                  <Calendar className="h-3 w-3 text-brand-primary shrink-0" />
+                                  <span>Next: {nextFollowUpFormatted}</span>
+                                </div>
+                              )}
+                              {lastActivityFormatted && (
+                                <span
+                                  data-testid={`lead-last-activity-${lead.id}`}
+                                  className="text-[11px] text-content-muted"
+                                >
+                                  Last activity: {lastActivityFormatted}
                                 </span>
                               )}
                             </div>
-                          ) : lastTriedFormatted ? (
-                            <span className="text-[11px] text-content-muted">
-                              Last activity {lastTriedFormatted}
-                            </span>
                           ) : (
                             <span className="text-content-muted italic text-[11px]">
                               No callback scheduled

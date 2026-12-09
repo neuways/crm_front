@@ -404,27 +404,211 @@ export function deriveStageWiseOutcomeState(
   };
 }
 
+export const CRM_BUSINESS_TIMEZONE = 'Asia/Kolkata';
+
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+export function getCrmDateKey(
+  rawDate?: Date | string | null,
+  timeZone: string = CRM_BUSINESS_TIMEZONE
+): string | null {
+  if (!rawDate) return null;
+
+  if (typeof rawDate === 'string') {
+    const trimmed = rawDate.trim();
+    if (!trimmed) return null;
+
+    const dateOnlyMatch = /^(\d{4}-\d{2}-\d{2})$/.exec(trimmed);
+    if (dateOnlyMatch) return dateOnlyMatch[1];
+
+    const utcMidnightMatch = /^(\d{4}-\d{2}-\d{2})T00:00:00(?:\.000)?Z$/i.exec(trimmed);
+    if (utcMidnightMatch) return utcMidnightMatch[1];
+
+    const parsed = new Date(trimmed);
+    if (isNaN(parsed.getTime())) return null;
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(parsed);
+  }
+
+  if (isNaN(rawDate.getTime())) return null;
+  if (
+    rawDate.getUTCHours() === 0 &&
+    rawDate.getUTCMinutes() === 0 &&
+    rawDate.getUTCSeconds() === 0 &&
+    rawDate.getUTCMilliseconds() === 0
+  ) {
+    return `${rawDate.getUTCFullYear()}-${pad2(rawDate.getUTCMonth() + 1)}-${pad2(rawDate.getUTCDate())}`;
+  }
+
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(rawDate);
+}
+
+function computeDateKeyDiffDays(targetKey: string, referenceKey: string): number {
+  const [ty, tm, td] = targetKey.split('-').map((n) => parseInt(n, 10));
+  const [ry, rm, rd] = referenceKey.split('-').map((n) => parseInt(n, 10));
+  const targetUtc = Date.UTC(ty, tm - 1, td);
+  const refUtc = Date.UTC(ry, rm - 1, rd);
+  return Math.round((targetUtc - refUtc) / (1000 * 60 * 60 * 24));
+}
+
+function formatDateKeyDayMonth(dateKey: string): string {
+  const [y, m, d] = dateKey.split('-').map((n) => parseInt(n, 10));
+  if (isNaN(y) || isNaN(m) || isNaN(d)) return dateKey;
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'UTC',
+    day: '2-digit',
+    month: 'short',
+  }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+export function formatCrmClockTime(rawTime?: string | null): string | null {
+  if (!rawTime || typeof rawTime !== 'string') return null;
+  const trimmed = rawTime.trim();
+  if (!trimmed) return null;
+
+  const amPmMatch = /^(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*(AM|PM)$/i.exec(trimmed);
+  if (amPmMatch) {
+    const h = parseInt(amPmMatch[1], 10);
+    const m = amPmMatch[2] ? parseInt(amPmMatch[2], 10) : 0;
+    const mer = amPmMatch[3].toUpperCase();
+    if (h >= 1 && h <= 12 && m >= 0 && m <= 59) {
+      return `${pad2(h)}:${pad2(m)} ${mer}`;
+    }
+  }
+
+  const twentyFourMatch = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(trimmed);
+  if (twentyFourMatch) {
+    const h24 = parseInt(twentyFourMatch[1], 10);
+    const m = parseInt(twentyFourMatch[2], 10);
+    if (h24 >= 0 && h24 <= 23 && m >= 0 && m <= 59) {
+      const mer = h24 >= 12 ? 'PM' : 'AM';
+      const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+      return `${pad2(h12)}:${pad2(m)} ${mer}`;
+    }
+  }
+
+  return trimmed;
+}
+
+export interface CrmTimestampParts {
+  dateKey: string;
+  dayMonthLabel: string;
+  timeLabel: string;
+  dateTimeLabel: string;
+  diffDays: number;
+}
+
+export function formatCrmTimestampParts(
+  rawTimestamp?: Date | string | null,
+  timeZone: string = CRM_BUSINESS_TIMEZONE
+): CrmTimestampParts | null {
+  if (!rawTimestamp) return null;
+  const parsed = rawTimestamp instanceof Date ? rawTimestamp : new Date(rawTimestamp);
+  if (isNaN(parsed.getTime())) return null;
+
+  const dateKey = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(parsed);
+  const todayKey = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+
+  const diffDays = computeDateKeyDiffDays(dateKey, todayKey);
+  const dayMonthLabel = formatDateKeyDayMonth(dateKey);
+  const rawTime = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  })
+    .format(parsed)
+    .replace(/\u202f/g, ' ')
+    .toUpperCase();
+
+  return {
+    dateKey,
+    dayMonthLabel,
+    timeLabel: rawTime,
+    dateTimeLabel: `${dayMonthLabel}, ${rawTime}`,
+    diffDays,
+  };
+}
+
+export function formatCrmCreatedDisplay(
+  createdAt?: Date | string | null,
+  timeZone: string = CRM_BUSINESS_TIMEZONE
+): { statusLabel: string; dateTimeLabel: string } | null {
+  const parts = formatCrmTimestampParts(createdAt, timeZone);
+  if (!parts) return null;
+
+  const statusLabel =
+    parts.diffDays === 0
+      ? 'Created today'
+      : parts.diffDays === -1
+      ? 'Created yesterday'
+      : `Created ${parts.dayMonthLabel}`;
+
+  return {
+    statusLabel,
+    dateTimeLabel: parts.dateTimeLabel,
+  };
+}
+
+export function formatCrmLastActivityLabel(
+  lastFollowUpAt?: Date | string | null,
+  timeZone: string = CRM_BUSINESS_TIMEZONE
+): string | null {
+  const parts = formatCrmTimestampParts(lastFollowUpAt, timeZone);
+  return parts ? parts.dateTimeLabel : null;
+}
+
+export function formatCrmNextFollowUpLabel(
+  dateStr?: Date | string | null,
+  timeStr?: string | null,
+  timeZone: string = CRM_BUSINESS_TIMEZONE
+): string | null {
+  const dateKey = getCrmDateKey(dateStr, timeZone);
+  if (!dateKey) return null;
+
+  const dayMonthLabel = formatDateKeyDayMonth(dateKey);
+  const clock = formatCrmClockTime(timeStr);
+  return clock ? `${dayMonthLabel}, ${clock}` : dayMonthLabel;
+}
+
 export function formatFollowUpScheduleLabel(
   dateStr?: string | null,
   timeStr?: string | null
 ): string | null {
   if (!dateStr) return null;
-  const parsed = new Date(dateStr);
-  if (isNaN(parsed.getTime())) {
+  const dateKey = getCrmDateKey(dateStr, CRM_BUSINESS_TIMEZONE);
+  if (!dateKey) {
     return [dateStr, timeStr].filter(Boolean).join(' ').trim() || null;
   }
 
-  const now = new Date();
-  const targetDay = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const diffDays = Math.round((targetDay.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  const todayKey = getCrmDateKey(new Date(), CRM_BUSINESS_TIMEZONE)!;
+  const diffDays = computeDateKeyDiffDays(dateKey, todayKey);
 
   const dayLabel =
     diffDays === 0
       ? 'Today'
       : diffDays === 1
       ? 'Tomorrow'
-      : parsed.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+      : formatDateKeyDayMonth(dateKey);
 
   return timeStr ? `${dayLabel} ${timeStr}` : dayLabel;
 }

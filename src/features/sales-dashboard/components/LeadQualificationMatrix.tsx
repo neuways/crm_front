@@ -18,6 +18,7 @@ import { Card } from '../../../components/ui/Card.js';
 import { LeadMobileContactActions } from '../../../components/ui/LeadMobileContactActions.js';
 import { enquiryService } from '../../../services/enquiry.service.js';
 import type { LeadQualificationOverviewData } from '../../../types/enquiry.types.js';
+import type { DashboardPeriod } from '../types/dashboard.types.js';
 import {
   extractCountsFromOverview,
   filterQualificationMatrixLeads,
@@ -39,6 +40,8 @@ export interface SelectedQualificationCell {
 export interface LeadQualificationMatrixProps {
   /** Role-scoped live overview payload returned by GET /enquiries/qualification/journey-overview */
   overview?: LeadQualificationOverviewData | null;
+  /** Optional active dashboard period used for qualification cell drilldown requests */
+  period?: DashboardPeriod;
   /** Optional explicit real-shape items (used primarily for deterministic unit tests; never defaults to mock data) */
   leads?: readonly QualificationMatrixLeadItem[];
   isLoading?: boolean;
@@ -237,6 +240,7 @@ function CategoryIcon({ category }: { category: QualificationMatrixCategory }) {
 
 export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = ({
   overview,
+  period,
   leads,
   isLoading = false,
   error = null,
@@ -255,8 +259,10 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
   const [isLoadingLeads, setIsLoadingLeads] = useState(false);
   const [cellError, setCellError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
+  const prevPeriodRef = useRef<DashboardPeriod | undefined>(period);
 
   const hasExplicitLeadsProp = Array.isArray(leads);
+  const hideZeroPlaceholderGrid = !hasExplicitLeadsProp && !overview && (isLoading || Boolean(error));
 
   const { byCell, totalHot, totalWarm, totalCold, totalCompletedDeals } = useMemo(() => {
     if (hasExplicitLeadsProp) {
@@ -287,6 +293,7 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
           ...(typeof selection.percentage === 'number'
             ? { matrixProgress: selection.percentage }
             : {}),
+          ...(period ? { period } : {}),
           page: targetPage,
           limit: 100,
         });
@@ -321,13 +328,25 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
         }
       }
     },
-    [hasExplicitLeadsProp]
+    [hasExplicitLeadsProp, period]
   );
 
   useEffect(() => {
+    if (prevPeriodRef.current !== period) {
+      prevPeriodRef.current = period;
+      requestIdRef.current += 1;
+      setFetchedLeads([]);
+      setCellTotalCount(null);
+      setCellError(null);
+      setListTotalPages(1);
+      if (listPage !== 1) {
+        setListPage(1);
+        return;
+      }
+    }
     if (!selectedCell || hasExplicitLeadsProp) return;
     void fetchFilteredLeads(selectedCell, listPage);
-  }, [selectedCell, listPage, hasExplicitLeadsProp, overview?.evaluatedAt, fetchFilteredLeads]);
+  }, [selectedCell, listPage, hasExplicitLeadsProp, period, overview?.evaluatedAt, fetchFilteredLeads]);
 
   const filteredLeads = useMemo(() => {
     if (!selectedCell) return [];
@@ -448,7 +467,7 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
                 <span
                   className={`inline-flex items-center justify-center min-w-[1.75rem] sm:min-w-[2rem] h-6 px-1.5 sm:px-2 rounded-lg text-xs font-extrabold tabular-nums shrink-0 ${theme.summaryCountCls}`}
                 >
-                  {isLoading && !overview && !hasExplicitLeadsProp ? '—' : total}
+                  {hideZeroPlaceholderGrid ? '—' : total}
                 </span>
               </button>
             );
@@ -492,6 +511,7 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
       )}
 
       {/* Desktop & Tablet Horizontal Matrix Table (0%–80% Columns Across Top, Hot/Warm/Cold Rows) */}
+      {!hideZeroPlaceholderGrid && (
       <div className="hidden sm:block overflow-x-auto custom-scrollbar bg-white">
         <table
           className="w-full border-collapse text-left min-w-[820px]"
@@ -609,8 +629,10 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
           </tbody>
         </table>
       </div>
+      )}
 
       {/* Compact Mobile Matrix Cards (< 640px) */}
+      {!hideZeroPlaceholderGrid && (
       <div className="sm:hidden p-3 space-y-3 bg-slate-50/50" data-testid="qualification-matrix-mobile">
         {GRID_CATEGORY_CONFIG.map((theme) => {
           const total = totalByCategory[theme.key];
@@ -685,6 +707,7 @@ export const LeadQualificationMatrix: React.FC<LeadQualificationMatrixProps> = (
           );
         })}
       </div>
+      )}
 
       {/* Filtered Matching Leads Panel Shown On Cell or Summary Total Click */}
       {selectedCell && activeTheme && (

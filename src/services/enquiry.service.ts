@@ -28,7 +28,8 @@ import {
   DealLostInput,
   EnableDoNotContactInput,
   RevokeDoNotContactInput,
-  DncDetails
+  DncDetails,
+  DashboardDatePeriod
 } from "../types/enquiry.types.js";
 
 export interface GetEnquiriesResponseData {
@@ -78,6 +79,7 @@ export class EnquiryService {
     lastFollowUpOutcome?: string;
     unassigned?: boolean;
     assignedOnly?: boolean;
+    includeSelf?: boolean;
     createdByMe?: boolean;
     managerLeadsOnly?: boolean;
     newLeadsOnly?: boolean;
@@ -90,6 +92,7 @@ export class EnquiryService {
     compact?: "dropdown";
     sortBy?: "updatedAt" | "createdAt" | "lastFollowUpAt" | "importRowNumber";
     sortOrder?: "asc" | "desc";
+    period?: DashboardDatePeriod;
     dateField?: "createdAt" | "updatedAt" | "nextFollowUpDate";
     startDate?: string;
     endDate?: string;
@@ -126,6 +129,9 @@ export class EnquiryService {
     if (params?.assignedOnly !== undefined) {
       searchParams.set("assignedOnly", params.assignedOnly.toString());
     }
+    if (params?.includeSelf !== undefined) {
+      searchParams.set("includeSelf", params.includeSelf.toString());
+    }
     if (params?.createdByMe !== undefined) {
       searchParams.set("createdByMe", params.createdByMe.toString());
     }
@@ -161,6 +167,9 @@ export class EnquiryService {
     }
     if (params?.sortOrder) {
       searchParams.set("sortOrder", params.sortOrder);
+    }
+    if (params?.period) {
+      searchParams.set("period", params.period);
     }
     if (params?.dateField) {
       searchParams.set("dateField", params.dateField);
@@ -245,8 +254,11 @@ export class EnquiryService {
   /**
    * Retrieves aggregated dynamic dashboard summary (KPI metrics & follow-up stage breakdowns).
    */
-  async getDashboardSummary(): Promise<ApiResponse<ClientDashboardSummaryData>> {
-    return api.get<ClientDashboardSummaryData>("/enquiries/dashboard-summary");
+  async getDashboardSummary(params?: {
+    period?: DashboardDatePeriod;
+  }): Promise<ApiResponse<ClientDashboardSummaryData>> {
+    const qs = params?.period ? `?period=${encodeURIComponent(params.period)}` : "";
+    return api.get<ClientDashboardSummaryData>(`/enquiries/dashboard-summary${qs}`);
   }
 
   /**
@@ -262,6 +274,7 @@ export class EnquiryService {
     countsOnly?: boolean;
     includeQualification?: boolean;
     classificationMode?: 'default' | 'manager_activity' | 'activity';
+    period?: DashboardDatePeriod;
   }): Promise<ApiResponse<import("../types/enquiry.types.js").SalesFollowUpScheduleData>> {
     const q = new URLSearchParams();
     if (params?.bucket) q.append("bucket", params.bucket);
@@ -273,6 +286,7 @@ export class EnquiryService {
     if (params?.countsOnly) q.append("countsOnly", "true");
     if (params?.includeQualification) q.append("includeQualification", "true");
     if (params?.classificationMode) q.append("classificationMode", params.classificationMode);
+    if (params?.period) q.append("period", params.period);
     const qs = q.toString();
     return api.get<import("../types/enquiry.types.js").SalesFollowUpScheduleData>(
       `/enquiries/follow-ups/schedule${qs ? `?${qs}` : ""}`
@@ -517,8 +531,11 @@ export class EnquiryService {
   /**
    * Retrieves team performance metrics for Manager / Admin: GET /api/v1/enquiries/team
    */
-  async getTeamPerformance(): Promise<ApiResponse<{ team: TeamMemberPerformance[] }>> {
-    return api.get<{ team: TeamMemberPerformance[] }>("/enquiries/team");
+  async getTeamPerformance(params?: {
+    period?: DashboardDatePeriod;
+  }): Promise<ApiResponse<{ team: TeamMemberPerformance[] }>> {
+    const qs = params?.period ? `?period=${encodeURIComponent(params.period)}` : "";
+    return api.get<{ team: TeamMemberPerformance[] }>(`/enquiries/team${qs}`);
   }
 
   private buildWorkloadRecordsQuery(params: {
@@ -532,6 +549,7 @@ export class EnquiryService {
     taskStatus?: string;
     outcome?: string;
     closureType?: string;
+    period?: DashboardDatePeriod;
     page?: number;
     limit?: number;
   }): string {
@@ -548,6 +566,7 @@ export class EnquiryService {
     if (params.taskStatus) searchParams.set("taskStatus", params.taskStatus);
     if (params.outcome) searchParams.set("outcome", params.outcome);
     if (params.closureType) searchParams.set("closureType", params.closureType);
+    if (params.period) searchParams.set("period", params.period);
     if (params.page) searchParams.set("page", String(params.page));
     if (params.limit) searchParams.set("limit", String(params.limit));
     return searchParams.toString();
@@ -568,6 +587,7 @@ export class EnquiryService {
     taskStatus?: string;
     outcome?: string;
     closureType?: string;
+    period?: DashboardDatePeriod;
     page?: number;
     limit?: number;
   }): Promise<ApiResponse<import("../types/enquiry.types").AgentWorkloadRecordsData>> {
@@ -593,6 +613,7 @@ export class EnquiryService {
       taskStatus?: string;
       outcome?: string;
       closureType?: string;
+      period?: DashboardDatePeriod;
       page?: number;
       limit?: number;
     }
@@ -942,6 +963,7 @@ export class EnquiryService {
     search?: string;
     page?: number;
     limit?: number;
+    period?: DashboardDatePeriod;
   }): Promise<ApiResponse<import("../types/enquiry.types.js").LeadQualificationOverviewData>> {
     const q = new URLSearchParams();
     if (params?.category) q.append("category", params.category);
@@ -955,6 +977,7 @@ export class EnquiryService {
     if (params?.search) q.append("search", params.search);
     if (params?.page) q.append("page", String(params.page));
     if (params?.limit) q.append("limit", String(params.limit));
+    if (params?.period) q.append("period", params.period);
     const qs = q.toString();
     return api.get<import("../types/enquiry.types.js").LeadQualificationOverviewData>(
       `/enquiries/qualification/journey-overview${qs ? `?${qs}` : ""}`

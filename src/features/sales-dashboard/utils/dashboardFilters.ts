@@ -1,5 +1,10 @@
 import { DashboardPeriod, NewLeadItem } from '../types/dashboard.types.js';
-import { getFollowUpOutcomeMeta } from '../../../utils/followUpOutcome.js';
+import {
+  CRM_BUSINESS_TIMEZONE,
+  formatCrmNextFollowUpLabel,
+  getCrmDateKey,
+  getFollowUpOutcomeMeta,
+} from '../../../utils/followUpOutcome.js';
 
 export interface TableFilterState {
   stage: string;
@@ -10,43 +15,66 @@ export interface TableFilterState {
   outcome?: string;
 }
 
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+const shiftDateKey = (dateKey: string, deltaDays: number): string => {
+  const [yStr, mStr, dStr] = dateKey.split('-');
+  const dt = new Date(
+    Date.UTC(parseInt(yStr, 10), parseInt(mStr, 10) - 1, parseInt(dStr, 10) + deltaDays)
+  );
+  return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}`;
+};
+
 /**
- * Checks if a given ISO date string falls within the specified dashboard period.
- * Periods are calculated against local system time.
+ * Computes YYYY-MM-DD start/end calendar bounds in Asia/Kolkata for Today, This Week (Mon-Sun), or This Month.
+ */
+export const getCrmPeriodDateKeyRange = (
+  period: DashboardPeriod,
+  referenceNow: Date = new Date()
+): { todayKey: string; startKey: string; endKey: string } => {
+  const todayKey =
+    getCrmDateKey(referenceNow, CRM_BUSINESS_TIMEZONE) ||
+    `${referenceNow.getFullYear()}-${pad2(referenceNow.getMonth() + 1)}-${pad2(referenceNow.getDate())}`;
+
+  if (period === 'today') {
+    return { todayKey, startKey: todayKey, endKey: todayKey };
+  }
+
+  const [yStr, mStr, dStr] = todayKey.split('-');
+  const year = parseInt(yStr, 10);
+  const month = parseInt(mStr, 10);
+  const day = parseInt(dStr, 10);
+
+  if (period === 'week') {
+    const utcDay = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+    const diffToMonday = (utcDay + 6) % 7;
+    const startKey = shiftDateKey(todayKey, -diffToMonday);
+    const endKey = shiftDateKey(startKey, 6);
+    return { todayKey, startKey, endKey };
+  }
+
+  // Current calendar month in Asia/Kolkata: 1st to last day of month
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return {
+    todayKey,
+    startKey: `${year}-${pad2(month)}-01`,
+    endKey: `${year}-${pad2(month)}-${pad2(lastDay)}`,
+  };
+};
+
+/**
+ * Checks if a given ISO date string or calendar date falls within the specified CRM period (Asia/Kolkata).
  */
 export const isWithinPeriod = (
   dateString: string | undefined | null,
   period: DashboardPeriod
 ): boolean => {
   if (!dateString) return false;
-  const date = new Date(dateString);
-  if (isNaN(date.getTime())) return false;
+  const dateKey = getCrmDateKey(dateString, CRM_BUSINESS_TIMEZONE);
+  if (!dateKey) return false;
 
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-
-  if (period === 'today') {
-    return date >= startOfToday && date <= endOfToday;
-  }
-
-  if (period === 'week') {
-    // Current week: Monday 00:00:00 to Sunday 23:59:59
-    const day = now.getDay();
-    const diffToMonday = (day + 6) % 7;
-    const startOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diffToMonday, 0, 0, 0, 0);
-    const endOfWeek = new Date(startOfWeek.getTime() + 7 * 24 * 60 * 60 * 1000 - 1);
-    return date >= startOfWeek && date <= endOfWeek;
-  }
-
-  if (period === 'month') {
-    // Current calendar month: 1st 00:00:00 to last day 23:59:59
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
-    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
-    return date >= startOfMonth && date <= endOfMonth;
-  }
-
-  return true;
+  const { startKey, endKey } = getCrmPeriodDateKeyRange(period);
+  return dateKey >= startKey && dateKey <= endKey;
 };
 
 /**
@@ -111,7 +139,8 @@ export const matchesGlobalFilter = (lead: NewLeadItem, term: string): boolean =>
   if (lead.nextFollowUpDate) {
     const rawDate = lead.nextFollowUpDate.toLowerCase();
     const formattedDate = new Date(lead.nextFollowUpDate).toLocaleDateString().toLowerCase();
-    if (rawDate.includes(q) || formattedDate.includes(q)) return true;
+    const crmLabel = formatCrmNextFollowUpLabel(lead.nextFollowUpDate, lead.nextFollowUpTime)?.toLowerCase() || '';
+    if (rawDate.includes(q) || formattedDate.includes(q) || crmLabel.includes(q)) return true;
     if (lead.nextFollowUpTime?.toLowerCase().includes(q)) return true;
   } else {
     if ('none scheduled'.includes(q) || 'no follow-up'.includes(q)) return true;
@@ -184,10 +213,9 @@ export const matchesTableFilters = (lead: NewLeadItem, filters: TableFilterState
     }
     if (filters.followUp === 'OVERDUE') {
       if (!lead.nextFollowUpDate) return false;
-      const d = new Date(lead.nextFollowUpDate);
-      const todayMidnight = new Date();
-      todayMidnight.setHours(0, 0, 0, 0);
-      if (d >= todayMidnight) return false;
+      const targetKey = getCrmDateKey(lead.nextFollowUpDate);
+      const todayKey = getCrmDateKey(new Date());
+      if (!targetKey || !todayKey || targetKey >= todayKey) return false;
     }
   }
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Users,
   UserCheck,
@@ -32,10 +32,21 @@ import { ErrorState } from "../../components/ui/ErrorState.js";
 import { SalesFollowUpManager } from "../sales-dashboard/components/SalesFollowUpManager.js";
 import { LeadQualificationMatrix } from "../sales-dashboard/components/LeadQualificationMatrix.js";
 import { useLeadQualificationOverview } from "../sales-dashboard/hooks/useLeadQualificationOverview.js";
+import { NewLeadTable } from "../sales-dashboard/components/NewLeadTable.js";
+import { QuickCallLogModal } from "../sales-dashboard/components/QuickCallLogModal.js";
 import { NewEnquiryModal } from "../sales-dashboard/components/NewEnquiryModal.js";
 import { AssignLeadModal } from "../leads/components/AssignLeadModal.js";
 import { PropertyMappingModal } from "./components/PropertyMappingModal.js";
 import { TeamActivityAccountabilityPanel } from "../reporting/components/TeamActivityAccountabilityPanel.js";
+import { PeriodSelector } from "../../components/ui/PeriodSelector.js";
+import { mapEnquiryToNewLeadItem } from "../sales-dashboard/hooks/useSalesDashboard.js";
+import {
+  matchesTableFilters,
+  TableFilterState,
+} from "../sales-dashboard/utils/dashboardFilters.js";
+import { DashboardPeriod, NewLeadItem } from "../sales-dashboard/types/dashboard.types.js";
+import { downloadNewLeadsCsv } from "../../utils/leadCsvExport.js";
+import { resolveEnquiryForAssignment } from "../../utils/resolveEnquiryForAssignment.js";
 import { userService } from "../../services/user.service.js";
 import { enquiryService } from "../../services/enquiry.service.js";
 import { useAuth } from "../../context/AuthContext.js";
@@ -91,10 +102,20 @@ const DEFAULT_ADMIN_SCHEDULE: SalesFollowUpScheduleData = {
   future: [],
 };
 
+const parseDashboardPeriodParam = (raw: string | null): DashboardPeriod => {
+  if (raw === "week" || raw === "month") return raw;
+  return "today";
+};
+
 export const AdminDashboardPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedPeriod, setSelectedPeriod] = useState<DashboardPeriod>(() =>
+    parseDashboardPeriodParam(searchParams.get("period"))
+  );
   const { user: currentUser } = useAuth();
   const [employees, setEmployees] = useState<EmployeeProfile[]>([]);
+  const employeesLoadedRef = useRef<boolean>(false);
   const [summary, setSummary] = useState<ClientDashboardSummaryData | null>(
     null,
   );
@@ -107,84 +128,308 @@ export const AdminDashboardPage: React.FC = () => {
   const [isPropertyMappingModalOpen, setIsPropertyMappingModalOpen] = useState(false);
   const [reassignTargetLeads, setReassignTargetLeads] = useState<IEnquiry[]>([]);
   const [isReassignModalOpen, setIsReassignModalOpen] = useState(false);
+  const [isReassignModalMode, setIsReassignModalMode] = useState(true);
+  const [quickFollowUpLead, setQuickFollowUpLead] = useState<NewLeadItem | null>(null);
+  const [accountabilityRefreshToken, setAccountabilityRefreshToken] = useState<number>(0);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const fetchSeqRef = useRef<number>(0);
+  const rawAdminEnquiriesMapRef = useRef<Map<string, IEnquiry>>(new Map());
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Admin New Leads table state (organization-wide period-filtered unprocessed leads)
+  const [adminNewLeads, setAdminNewLeads] = useState<NewLeadItem[]>([]);
+  const [isLoadingAdminLeads, setIsLoadingAdminLeads] = useState<boolean>(true);
+  const [adminLeadsError, setAdminLeadsError] = useState<string | null>(null);
+  const [leadsPage, setLeadsPage] = useState<number>(1);
+  const [leadsLimit, setLeadsLimit] = useState<number>(10);
+  const [leadsTotal, setLeadsTotal] = useState<number>(0);
+  const [leadsTotalPages, setLeadsTotalPages] = useState<number>(1);
+  const [projectOptions, setProjectOptions] = useState<string[]>([]);
+  const [tableStageFilter, setTableStageFilter] = useState<string>("ALL");
+  const [tableProjectFilter, setTableProjectFilter] = useState<string>("ALL");
+  const [isExportingAdminLeads, setIsExportingAdminLeads] = useState<boolean>(false);
+  const leadsFetchSeqRef = useRef<number>(0);
+  const hasLoadedProjectsRef = useRef<boolean>(false);
+
+  const showNotice = useCallback((message: string) => {
+    setActionNotice(message);
+    if (noticeTimerRef.current) {
+      clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = setTimeout(() => {
+      setActionNotice(null);
+      noticeTimerRef.current = null;
+    }, 4500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) {
+        clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
 
   const {
     overview: qualificationOverview,
     isLoading: isLoadingQualification,
     error: qualificationError,
     refresh: refreshQualification,
-  } = useLeadQualificationOverview({ enabled: true, isDemoMode: false });
+  } = useLeadQualificationOverview({
+    enabled: true,
+    isDemoMode: false,
+    period: selectedPeriod,
+  });
 
-  const fetchDashboardData = useCallback(async () => {
-    const reqSeq = ++fetchSeqRef.current;
-    setIsLoading(true);
+  const resetPeriodScopedState = useCallback(() => {
+    rawAdminEnquiriesMapRef.current.clear();
+    setSummary(null);
+    setFollowUpSchedule(DEFAULT_ADMIN_SCHEDULE);
     setError(null);
-    try {
-      const [empRes, summaryRes, scheduleRes] = await Promise.all([
-        userService.listEmployees(),
-        enquiryService.getDashboardSummary(),
-        enquiryService
-          .getFollowUpSchedule({
-            countsOnly: true,
-            classificationMode: "manager_activity",
-          })
-          .catch((err: unknown) => ({
-            success: false as const,
-            message: err instanceof Error ? err.message : "Failed to load follow-up schedule",
-            data: undefined,
-          })),
-      ]);
-
-      if (reqSeq !== fetchSeqRef.current) return;
-
-      const errors: string[] = [];
-
-      if (empRes.success && empRes.data) {
-        setEmployees(empRes.data);
-      } else {
-        errors.push(empRes.message || "Failed to load employee roster");
-      }
-
-      if (scheduleRes?.success && scheduleRes.data) {
-        setFollowUpSchedule(scheduleRes.data);
-      } else if (scheduleRes) {
-        errors.push(scheduleRes.message || "Failed to load follow-up schedule");
-      }
-
-      if (summaryRes.success && summaryRes.data) {
-        setSummary(summaryRes.data);
-      } else {
-        errors.push(summaryRes.message || "Failed to compute dashboard metrics");
-      }
-
-      if (errors.length > 0) {
-        setError(errors[0]);
-      }
-    } catch (err: unknown) {
-      if (reqSeq !== fetchSeqRef.current) return;
-      setError(
-        err instanceof Error
-          ? err.message
-          : "An unexpected error occurred while loading dashboard data.",
-      );
-    } finally {
-      if (reqSeq === fetchSeqRef.current) {
-        setIsLoading(false);
-      }
-    }
+    setIsLoading(true);
+    setAdminNewLeads([]);
+    setAdminLeadsError(null);
+    setIsLoadingAdminLeads(true);
+    setLeadsTotal(0);
+    setLeadsTotalPages(1);
   }, []);
 
+  const urlPeriod = parseDashboardPeriodParam(searchParams.get("period"));
   useEffect(() => {
-    fetchDashboardData();
+    if (urlPeriod !== selectedPeriod) {
+      resetPeriodScopedState();
+      setSelectedPeriod(urlPeriod);
+      setLeadsPage(1);
+    }
+  }, [urlPeriod, selectedPeriod, resetPeriodScopedState]);
+
+  const handlePeriodChange = useCallback(
+    (nextPeriod: DashboardPeriod) => {
+      if (nextPeriod !== selectedPeriod) {
+        resetPeriodScopedState();
+        setSelectedPeriod(nextPeriod);
+        setLeadsPage(1);
+      }
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (nextPeriod === "today") {
+            next.delete("period");
+          } else {
+            next.set("period", nextPeriod);
+          }
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [selectedPeriod, resetPeriodScopedState, setSearchParams],
+  );
+
+  const mergeProjectOptions = useCallback((incoming?: string[]) => {
+    if (!Array.isArray(incoming) || incoming.length === 0) return;
+    setProjectOptions((prev) => {
+      const byLower = new Map<string, string>();
+      const addOpt = (raw?: string) => {
+        if (typeof raw !== "string") return;
+        const trimmed = raw.trim();
+        if (!trimmed || trimmed.toUpperCase() === "ALL") return;
+        const lower = trimmed.toLowerCase();
+        if (!byLower.has(lower)) {
+          byLower.set(lower, trimmed);
+        }
+      };
+      prev.forEach(addOpt);
+      incoming.forEach(addOpt);
+      return Array.from(byLower.values()).sort((a, b) =>
+        a.localeCompare(b, undefined, { sensitivity: "base" }),
+      );
+    });
+  }, []);
+
+  const fetchDashboardData = useCallback(
+    async (opts?: { forceEmployees?: boolean }) => {
+      const reqSeq = ++fetchSeqRef.current;
+      setIsLoading(true);
+      setError(null);
+      const shouldFetchEmployees =
+        Boolean(opts?.forceEmployees) || !employeesLoadedRef.current;
+      try {
+        const [empRes, summaryRes, scheduleRes] = await Promise.all([
+          shouldFetchEmployees ? userService.listEmployees() : Promise.resolve(null),
+          enquiryService.getDashboardSummary({ period: selectedPeriod }),
+          enquiryService
+            .getFollowUpSchedule({
+              countsOnly: true,
+              classificationMode: "manager_activity",
+              period: selectedPeriod,
+            })
+            .catch((err: unknown) => ({
+              success: false as const,
+              message: err instanceof Error ? err.message : "Failed to load follow-up schedule",
+              data: undefined,
+            })),
+        ]);
+
+        if (reqSeq !== fetchSeqRef.current) return;
+
+        const errors: string[] = [];
+
+        if (empRes) {
+          if (empRes.success && empRes.data) {
+            employeesLoadedRef.current = true;
+            setEmployees(empRes.data);
+          } else {
+            errors.push(empRes.message || "Failed to load employee roster");
+          }
+        }
+
+        if (scheduleRes?.success && scheduleRes.data) {
+          setFollowUpSchedule(scheduleRes.data);
+        } else if (scheduleRes) {
+          errors.push(scheduleRes.message || "Failed to load follow-up schedule");
+        }
+
+        if (summaryRes.success && summaryRes.data) {
+          setSummary(summaryRes.data);
+        } else {
+          errors.push(summaryRes.message || "Failed to compute dashboard metrics");
+        }
+
+        if (errors.length > 0) {
+          setSummary(null);
+          setFollowUpSchedule(DEFAULT_ADMIN_SCHEDULE);
+          setError(errors[0]);
+        }
+      } catch (err: unknown) {
+        if (reqSeq !== fetchSeqRef.current) return;
+        setSummary(null);
+        setFollowUpSchedule(DEFAULT_ADMIN_SCHEDULE);
+        setError(
+          err instanceof Error
+            ? err.message
+            : "An unexpected error occurred while loading dashboard data.",
+        );
+      } finally {
+        if (reqSeq === fetchSeqRef.current) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [selectedPeriod],
+  );
+
+  const fetchAdminNewLeads = useCallback(async () => {
+    const reqSeq = ++leadsFetchSeqRef.current;
+    setIsLoadingAdminLeads(true);
+    setAdminLeadsError(null);
+    try {
+      const res = await enquiryService.getEnquiries({
+        newLeadsOnly: true,
+        status: "ACTIVE",
+        excludeCompletedDeals: true,
+        period: selectedPeriod,
+        dateField: "createdAt",
+        currentStage: tableStageFilter !== "ALL" ? tableStageFilter : undefined,
+        project: tableProjectFilter !== "ALL" ? tableProjectFilter : undefined,
+        includeProjects: !hasLoadedProjectsRef.current ? true : undefined,
+        page: leadsPage,
+        limit: leadsLimit,
+        sortBy: "createdAt",
+        sortOrder: "desc",
+      });
+
+      if (reqSeq !== leadsFetchSeqRef.current) return;
+
+      if (res.success && res.data) {
+        if (Array.isArray((res.data as any).availableProjects)) {
+          hasLoadedProjectsRef.current = true;
+          mergeProjectOptions((res.data as any).availableProjects);
+        }
+
+        const rawRows = res.data.enquiries || [];
+        const serverTotal =
+          res.data.pagination?.total ??
+          res.data.pagination?.totalCount ??
+          rawRows.length;
+        const computedTotalPages =
+          serverTotal === 0
+            ? 1
+            : (res.data.pagination?.totalPages ??
+              Math.max(1, Math.ceil(serverTotal / leadsLimit)));
+
+        if (
+          rawRows.length === 0 &&
+          serverTotal > 0 &&
+          leadsPage > computedTotalPages &&
+          computedTotalPages >= 1
+        ) {
+          setLeadsPage(computedTotalPages);
+          return;
+        }
+
+        rawRows.forEach((e) => {
+          const eid = e.id || (e as any)._id;
+          if (eid) {
+            rawAdminEnquiriesMapRef.current.set(eid.toString(), e);
+          }
+        });
+        const srOffset = (leadsPage - 1) * leadsLimit;
+        setAdminNewLeads(
+          rawRows.map((e, idx) => mapEnquiryToNewLeadItem(e, idx, srOffset)),
+        );
+        setLeadsTotal(serverTotal);
+        setLeadsTotalPages(Math.max(1, computedTotalPages));
+      } else {
+        setAdminNewLeads([]);
+        setLeadsTotal(0);
+        setLeadsTotalPages(1);
+        setAdminLeadsError(res.message || "Failed to load New Leads.");
+      }
+    } catch (err: unknown) {
+      if (reqSeq !== leadsFetchSeqRef.current) return;
+      setAdminNewLeads([]);
+      setLeadsTotal(0);
+      setLeadsTotalPages(1);
+      setAdminLeadsError(
+        err instanceof Error ? err.message : "Unable to load New Leads right now.",
+      );
+    } finally {
+      if (reqSeq === leadsFetchSeqRef.current) {
+        setIsLoadingAdminLeads(false);
+      }
+    }
+  }, [
+    leadsPage,
+    leadsLimit,
+    selectedPeriod,
+    tableStageFilter,
+    tableProjectFilter,
+    mergeProjectOptions,
+  ]);
+
+  useEffect(() => {
+    void fetchDashboardData();
   }, [fetchDashboardData]);
+
+  useEffect(() => {
+    void fetchAdminNewLeads();
+  }, [fetchAdminNewLeads]);
+
+  const handleRefreshAll = useCallback(() => {
+    hasLoadedProjectsRef.current = false;
+    void fetchDashboardData({ forceEmployees: true });
+    void fetchAdminNewLeads();
+    void refreshQualification();
+    setAccountabilityRefreshToken((prev) => prev + 1);
+  }, [fetchDashboardData, fetchAdminNewLeads, refreshQualification]);
 
   // Auto-refresh on network reconnect or successful follow-up updates
   useEffect(() => {
     if (typeof window === "undefined") return;
 
     const handleSync = () => {
-      fetchDashboardData();
+      handleRefreshAll();
     };
 
     window.addEventListener("nueways:reconnected", handleSync);
@@ -193,9 +438,10 @@ export const AdminDashboardPage: React.FC = () => {
       window.removeEventListener("nueways:reconnected", handleSync);
       window.removeEventListener("nueways:followup-updated", handleSync);
     };
-  }, [fetchDashboardData]);
+  }, [handleRefreshAll]);
 
   const handleOpenQuickReassign = async (item: SalesFollowUpItem) => {
+    setIsReassignModalMode(true);
     try {
       const res = await enquiryService.getEnquiryById(item.enquiryId);
       if (res.success && res.data?.enquiry) {
@@ -222,6 +468,90 @@ export const AdminDashboardPage: React.FC = () => {
       },
     ]);
     setIsReassignModalOpen(true);
+  };
+
+  const handleOpenAssignFromNewLead = async (lead: NewLeadItem) => {
+    setIsReassignModalMode(Boolean(lead.assignedTo));
+    const resolved = await resolveEnquiryForAssignment(
+      lead,
+      rawAdminEnquiriesMapRef.current,
+    );
+    setReassignTargetLeads([resolved]);
+    setIsReassignModalOpen(true);
+  };
+
+  const handleExportAdminNewLeads = async (filters: TableFilterState) => {
+    if (isExportingAdminLeads) return;
+    setIsExportingAdminLeads(true);
+    try {
+      const effectiveStage = filters.stage || tableStageFilter || "ALL";
+      const effectiveProject = filters.project || tableProjectFilter || "ALL";
+      const exportPageSize = 100;
+      let currentPage = 1;
+      let totalPagesToFetch = 1;
+      const candidateRows: NewLeadItem[] = [];
+
+      do {
+        const res = await enquiryService.getEnquiries({
+          newLeadsOnly: true,
+          status: "ACTIVE",
+          excludeCompletedDeals: true,
+          period: selectedPeriod,
+          dateField: "createdAt",
+          currentStage: effectiveStage !== "ALL" ? effectiveStage : undefined,
+          project: effectiveProject !== "ALL" ? effectiveProject : undefined,
+          page: currentPage,
+          limit: exportPageSize,
+          sortBy: "createdAt",
+          sortOrder: "desc",
+        });
+
+        if (!res.success || !res.data) {
+          throw new Error(res.message || "Failed to fetch New Leads for export.");
+        }
+
+        const rows = res.data.enquiries || [];
+        const srOffset = (currentPage - 1) * exportPageSize;
+        candidateRows.push(
+          ...rows.map((e, idx) => mapEnquiryToNewLeadItem(e, idx, srOffset)),
+        );
+
+        const total =
+          res.data.pagination?.total ??
+          res.data.pagination?.totalCount ??
+          candidateRows.length;
+        totalPagesToFetch = Math.max(
+          1,
+          res.data.pagination?.totalPages ?? Math.ceil(total / exportPageSize),
+        );
+        if (rows.length === 0) break;
+        currentPage += 1;
+      } while (currentPage <= totalPagesToFetch);
+
+      const filteredRows = candidateRows.filter((lead) =>
+        matchesTableFilters(lead, filters),
+      );
+
+      if (filteredRows.length === 0) {
+        showNotice("No leads match the selected filters to export.");
+        return;
+      }
+
+      downloadNewLeadsCsv(
+        filteredRows,
+        "admin-new-leads",
+        effectiveProject !== "ALL" ? effectiveProject : undefined,
+      );
+      showNotice(
+        `Exported ${filteredRows.length} lead${filteredRows.length === 1 ? "" : "s"} to CSV.`,
+      );
+    } catch (err: unknown) {
+      showNotice(
+        err instanceof Error ? err.message : "Unable to export New Leads right now.",
+      );
+    } finally {
+      setIsExportingAdminLeads(false);
+    }
   };
 
   // Organization-wide Headcount Metrics
@@ -260,84 +590,110 @@ export const AdminDashboardPage: React.FC = () => {
   return (
     <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden">
       {/* Top Banner & Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-edge">
-        <div>
+      <div className="flex flex-col xl:flex-row xl:flex-wrap xl:items-center justify-between gap-4 pb-2 min-w-0">
+        {/* Left: Breadcrumb, Title, Welcome & Description */}
+        <div className="min-w-0 xl:flex-1 xl:min-w-[400px]">
           <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-brand-primary uppercase mb-1">
             <span>Neuways CRM</span>
             <span className="text-slate-300">/</span>
-            <span>Administration</span>
-            <span className="text-slate-300">/</span>
-            <span>Overview</span>
+            <span className="truncate">Admin Dashboard</span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-black text-content-primary tracking-tight">
+
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-content-primary tracking-tight">
             Admin Dashboard
           </h1>
-          <p className="text-xs text-content-muted mt-0.5">
-            Organization-wide operational intelligence, staff headcount, active
+          <p className="text-xs sm:text-sm text-content-muted mt-1 max-w-2xl leading-relaxed break-words">
+            Welcome back,{" "}
+            <span className="font-semibold text-content-secondary">
+              {currentUser?.name || "Admin"}
+            </span>
+            . Organization-wide operational intelligence, staff headcount, active
             lead pipeline, and workflow stage breakdown.
           </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-2.5 sm:flex-wrap w-full sm:w-auto">
-          <Button
-            variant="outline"
-            size="sm"
-            icon={<Building className="h-3.5 w-3.5 text-brand-primary" />}
-            onClick={() => setIsPropertyMappingModalOpen(true)}
-            className="min-h-[40px] w-full sm:w-auto justify-center"
-          >
-            Property Mappings
-          </Button>
+        {/* Right: Period Filter, Controls & Actions */}
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center xl:flex-col xl:items-end 2xl:flex-row 2xl:items-center gap-2.5 w-full xl:w-auto max-w-full min-w-0">
+          <PeriodSelector
+            selectedPeriod={selectedPeriod}
+            onPeriodChange={handlePeriodChange}
+          />
 
-          <Button
-            variant="outline"
-            size="sm"
-            icon={
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`}
-              />
-            }
-            onClick={() => {
-              fetchDashboardData();
-              void refreshQualification();
-            }}
-            disabled={isLoading}
-            className="min-h-[40px] w-full sm:w-auto justify-center"
-          >
-            Refresh
-          </Button>
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
+            <Button
+              variant="outline"
+              size="sm"
+              icon={
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${isLoading || isLoadingAdminLeads ? "animate-spin" : ""}`}
+                />
+              }
+              onClick={handleRefreshAll}
+              disabled={isLoading || isLoadingAdminLeads}
+              className="min-h-[40px] w-full sm:w-auto justify-center"
+            >
+              Refresh
+            </Button>
 
-          <Button
-            variant="outline"
-            size="sm"
-            icon={<FileSpreadsheet className="h-4 w-4 text-emerald-600" />}
-            onClick={() => navigate("/bulk-upload")}
-            title="Bulk Data Upload (Excel / CSV)"
-            className="min-h-[40px] w-full sm:w-auto justify-center hover:border-emerald-500 hover:text-emerald-700 font-medium"
-          >
-            <span>Bulk Data Upload</span>
-            <span className="hidden sm:inline-block text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
-              Excel / CSV
-            </span>
-          </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<Building className="h-3.5 w-3.5 text-brand-primary shrink-0" />}
+              onClick={() => setIsPropertyMappingModalOpen(true)}
+              className="min-h-[40px] w-full sm:w-auto justify-center"
+            >
+              Property Mappings
+            </Button>
 
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<Plus className="h-4 w-4" />}
-            onClick={() => setIsNewEnquiryModalOpen(true)}
-            className="min-h-[40px] w-full sm:w-auto justify-center shadow-sm shadow-blue-500/20"
-          >
-            New Lead Enquiry
-          </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              icon={<FileSpreadsheet className="h-4 w-4 text-emerald-600 shrink-0" />}
+              onClick={() => navigate("/bulk-upload")}
+              title="Bulk Data Upload (Excel / CSV)"
+              className="min-h-[40px] w-full sm:w-auto justify-center hover:border-emerald-500 hover:text-emerald-700 font-medium"
+            >
+              <span className="sm:hidden">Bulk Upload</span>
+              <span className="hidden sm:inline">Bulk Data Upload</span>
+              <span className="hidden sm:inline-block text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
+                Excel / CSV
+              </span>
+            </Button>
+
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<Plus className="h-4 w-4 shrink-0" />}
+              onClick={() => setIsNewEnquiryModalOpen(true)}
+              className="min-h-[40px] w-full sm:w-auto justify-center shadow-sm shadow-blue-500/20"
+            >
+              New Lead Enquiry
+            </Button>
+          </div>
         </div>
       </div>
+
+      {actionNotice && (
+        <div
+          role="status"
+          className="px-4 py-2.5 rounded-lg bg-blue-50 border border-blue-200 text-xs font-medium text-blue-900 flex items-center justify-between gap-2"
+        >
+          <span>{actionNotice}</span>
+          <button
+            type="button"
+            onClick={() => setActionNotice(null)}
+            className="text-blue-700 hover:text-blue-950 font-semibold cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {error && summary && (
         <ErrorState
           title="Failed to Refresh Overview Data"
           message={error}
-          onRetry={fetchDashboardData}
+          onRetry={handleRefreshAll}
         />
       )}
 
@@ -347,7 +703,7 @@ export const AdminDashboardPage: React.FC = () => {
         <ErrorState
           title="Failed to Load Overview Data"
           message={error}
-          onRetry={fetchDashboardData}
+          onRetry={handleRefreshAll}
         />
       ) : (
         <>
@@ -673,12 +1029,7 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Section 4: Pending Follow-up Breakdown Table */}
-          
-        </>
-      )}
-
-      {/* Section 4A: Organization Simplified Follow-up & Outcome Visibility */}
+          {/* Section 4A: Organization Simplified Follow-up & Outcome Visibility */}
       <div className="space-y-4">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <button
@@ -734,19 +1085,69 @@ export const AdminDashboardPage: React.FC = () => {
           </button>
         </div>
 
+        <NewLeadTable
+          title="New Leads"
+          leads={adminNewLeads}
+          isLoading={isLoadingAdminLeads}
+          error={adminLeadsError}
+          selectedPeriod={selectedPeriod}
+          onPeriodChange={handlePeriodChange}
+          onRetry={() => void fetchAdminNewLeads()}
+          onLeadClick={(lead) => navigate(`/admin/leads/${lead.id}/workflow`)}
+          onFollowUpClick={(lead) => setQuickFollowUpLead(lead)}
+          onAssignLeadClick={handleOpenAssignFromNewLead}
+          onShowNotice={showNotice}
+          hideAgentFilter={false}
+          showProjectFilter={true}
+          projectOptions={projectOptions}
+          initialStageFilter={tableStageFilter}
+          onStageFilterChange={(nextStage) => {
+            setTableStageFilter(nextStage);
+            setLeadsPage(1);
+          }}
+          initialProjectFilter={tableProjectFilter}
+          onProjectFilterChange={(nextProject) => {
+            setTableProjectFilter(nextProject);
+            setLeadsPage(1);
+          }}
+          onResetServerFilters={() => {
+            setTableStageFilter("ALL");
+            setTableProjectFilter("ALL");
+            setLeadsPage(1);
+          }}
+          onExport={handleExportAdminNewLeads}
+          isExporting={isExportingAdminLeads}
+          serverPagination={{
+            page: leadsPage,
+            limit: leadsLimit,
+            total: leadsTotal,
+            totalPages: leadsTotalPages,
+            pageSizeOptions: [10, 25, 50],
+            onPageChange: (nextPage) => setLeadsPage(nextPage),
+            onPageSizeChange: (nextLimit) => {
+              setLeadsLimit(nextLimit);
+              setLeadsPage(1);
+            },
+          }}
+        />
+
         <SalesFollowUpManager
           schedule={followUpSchedule}
           isLoading={isLoading}
+          selectedPeriod={selectedPeriod}
           viewerRole="ADMIN"
           classificationMode="manager_activity"
           onReassignClick={handleOpenQuickReassign}
-          onRefresh={fetchDashboardData}
+          onRefresh={handleRefreshAll}
         />
       </div>
+        </>
+      )}
 
       {/* Section 4A2: Focused Lead Qualification Matrix (0%–80% | Hot, Warm, Cold & Completed Deals) */}
       <LeadQualificationMatrix
         overview={qualificationOverview}
+        period={selectedPeriod}
         isLoading={isLoadingQualification}
         error={qualificationError}
         onRetry={() => void refreshQualification()}
@@ -755,7 +1156,11 @@ export const AdminDashboardPage: React.FC = () => {
       />
 
       {/* Section 4B: Daily Work & Call Accountability (loads independently in parallel) */}
-      <TeamActivityAccountabilityPanel viewerRole="ADMIN" />
+      <TeamActivityAccountabilityPanel
+        viewerRole="ADMIN"
+        externalPeriod={selectedPeriod}
+        refreshToken={accountabilityRefreshToken}
+      />
 
       {/* Section 5: Quick Administration Navigation */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
@@ -823,8 +1228,16 @@ export const AdminDashboardPage: React.FC = () => {
         onClose={() => setIsNewEnquiryModalOpen(false)}
         isDemoMode={false}
         onEnquiryCreated={() => {
-          fetchDashboardData();
+          handleRefreshAll();
         }}
+      />
+
+      {/* Quick Follow-up Update Modal */}
+      <QuickCallLogModal
+        lead={quickFollowUpLead}
+        isOpen={Boolean(quickFollowUpLead)}
+        onClose={() => setQuickFollowUpLead(null)}
+        onLogged={handleRefreshAll}
       />
 
       {/* Property-Wise Round Robin Mapping Modal */}
@@ -843,8 +1256,8 @@ export const AdminDashboardPage: React.FC = () => {
           }}
           selectedLeads={reassignTargetLeads}
           currentUser={currentUser}
-          isReassignment={true}
-          onSuccess={fetchDashboardData}
+          isReassignment={isReassignModalMode}
+          onSuccess={handleRefreshAll}
         />
       )}
     </div>

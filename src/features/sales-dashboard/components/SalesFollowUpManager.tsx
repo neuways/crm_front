@@ -30,7 +30,7 @@ import {
   SalesFollowUpStageCounts,
   SalesFollowUpTenStageCounts,
 } from '../../../types/enquiry.types.js';
-import { NewLeadItem } from '../types/dashboard.types.js';
+import { DashboardPeriod, NewLeadItem } from '../types/dashboard.types.js';
 import { enquiryService } from '../../../services/enquiry.service.js';
 import {
   formatFollowUpScheduleLabel,
@@ -46,6 +46,7 @@ export interface SalesFollowUpManagerProps {
   isLoading?: boolean;
   isDemoMode?: boolean;
   searchQuery?: string;
+  selectedPeriod?: DashboardPeriod;
   viewerRole?: 'SALES' | 'MANAGER' | 'TEAM_LEADER' | 'ADMIN';
   classificationMode?: 'default' | 'manager_activity' | 'activity';
   useLegacyFourStageView?: boolean;
@@ -367,6 +368,7 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
   isLoading = false,
   isDemoMode = false,
   searchQuery = '',
+  selectedPeriod,
   viewerRole = 'SALES',
   classificationMode = 'default',
   useLegacyFourStageView = false,
@@ -543,6 +545,7 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
           ? { stageCategory }
           : {}),
         ...(classificationMode !== 'default' ? { classificationMode } : {}),
+        ...(selectedPeriod ? { period: selectedPeriod } : {}),
       });
       if (reqSeq !== modalFetchSeqRef.current) return;
 
@@ -711,6 +714,14 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                     >
                       {totalCount}
                     </button>
+                    {cfg.key === 'TODAY' && selectedPeriod && selectedPeriod !== 'today' && (
+                      <span
+                        data-testid="followup-active-period-badge"
+                        className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200"
+                      >
+                        {selectedPeriod === 'week' ? 'This Week' : 'This Month'}
+                      </span>
+                    )}
                     {cfg.key === 'TODAY' && schedule.businessTimezone && (
                       <span
                         data-testid="crm-timezone-badge"
@@ -728,9 +739,29 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                   </div>
                   <p className="text-xs text-content-muted mt-1">
                     {classificationMode !== 'default' && cfg.key === 'TODAY'
-                      ? isOutcomeCategoriesView
+                      ? selectedPeriod === 'week'
+                        ? isOutcomeCategoriesView
+                          ? 'Actual interactions and deals completed this week.'
+                          : 'Customer interactions and progress updated this week.'
+                        : selectedPeriod === 'month'
+                        ? isOutcomeCategoriesView
+                          ? 'Actual interactions and deals completed this month.'
+                          : 'Customer interactions and progress updated this month.'
+                        : isOutcomeCategoriesView
                         ? 'Actual interactions and deals completed today.'
                         : 'Customer interactions and progress updated today.'
+                      : classificationMode !== 'default' && cfg.key === 'PENDING' && selectedPeriod
+                      ? selectedPeriod === 'week'
+                        ? 'Overdue follow-ups scheduled this week awaiting completion.'
+                        : selectedPeriod === 'month'
+                        ? 'Overdue follow-ups scheduled this month awaiting completion.'
+                        : 'Follow-ups scheduled earlier today awaiting completion.'
+                      : classificationMode !== 'default' && cfg.key === 'FUTURE' && selectedPeriod
+                      ? selectedPeriod === 'week'
+                        ? 'Upcoming follow-ups scheduled for later this week.'
+                        : selectedPeriod === 'month'
+                        ? 'Upcoming follow-ups scheduled for later this month.'
+                        : 'No future-day follow-ups fall within today (switch to This Week or This Month).'
                       : cfg.description}
                   </p>
                 </div>

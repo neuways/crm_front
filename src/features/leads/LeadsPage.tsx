@@ -16,7 +16,12 @@ import { NewEnquiryModal } from '../sales-dashboard/components/NewEnquiryModal.j
 import { mapEnquiryToNewLeadItem, useSalesDashboard } from '../sales-dashboard/hooks/useSalesDashboard.js';
 import { NewLeadItem } from '../sales-dashboard/types/dashboard.types.js';
 import { matchesTableFilters, TableFilterState } from '../sales-dashboard/utils/dashboardFilters.js';
-import { getFollowUpOutcomeMeta, getWorkflowStageMeta } from '../../utils/followUpOutcome.js';
+import {
+  formatCrmNextFollowUpLabel,
+  formatCrmTimestampParts,
+  getFollowUpOutcomeMeta,
+  getWorkflowStageMeta,
+} from '../../utils/followUpOutcome.js';
 import { resolveEnquiryForAssignment } from '../../utils/resolveEnquiryForAssignment.js';
 import { resolveLeadHierarchyDisplay } from '../../utils/leadHierarchy.js';
 import {
@@ -1422,14 +1427,10 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
               ? getFollowUpOutcomeMeta(lead.lastFollowUpOutcome)?.label ||
                 lead.lastFollowUpOutcome
               : '';
-            const nextFollowUpLabel = lead.nextFollowUpDate
-              ? `${new Date(lead.nextFollowUpDate).toLocaleDateString()}${
-                  lead.nextFollowUpTime ? ` ${lead.nextFollowUpTime}` : ''
-                }`
-              : '';
-            const createdAtLabel = lead.createdAt
-              ? new Date(lead.createdAt).toLocaleString()
-              : '';
+            const nextFollowUpLabel =
+              formatCrmNextFollowUpLabel(lead.nextFollowUpDate, lead.nextFollowUpTime) || '';
+            const createdAtLabel =
+              formatCrmTimestampParts(lead.createdAt)?.dateTimeLabel || '';
             const hierarchy = resolveLeadHierarchyDisplay(lead);
 
             return [
@@ -1602,14 +1603,10 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
               ? getFollowUpOutcomeMeta(lead.lastFollowUpOutcome)?.label ||
                 lead.lastFollowUpOutcome
               : '';
-            const nextFollowUpLabel = lead.nextFollowUpDate
-              ? `${new Date(lead.nextFollowUpDate).toLocaleDateString()}${
-                  lead.nextFollowUpTime ? ` ${lead.nextFollowUpTime}` : ''
-                }`
-              : '';
-            const createdAtLabel = lead.createdAt
-              ? new Date(lead.createdAt).toLocaleString()
-              : '';
+            const nextFollowUpLabel =
+              formatCrmNextFollowUpLabel(lead.nextFollowUpDate, lead.nextFollowUpTime) || '';
+            const createdAtLabel =
+              formatCrmTimestampParts(lead.createdAt)?.dateTimeLabel || '';
             const hierarchy = resolveLeadHierarchyDisplay(lead);
 
             return [

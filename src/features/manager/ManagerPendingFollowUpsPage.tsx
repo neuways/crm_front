@@ -21,6 +21,7 @@ import {
 } from '../../types/enquiry.types.js';
 import { QuickCallLogModal } from '../sales-dashboard/components/QuickCallLogModal.js';
 import { NewLeadItem } from '../sales-dashboard/types/dashboard.types.js';
+import { LeadMobileContactActions } from '../../components/ui/LeadMobileContactActions.js';
 import {
   PendingStageAgentBreakdown,
   PendingStageFilterSelection,
@@ -41,6 +42,8 @@ function mapOverdueItemToQuickLogLead(item: ManagerPendingOverdueLeadItem): NewL
     initials: initials.toUpperCase(),
     avatarColor: 'bg-blue-100 text-brand-primary',
     mobile: item.mobile,
+    rawMobile: item.mobile,
+    normalizedMobile: item.normalizedMobile,
     price: item.price || 'Budget TBD',
     remark: item.previousRemark || 'Overdue follow-up pending',
     isMockData: false,
@@ -53,8 +56,13 @@ function mapOverdueItemToQuickLogLead(item: ManagerPendingOverdueLeadItem): NewL
     lastFollowUpOutcome: item.lastFollowUpOutcome,
     journeyProgress: item.journeyProgress,
     journeyProgressStage: item.journeyProgressStage,
+    journeyMilestones: item.journeyMilestones,
     negotiation: item.negotiation,
+    dealDone: item.dealDone,
+    meetingPlan: item.meetingPlan,
+    siteVisitPlan: item.siteVisitPlan,
     projectName: item.projectName,
+    preferredContactMethod: item.preferredContactMethod,
     isDoNotContact: item.isDoNotContact,
   };
 }
@@ -265,6 +273,13 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
                     <span className="text-sm font-bold text-content-primary">
                       {item.customerName}
                     </span>
+                    <LeadMobileContactActions
+                      displayMobile={item.mobile}
+                      rawMobile={item.mobile}
+                      normalizedMobile={item.normalizedMobile}
+                      leadName={item.customerName}
+                      triggerClassName="text-xs font-mono text-brand-primary font-semibold min-h-[32px] inline-flex items-center"
+                    />
                     {item.isDoNotContact && (
                       <span
                         data-testid="lead-dnc-badge"
@@ -310,9 +325,15 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
                       Overdue Since: {item.overdueSinceLabel}
                     </span>
                   </div>
+                  {item.previousRemark && (
+                    <p className="text-xs text-content-secondary line-clamp-2">
+                      <span className="font-semibold text-content-muted">Last Remark: </span>
+                      {item.previousRemark}
+                    </p>
+                  )}
                 </div>
 
-                <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full lg:w-auto self-start lg:self-auto shrink-0">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto self-start lg:self-auto shrink-0">
                   <Button
                     size="sm"
                     variant="primary"

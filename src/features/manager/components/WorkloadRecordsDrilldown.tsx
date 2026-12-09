@@ -20,6 +20,8 @@ import {
 import { Button } from '../../../components/ui/Button.js';
 import { enquiryService } from '../../../services/enquiry.service.js';
 import { LeadHierarchyDisplay } from '../../../components/ui/LeadHierarchyDisplay.js';
+import { LeadMobileContactActions } from '../../../components/ui/LeadMobileContactActions.js';
+import type { DashboardPeriod } from '../../sales-dashboard/types/dashboard.types.js';
 import type {
   AgentWorkloadCategory,
   AgentWorkloadRecordItem,
@@ -188,6 +190,7 @@ export interface WorkloadRecordsDrilldownProps {
   scope?: 'AGENT' | 'TEAM';
   backButtonLabel?: string;
   showFullTeamManagementButton?: boolean;
+  period?: DashboardPeriod;
   refreshToken?: number;
   onBack: () => void;
   onNavigate: (path: string) => void;
@@ -201,6 +204,7 @@ export const WorkloadRecordsDrilldown: React.FC<WorkloadRecordsDrilldownProps> =
   scope = 'AGENT',
   backButtonLabel = 'Back to Sales Team Workload Snapshot',
   showFullTeamManagementButton = true,
+  period,
   refreshToken = 0,
   onBack,
   onNavigate,
@@ -229,7 +233,7 @@ export const WorkloadRecordsDrilldown: React.FC<WorkloadRecordsDrilldownProps> =
 
   const requestSeqRef = useRef(0);
 
-  // Reset filters and page when switching agent, scope, or clicked count column
+  // Reset filters and page when switching agent, scope, category, or period
   useEffect(() => {
     setData(null);
     setError(null);
@@ -244,7 +248,7 @@ export const WorkloadRecordsDrilldown: React.FC<WorkloadRecordsDrilldownProps> =
     setOutcomeFilter('');
     setClosureTypeFilter('');
     setPage(1);
-  }, [agentId, category, scope]);
+  }, [agentId, category, scope, period]);
 
   // Debounce search text
   useEffect(() => {
@@ -270,6 +274,7 @@ export const WorkloadRecordsDrilldown: React.FC<WorkloadRecordsDrilldownProps> =
         taskStatus: taskStatusFilter || undefined,
         outcome: outcomeFilter || undefined,
         closureType: closureTypeFilter || undefined,
+        ...(period ? { period } : {}),
         page,
         limit
       };
@@ -284,10 +289,12 @@ export const WorkloadRecordsDrilldown: React.FC<WorkloadRecordsDrilldownProps> =
       if (response.success && response.data) {
         setData(response.data);
       } else {
+        setData(null);
         setError(response.message || 'Unable to load agent workload records.');
       }
     } catch (err: unknown) {
       if (seq !== requestSeqRef.current) return;
+      setData(null);
       const msg = err instanceof Error ? err.message : 'Unable to load agent workload records.';
       setError(msg);
     } finally {
@@ -308,6 +315,7 @@ export const WorkloadRecordsDrilldown: React.FC<WorkloadRecordsDrilldownProps> =
     taskStatusFilter,
     outcomeFilter,
     closureTypeFilter,
+    period,
     page,
     limit
   ]);
@@ -940,7 +948,17 @@ export const WorkloadRecordsDrilldown: React.FC<WorkloadRecordsDrilldownProps> =
                       <div className="font-semibold text-content-primary">{item.customerName}</div>
                       <div className="text-[11px] text-content-muted font-mono flex items-center gap-1 mt-0.5">
                         <Phone className="w-3 h-3 shrink-0" />
-                        <span>{item.mobile || '—'}</span>
+                        {item.mobile ? (
+                          <LeadMobileContactActions
+                            displayMobile={item.mobile}
+                            rawMobile={item.mobile}
+                            normalizedMobile={item.normalizedMobile}
+                            leadName={item.customerName}
+                            triggerClassName="text-[11px] font-mono text-content-secondary font-semibold"
+                          />
+                        ) : (
+                          <span>—</span>
+                        )}
                       </div>
                       {item.projectName && (
                         <div className="text-[11px] text-content-secondary flex items-center gap-1 mt-0.5">
@@ -998,7 +1016,19 @@ export const WorkloadRecordsDrilldown: React.FC<WorkloadRecordsDrilldownProps> =
                     <div className="font-semibold text-sm text-content-primary">
                       {item.customerName}
                     </div>
-                    <div className="text-xs text-content-muted font-mono">{item.mobile || '—'}</div>
+                    <div className="text-xs text-content-muted font-mono mt-0.5">
+                      {item.mobile ? (
+                        <LeadMobileContactActions
+                          displayMobile={item.mobile}
+                          rawMobile={item.mobile}
+                          normalizedMobile={item.normalizedMobile}
+                          leadName={item.customerName}
+                          triggerClassName="text-xs font-mono text-brand-primary font-semibold min-h-[32px] inline-flex items-center"
+                        />
+                      ) : (
+                        '—'
+                      )}
+                    </div>
                     {item.projectName && (
                       <div className="text-xs text-content-secondary mt-0.5">{item.projectName}</div>
                     )}

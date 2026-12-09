@@ -1,5 +1,10 @@
 import { NewLeadItem } from '../features/sales-dashboard/types/dashboard.types.js';
-import { getFollowUpOutcomeMeta, getWorkflowStageMeta } from './followUpOutcome.js';
+import {
+  formatCrmNextFollowUpLabel,
+  formatCrmTimestampParts,
+  getFollowUpOutcomeMeta,
+  getWorkflowStageMeta,
+} from './followUpOutcome.js';
 import { resolveLeadHierarchyDisplay } from './leadHierarchy.js';
 
 /** Escapes a single CSV value and guards against spreadsheet formula injection. */
@@ -46,14 +51,10 @@ export const downloadNewLeadsCsv = (
       const outcomeLabel = lead.lastFollowUpOutcome
         ? getFollowUpOutcomeMeta(lead.lastFollowUpOutcome)?.label || lead.lastFollowUpOutcome
         : '';
-      const nextFollowUpLabel = lead.nextFollowUpDate
-        ? `${new Date(lead.nextFollowUpDate).toLocaleDateString()}${
-            lead.nextFollowUpTime ? ` ${lead.nextFollowUpTime}` : ''
-          }`
-        : '';
-      const createdAtLabel = lead.createdAt
-        ? new Date(lead.createdAt).toLocaleString()
-        : '';
+      const nextFollowUpLabel =
+        formatCrmNextFollowUpLabel(lead.nextFollowUpDate, lead.nextFollowUpTime) || '';
+      const createdAtLabel =
+        formatCrmTimestampParts(lead.createdAt)?.dateTimeLabel || '';
       const hierarchy = resolveLeadHierarchyDisplay(lead);
 
       return [

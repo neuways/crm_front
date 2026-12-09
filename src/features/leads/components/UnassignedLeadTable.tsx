@@ -18,6 +18,7 @@ import {
 import { IEnquiry } from '../../../types/enquiry.types.js';
 import { Button } from '../../../components/ui/Button.js';
 import { LeadMobileContactActions } from '../../../components/ui/LeadMobileContactActions.js';
+import { formatCrmTimestampParts } from '../../../utils/followUpOutcome.js';
 
 export interface UnassignedLeadServerPagination {
   page: number;
@@ -384,10 +385,10 @@ export const UnassignedLeadTable: React.FC<UnassignedLeadTableProps> = ({
                         <span className="text-[11px] text-content-secondary block truncate">
                           {lead.source || 'Bulk Upload'}
                           {lead.createdAt
-                            ? ` • ${new Date(lead.createdAt).toLocaleDateString('en-US', {
-                                month: 'short',
-                                day: 'numeric',
-                              })}`
+                            ? ` • ${
+                                formatCrmTimestampParts(lead.createdAt)?.dateTimeLabel ||
+                                'Recent'
+                              }`
                             : ''}
                         </span>
                       </div>
@@ -536,11 +537,7 @@ export const UnassignedLeadTable: React.FC<UnassignedLeadTableProps> = ({
                           <Calendar className="w-3 h-3" />
                           <span>
                             {lead.createdAt
-                              ? new Date(lead.createdAt).toLocaleDateString('en-US', {
-                                  month: 'short',
-                                  day: 'numeric',
-                                  year: 'numeric'
-                                })
+                              ? formatCrmTimestampParts(lead.createdAt)?.dateTimeLabel || 'Recent'
                               : 'Recent'}
                           </span>
                         </div>

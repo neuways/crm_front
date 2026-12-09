@@ -61,6 +61,8 @@ export interface FollowUpUpdateFormProps {
   } | null;
   availableManagers?: ActiveManagerSummary[];
   disabled?: boolean;
+  headerContextSlot?: React.ReactNode;
+  footerHistorySlot?: React.ReactNode;
 }
 
 const DURATION_PRESETS = [
@@ -138,7 +140,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
   onCancel,
   inlineMode = false,
   submitLabel,
-  initialChannel = 'CALL',
+  initialChannel,
   initialOutcome,
   initialNextFollowUpDate,
   initialNextFollowUpTime,
@@ -146,24 +148,49 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
   initialSiteVisitDetails,
   availableManagers,
   disabled = false,
+  headerContextSlot,
+  footerHistorySlot,
 }) => {
   const [leadSnapshot, setLeadSnapshot] = useState<NewLeadItem>(lead);
   const [activeTaskId, setActiveTaskId] = useState<string | undefined>(taskId);
 
   const stageState = useMemo(() => deriveStageWiseOutcomeState(leadSnapshot), [leadSnapshot]);
 
-  const resolveDefaultOutcome = (state: ReturnType<typeof deriveStageWiseOutcomeState>): FollowUpOutcome => {
+  const resolveDefaultOutcome = (
+    state: ReturnType<typeof deriveStageWiseOutcomeState>,
+    targetLead?: NewLeadItem | null
+  ): FollowUpOutcome => {
     if (state.isDealDoneCompleted) return 'DEAL_DONE';
-    const candidate = initialOutcome || (inlineMode ? 'CONNECTED' : 'NO_ANSWER');
-    if (!state.lockedOutcomes.has(candidate)) {
-      return candidate;
+    if (initialOutcome && !state.lockedOutcomes.has(initialOutcome)) {
+      return initialOutcome;
     }
-    return state.nextEligibleOutcome || 'NO_ANSWER';
+    // Preserve progression from any completed milestone rather than resetting back to No Answer
+    if (state.highestCompletedIndex >= 0 && state.nextEligibleOutcome) {
+      return state.nextEligibleOutcome;
+    }
+    const savedLastOutcome = targetLead?.lastFollowUpOutcome;
+    if (
+      savedLastOutcome === 'CALL_BACK_REQUESTED' ||
+      (typeof targetLead?.journeyProgress === 'number' && targetLead.journeyProgress > 0)
+    ) {
+      return state.nextEligibleOutcome || 'CONNECTED';
+    }
+    const fallback = inlineMode ? 'CONNECTED' : 'NO_ANSWER';
+    if (!state.lockedOutcomes.has(fallback)) {
+      return fallback;
+    }
+    return state.nextEligibleOutcome || fallback;
   };
 
-  const [purpose, setPurpose] = useState<'CALL' | 'WHATSAPP' | 'EMAIL'>(initialChannel);
+  const resolvedInitialChannel: 'CALL' | 'WHATSAPP' | 'EMAIL' =
+    initialChannel ||
+    (lead?.preferredContactMethod === 'WHATSAPP' || lead?.preferredContactMethod === 'EMAIL'
+      ? lead.preferredContactMethod
+      : 'CALL');
+
+  const [purpose, setPurpose] = useState<'CALL' | 'WHATSAPP' | 'EMAIL'>(resolvedInitialChannel);
   const [outcome, setOutcome] = useState<FollowUpOutcome>(() =>
-    resolveDefaultOutcome(deriveStageWiseOutcomeState(lead))
+    resolveDefaultOutcome(deriveStageWiseOutcomeState(lead), lead)
   );
   const [notes, setNotes] = useState<string>('');
   const [durationSeconds, setDurationSeconds] = useState<number | undefined>(undefined);
@@ -199,6 +226,8 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const submitInFlightRef = useRef<boolean>(false);
+  const initializedSessionRef = useRef<string>('');
+  const hasUserInteractedRef = useRef<boolean>(false);
 
   useEffect(() => {
     setLeadSnapshot(lead);
@@ -215,23 +244,30 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
   }, [availableManagers]);
 
   useEffect(() => {
-    if (resetKey && lead) {
-      const freshStageState = deriveStageWiseOutcomeState(lead);
-      const resolvedOutcome: FollowUpOutcome = freshStageState.isDealDoneCompleted
-        ? 'DEAL_DONE'
-        : initialOutcome && !freshStageState.lockedOutcomes.has(initialOutcome)
-        ? initialOutcome
-        : freshStageState.nextEligibleOutcome && (inlineMode || initialOutcome)
-        ? freshStageState.nextEligibleOutcome
-        : !freshStageState.lockedOutcomes.has(inlineMode ? 'CONNECTED' : 'NO_ANSWER')
-        ? inlineMode
-          ? 'CONNECTED'
-          : 'NO_ANSWER'
-        : freshStageState.nextEligibleOutcome || 'NO_ANSWER';
+    if (!resetKey || !lead) {
+      initializedSessionRef.current = '';
+      hasUserInteractedRef.current = false;
+      return;
+    }
 
-      setLeadSnapshot(lead);
-      setActiveTaskId(taskId);
-      setPurpose(initialChannel || 'CALL');
+    const sessionIdentity = `${String(resetKey)}::${lead.id}::${taskId || ''}::${initialOutcome || ''}::${initialChannel || ''}`;
+    const isFreshSession = initializedSessionRef.current !== sessionIdentity;
+    const freshStageState = deriveStageWiseOutcomeState(lead);
+    const resolvedOutcome = resolveDefaultOutcome(freshStageState, lead);
+    const resolvedChannel: 'CALL' | 'WHATSAPP' | 'EMAIL' =
+      initialChannel ||
+      (lead.preferredContactMethod === 'WHATSAPP' || lead.preferredContactMethod === 'EMAIL'
+        ? lead.preferredContactMethod
+        : 'CALL');
+
+    setLeadSnapshot(lead);
+    setActiveTaskId(taskId);
+
+    if (isFreshSession) {
+      initializedSessionRef.current = sessionIdentity;
+      hasUserInteractedRef.current = false;
+
+      setPurpose(resolvedChannel);
       setOutcome(resolvedOutcome);
       setNotes('');
       setDurationSeconds(undefined);
@@ -301,6 +337,22 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
             // Non-blocking manager lookup fallback
           });
       }
+    } else if (!hasUserInteractedRef.current) {
+      // Async lead hydration completed before user interaction: keep form stage-aligned without clearing inputs
+      setOutcome(resolvedOutcome);
+      setMarkCompleted(!(resolvedOutcome === 'NO_ANSWER' || resolvedOutcome === 'SWITCHED_OFF'));
+      if (!initialChannel) {
+        setPurpose(resolvedChannel);
+      }
+      if (!dealProject && lead.projectName) {
+        setDealProject(lead.projectName);
+      }
+      if (!meetingLocation && initialMeetingDetails?.meetingPlace) {
+        setMeetingLocation(initialMeetingDetails.meetingPlace);
+      }
+      if (!visitLocation && (initialSiteVisitDetails?.siteVisitAddress || lead.projectName)) {
+        setVisitLocation(initialSiteVisitDetails?.siteVisitAddress || lead.projectName || '');
+      }
     }
   }, [
     resetKey,
@@ -311,6 +363,8 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
     initialOutcome,
     initialNextFollowUpDate,
     initialNextFollowUpTime,
+    initialMeetingDetails,
+    initialSiteVisitDetails,
   ]);
 
   const isCallbackRequired = outcome === 'CALL_BACK_REQUESTED';
@@ -327,6 +381,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
     if (disabled || isSubmitting || stageState.isDealDoneCompleted || stageState.lockedOutcomes.has(code)) {
       return;
     }
+    hasUserInteractedRef.current = true;
     setOutcome(code);
     setMarkCompleted(!(code === 'NO_ANSWER' || code === 'SWITCHED_OFF'));
     if (code === 'CALL_BACK_REQUESTED' && !nextFollowUpDate) {
@@ -553,12 +608,13 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
             currentStage: updatedLead.currentStage,
             lastFollowUpOutcome: updatedLead.lastFollowUpOutcome,
             lastFollowUpAt: updatedLead.lastFollowUpAt,
-            nextFollowUpDate: updatedLead.nextFollowUpDate ?? leadSnapshot.nextFollowUpDate,
-            nextFollowUpTime: updatedLead.nextFollowUpTime ?? leadSnapshot.nextFollowUpTime,
+            nextFollowUpDate: updatedLead.nextFollowUpDate ?? undefined,
+            nextFollowUpTime: updatedLead.nextFollowUpTime ?? undefined,
           }
         : {
             ...leadSnapshot,
             lastFollowUpOutcome: outcome,
+            lastFollowUpAt: new Date().toISOString(),
             ...(outcome === 'DEAL_DONE'
               ? {
                   journeyProgress: 100,
@@ -643,8 +699,9 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
   };
 
   return (
-    <form onSubmit={handleSubmit} className={inlineMode ? 'space-y-4' : 'flex flex-col max-h-[78vh]'}>
-      <div className={inlineMode ? 'space-y-4' : 'p-5 space-y-4 overflow-y-auto custom-scrollbar flex-1 min-h-0'}>
+    <form onSubmit={handleSubmit} className={inlineMode ? 'space-y-4' : 'flex flex-col flex-1 min-h-0 overflow-hidden'}>
+      <div className={inlineMode ? 'space-y-4' : 'p-4 sm:p-5 space-y-4 overflow-y-auto custom-scrollbar flex-1 min-h-0'}>
+        {!inlineMode && headerContextSlot}
         <fieldset disabled={disabled || isSubmitting} className="space-y-4">
           {/* 1. Channel Used */}
           <div>
@@ -657,6 +714,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                   key={ch}
                   type="button"
                   onClick={() => {
+                    hasUserInteractedRef.current = true;
                     setPurpose(ch);
                     if (ch !== 'CALL') {
                       setDurationSeconds(undefined);
@@ -1229,6 +1287,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     type="date"
                     value={nextFollowUpDate}
                     onChange={(e) => {
+                      hasUserInteractedRef.current = true;
                       setNextFollowUpDate(e.target.value);
                     }}
                     required={isCallbackRequired}
@@ -1276,13 +1335,17 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
             </label>
             <textarea
               value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              onChange={(e) => {
+                hasUserInteractedRef.current = true;
+                setNotes(e.target.value);
+              }}
               rows={2}
               placeholder="e.g. Ringing no response, shared brochure, discussed 3BHK pricing, scheduled site visit..."
               className="w-full p-2.5 bg-surface-card border border-edge rounded-lg text-xs text-content-primary placeholder:text-content-muted focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
             />
           </div>
         </fieldset>
+        {!inlineMode && footerHistorySlot}
       </div>
 
       {/* 6. Submit / Cancel Footer */}

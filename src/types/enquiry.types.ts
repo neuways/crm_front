@@ -860,7 +860,8 @@ export interface GetDoNotContactResponse {
   message?: string;
 }
 
-export type ReportPeriod = 'today' | 'yesterday' | '7d' | 'month' | 'custom' | 'all';
+export type DashboardDatePeriod = 'today' | 'week' | 'month';
+export type ReportPeriod = 'today' | 'yesterday' | 'week' | '7d' | 'month' | 'custom' | 'all';
 
 export interface NegotiationInput {
   quotedPrice?: number;
@@ -1269,6 +1270,7 @@ export interface QualifiedJourneyProspectItem {
   enquiryId: string;
   customerName: string;
   mobile: string;
+  normalizedMobile?: string;
   projectName?: string;
   currentStage: WorkflowStage;
   currentStageLabel: string;
@@ -1393,6 +1395,7 @@ export interface AgentWorkloadRecordItem {
   taskId?: string;
   customerName: string;
   mobile: string;
+  normalizedMobile?: string;
   projectName?: string;
   currentStage: WorkflowStage | string;
   currentStageLabel: string;
