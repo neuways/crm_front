@@ -1,84 +1,93 @@
-import React, { useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { Mail, Lock, Eye, EyeOff, AlertCircle, ShieldCheck } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext.js';
-import { Button } from '../../components/ui/Button.js';
+import React, { useState } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
+import {
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  ShieldCheck,
+} from "lucide-react";
+import { useAuth } from "../../context/AuthContext.js";
+import { Button } from "../../components/ui/Button.js";
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { login, loginWithGoogle, isLoading, user } = useAuth();
 
-  const [email, setEmail] = useState<string>('');
-  const [password, setPassword] = useState<string>('');
+  const [email, setEmail] = useState<string>("");
+  const [password, setPassword] = useState<string>("");
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [googleNotice, setGoogleNotice] = useState<string | null>(null);
-  const [isGoogleLoading, setIsGoogleLoading] = useState<boolean>(false);
 
   const googleClientId =
-    typeof import.meta !== 'undefined' ? import.meta.env?.VITE_GOOGLE_CLIENT_ID : undefined;
+    typeof import.meta !== "undefined"
+      ? import.meta.env?.VITE_GOOGLE_CLIENT_ID
+      : undefined;
   const isGoogleConfigured = Boolean(googleClientId);
 
   // Determine redirection destination after login
   const fromLocation = (location.state as any)?.from?.pathname;
 
   const handleAuthSuccess = () => {
-    const stored = localStorage.getItem('nueways_user');
+    const stored = localStorage.getItem("nueways_user");
     const role = stored ? JSON.parse(stored)?.role : user?.role;
 
     // Validate if fromLocation is authorized for the authenticated role
-    const isSales = role === 'SALES';
-    const isManager = role === 'MANAGER';
-    const isTeamLeader = role === 'TEAM_LEADER';
+    const isSales = role === "SALES";
+    const isManager = role === "MANAGER";
+    const isTeamLeader = role === "TEAM_LEADER";
 
     const isRestrictedForSales =
-      fromLocation?.startsWith('/manager') ||
-      fromLocation?.startsWith('/team-leader') ||
-      fromLocation?.startsWith('/admin');
+      fromLocation?.startsWith("/manager") ||
+      fromLocation?.startsWith("/team-leader") ||
+      fromLocation?.startsWith("/admin");
     const isRestrictedForManager =
-      fromLocation?.startsWith('/admin') || fromLocation?.startsWith('/team-leader');
+      fromLocation?.startsWith("/admin") ||
+      fromLocation?.startsWith("/team-leader");
     const isRestrictedForTeamLeader =
-      fromLocation?.startsWith('/admin') || fromLocation?.startsWith('/manager');
+      fromLocation?.startsWith("/admin") ||
+      fromLocation?.startsWith("/manager");
 
-    if (fromLocation && fromLocation !== '/login' && fromLocation !== '/') {
+    if (fromLocation && fromLocation !== "/login" && fromLocation !== "/") {
       if (isSales && isRestrictedForSales) {
-        navigate('/sales/dashboard', { replace: true });
+        navigate("/sales/dashboard", { replace: true });
       } else if (isManager && isRestrictedForManager) {
-        navigate('/manager/dashboard', { replace: true });
+        navigate("/manager/dashboard", { replace: true });
       } else if (isTeamLeader && isRestrictedForTeamLeader) {
-        navigate('/team-leader/dashboard', { replace: true });
+        navigate("/team-leader/dashboard", { replace: true });
       } else {
         navigate(fromLocation, { replace: true });
       }
-    } else if (role === 'SALES') {
-      navigate('/sales/dashboard', { replace: true });
-    } else if (role === 'MANAGER') {
-      navigate('/manager/dashboard', { replace: true });
-    } else if (role === 'TEAM_LEADER') {
-      navigate('/team-leader/dashboard', { replace: true });
-    } else if (role === 'ADMIN') {
-      navigate('/admin/dashboard', { replace: true });
+    } else if (role === "SALES") {
+      navigate("/sales/dashboard", { replace: true });
+    } else if (role === "MANAGER") {
+      navigate("/manager/dashboard", { replace: true });
+    } else if (role === "TEAM_LEADER") {
+      navigate("/team-leader/dashboard", { replace: true });
+    } else if (role === "ADMIN") {
+      navigate("/admin/dashboard", { replace: true });
     } else {
-      navigate('/sales/dashboard', { replace: true });
+      navigate("/sales/dashboard", { replace: true });
     }
   };
 
   const validateForm = (): boolean => {
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
-      setFormError('Email cannot be empty.');
+      setFormError("Email cannot be empty.");
       return false;
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(trimmedEmail)) {
-      setFormError('Please enter a valid email address.');
+      setFormError("Please enter a valid email address.");
       return false;
     }
 
     if (!password) {
-      setFormError('Password cannot be empty.');
+      setFormError("Password cannot be empty.");
       return false;
     }
 
@@ -91,61 +100,16 @@ export const LoginPage: React.FC = () => {
     if (!validateForm()) return;
 
     setFormError(null);
-    setGoogleNotice(null);
+
     const result = await login({ email: email.trim(), password });
 
     if (result.success) {
       handleAuthSuccess();
     } else {
-      setFormError(result.error || 'Authentication failed. Please verify your credentials.');
-    }
-  };
-
-  const handleGoogleSignInClick = async () => {
-    setFormError(null);
-
-    if (!isGoogleConfigured) {
-      setGoogleNotice(
-        'Google Sign-In is pending corporate configuration (VITE_GOOGLE_CLIENT_ID has not been set by administrator). Please sign in using your corporate email and password below.'
-      );
-      return;
-    }
-
-    setGoogleNotice(null);
-    setIsGoogleLoading(true);
-
-    try {
-      if (typeof window === 'undefined' || !(window as any).google?.accounts?.id) {
-        setFormError('Google Identity Services SDK is not loaded. Please verify internet connectivity.');
-        setIsGoogleLoading(false);
-        return;
-      }
-
-      (window as any).google.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: async (response: { credential?: string }) => {
-          if (!response.credential) {
-            setFormError('No Google ID token was returned by Google authentication.');
-            setIsGoogleLoading(false);
-            return;
-          }
-
-          const res = await loginWithGoogle(response.credential);
-          if (res.success) {
-            handleAuthSuccess();
-          } else {
-            setFormError(res.error || 'Google authentication failed.');
-          }
-          setIsGoogleLoading(false);
-        },
-      });
-
-      (window as any).google.accounts.id.prompt();
-    } catch (err: unknown) {
       setFormError(
-        err instanceof Error ? err.message : 'An unexpected error occurred during Google Sign-In.'
+        result.error ||
+          "Authentication failed. Please verify your credentials.",
       );
-      setIsGoogleLoading(false);
     }
   };
 
@@ -174,7 +138,8 @@ export const LoginPage: React.FC = () => {
               Sign In to Your Workspace
             </h2>
             <p className="text-xs text-content-muted mt-1 leading-relaxed">
-              Enter your corporate employee credentials to access lead queues and pipeline activities.
+              Enter your corporate employee credentials to access lead queues
+              and pipeline activities.
             </p>
           </div>
 
@@ -231,7 +196,7 @@ export const LoginPage: React.FC = () => {
                 <input
                   id="password"
                   name="password"
-                  type={showPassword ? 'text' : 'password'}
+                  type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
                   required
                   value={password}
@@ -243,9 +208,13 @@ export const LoginPage: React.FC = () => {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute inset-y-0 right-0 pr-3 flex items-center text-content-subtle hover:text-content-secondary"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                 >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
                 </button>
               </div>
             </div>
@@ -263,8 +232,6 @@ export const LoginPage: React.FC = () => {
               </Button>
             </div>
           </form>
-
-          
 
           {/* Session Security Indicator */}
           <div className="mt-6 pt-5 border-t border-edge flex items-center justify-center gap-1.5 text-[11px] text-content-muted">
