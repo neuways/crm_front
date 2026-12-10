@@ -44,7 +44,10 @@ import {
   matchesTableFilters,
   TableFilterState,
 } from "../sales-dashboard/utils/dashboardFilters.js";
-import { DashboardPeriod, NewLeadItem } from "../sales-dashboard/types/dashboard.types.js";
+import {
+  DashboardPeriod,
+  NewLeadItem,
+} from "../sales-dashboard/types/dashboard.types.js";
 import { downloadNewLeadsCsv } from "../../utils/leadCsvExport.js";
 import { resolveEnquiryForAssignment } from "../../utils/resolveEnquiryForAssignment.js";
 import { userService } from "../../services/user.service.js";
@@ -111,7 +114,7 @@ export const AdminDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedPeriod, setSelectedPeriod] = useState<DashboardPeriod>(() =>
-    parseDashboardPeriodParam(searchParams.get("period"))
+    parseDashboardPeriodParam(searchParams.get("period")),
   );
   const { user: currentUser } = useAuth();
   const [employees, setEmployees] = useState<EmployeeProfile[]>([]);
@@ -119,18 +122,22 @@ export const AdminDashboardPage: React.FC = () => {
   const [summary, setSummary] = useState<ClientDashboardSummaryData | null>(
     null,
   );
-  const [followUpSchedule, setFollowUpSchedule] = useState<SalesFollowUpScheduleData>(
-    DEFAULT_ADMIN_SCHEDULE,
-  );
+  const [followUpSchedule, setFollowUpSchedule] =
+    useState<SalesFollowUpScheduleData>(DEFAULT_ADMIN_SCHEDULE);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isNewEnquiryModalOpen, setIsNewEnquiryModalOpen] = useState(false);
-  const [isPropertyMappingModalOpen, setIsPropertyMappingModalOpen] = useState(false);
-  const [reassignTargetLeads, setReassignTargetLeads] = useState<IEnquiry[]>([]);
+  const [isPropertyMappingModalOpen, setIsPropertyMappingModalOpen] =
+    useState(false);
+  const [reassignTargetLeads, setReassignTargetLeads] = useState<IEnquiry[]>(
+    [],
+  );
   const [isReassignModalOpen, setIsReassignModalOpen] = useState(false);
   const [isReassignModalMode, setIsReassignModalMode] = useState(true);
-  const [quickFollowUpLead, setQuickFollowUpLead] = useState<NewLeadItem | null>(null);
-  const [accountabilityRefreshToken, setAccountabilityRefreshToken] = useState<number>(0);
+  const [quickFollowUpLead, setQuickFollowUpLead] =
+    useState<NewLeadItem | null>(null);
+  const [accountabilityRefreshToken, setAccountabilityRefreshToken] =
+    useState<number>(0);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const fetchSeqRef = useRef<number>(0);
   const rawAdminEnquiriesMapRef = useRef<Map<string, IEnquiry>>(new Map());
@@ -147,7 +154,8 @@ export const AdminDashboardPage: React.FC = () => {
   const [projectOptions, setProjectOptions] = useState<string[]>([]);
   const [tableStageFilter, setTableStageFilter] = useState<string>("ALL");
   const [tableProjectFilter, setTableProjectFilter] = useState<string>("ALL");
-  const [isExportingAdminLeads, setIsExportingAdminLeads] = useState<boolean>(false);
+  const [isExportingAdminLeads, setIsExportingAdminLeads] =
+    useState<boolean>(false);
   const leadsFetchSeqRef = useRef<number>(0);
   const hasLoadedProjectsRef = useRef<boolean>(false);
 
@@ -256,7 +264,9 @@ export const AdminDashboardPage: React.FC = () => {
         Boolean(opts?.forceEmployees) || !employeesLoadedRef.current;
       try {
         const [empRes, summaryRes, scheduleRes] = await Promise.all([
-          shouldFetchEmployees ? userService.listEmployees() : Promise.resolve(null),
+          shouldFetchEmployees
+            ? userService.listEmployees()
+            : Promise.resolve(null),
           enquiryService.getDashboardSummary({ period: selectedPeriod }),
           enquiryService
             .getFollowUpSchedule({
@@ -266,7 +276,10 @@ export const AdminDashboardPage: React.FC = () => {
             })
             .catch((err: unknown) => ({
               success: false as const,
-              message: err instanceof Error ? err.message : "Failed to load follow-up schedule",
+              message:
+                err instanceof Error
+                  ? err.message
+                  : "Failed to load follow-up schedule",
               data: undefined,
             })),
         ]);
@@ -287,13 +300,17 @@ export const AdminDashboardPage: React.FC = () => {
         if (scheduleRes?.success && scheduleRes.data) {
           setFollowUpSchedule(scheduleRes.data);
         } else if (scheduleRes) {
-          errors.push(scheduleRes.message || "Failed to load follow-up schedule");
+          errors.push(
+            scheduleRes.message || "Failed to load follow-up schedule",
+          );
         }
 
         if (summaryRes.success && summaryRes.data) {
           setSummary(summaryRes.data);
         } else {
-          errors.push(summaryRes.message || "Failed to compute dashboard metrics");
+          errors.push(
+            summaryRes.message || "Failed to compute dashboard metrics",
+          );
         }
 
         if (errors.length > 0) {
@@ -392,7 +409,9 @@ export const AdminDashboardPage: React.FC = () => {
       setLeadsTotal(0);
       setLeadsTotalPages(1);
       setAdminLeadsError(
-        err instanceof Error ? err.message : "Unable to load New Leads right now.",
+        err instanceof Error
+          ? err.message
+          : "Unable to load New Leads right now.",
       );
     } finally {
       if (reqSeq === leadsFetchSeqRef.current) {
@@ -507,7 +526,9 @@ export const AdminDashboardPage: React.FC = () => {
         });
 
         if (!res.success || !res.data) {
-          throw new Error(res.message || "Failed to fetch New Leads for export.");
+          throw new Error(
+            res.message || "Failed to fetch New Leads for export.",
+          );
         }
 
         const rows = res.data.enquiries || [];
@@ -547,7 +568,9 @@ export const AdminDashboardPage: React.FC = () => {
       );
     } catch (err: unknown) {
       showNotice(
-        err instanceof Error ? err.message : "Unable to export New Leads right now.",
+        err instanceof Error
+          ? err.message
+          : "Unable to export New Leads right now.",
       );
     } finally {
       setIsExportingAdminLeads(false);
@@ -574,12 +597,21 @@ export const AdminDashboardPage: React.FC = () => {
   const completedDealCount =
     summary?.completedDealsCount ?? summary?.stageBreakdown?.dealDone ?? 0;
   const rejectedLeadCount = summary?.rejectedCount ?? 0;
-  const dealLostCount = summary?.dealLostCount ?? followUpSchedule.outcomesSummary?.dealLost ?? 0;
-  const negotiationCount = summary?.negotiationCount ?? followUpSchedule.outcomesSummary?.negotiation ?? 0;
+  const dealLostCount =
+    summary?.dealLostCount ?? followUpSchedule.outcomesSummary?.dealLost ?? 0;
+  const negotiationCount =
+    summary?.negotiationCount ??
+    followUpSchedule.outcomesSummary?.negotiation ??
+    0;
   const bookedOuterSideCount =
-    summary?.bookedOuterSideCount ?? followUpSchedule.outcomesSummary?.bookedOuterSide ?? 0;
-  const overdueFollowUpCount = followUpSchedule.counts?.pending ?? pendingFollowUpCount;
-  const explicitRejectedCount = summary?.explicitRejectedCount ?? Math.max(0, rejectedLeadCount - dealLostCount);
+    summary?.bookedOuterSideCount ??
+    followUpSchedule.outcomesSummary?.bookedOuterSide ??
+    0;
+  const overdueFollowUpCount =
+    followUpSchedule.counts?.pending ?? pendingFollowUpCount;
+  const explicitRejectedCount =
+    summary?.explicitRejectedCount ??
+    Math.max(0, rejectedLeadCount - dealLostCount);
 
   // Leads Grouped by Stage
   const stageFollowUp = summary?.stageBreakdown?.followUp ?? 0;
@@ -590,86 +622,104 @@ export const AdminDashboardPage: React.FC = () => {
   return (
     <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden">
       {/* Top Banner & Header */}
-      <div className="flex flex-col xl:flex-row xl:flex-wrap xl:items-center justify-between gap-4 pb-2 min-w-0">
-        {/* Left: Breadcrumb, Title, Welcome & Description */}
-        <div className="min-w-0 xl:flex-1 xl:min-w-[400px]">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-brand-primary uppercase mb-1">
-            <span>Neuways CRM</span>
-            <span className="text-slate-300">/</span>
-            <span className="truncate">Admin Dashboard</span>
+
+      <div className="flex flex-col gap-4 pb-2 w-full min-w-0">
+        {/* Top Row: Title & Period Selector */}
+        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+          {/* Breadcrumb, Title & Description */}
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-brand-primary uppercase mb-1">
+              <span>Neuways CRM</span>
+              <span className="text-slate-300">/</span>
+              <span className="truncate">Admin Dashboard</span>
+            </div>
+
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-content-primary tracking-tight">
+              Admin Dashboard
+            </h1>
+
+            <p className="text-xs sm:text-sm text-content-muted mt-1 max-w-2xl leading-relaxed">
+              Welcome back,{" "}
+              <span className="font-semibold text-content-secondary">
+                {currentUser?.name || "Admin"}
+              </span>
+              . Organization-wide operational intelligence, staff headcount,
+              active lead pipeline, and workflow stage breakdown.
+            </p>
           </div>
 
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-content-primary tracking-tight">
-            Admin Dashboard
-          </h1>
-          <p className="text-xs sm:text-sm text-content-muted mt-1 max-w-2xl leading-relaxed break-words">
-            Welcome back,{" "}
-            <span className="font-semibold text-content-secondary">
-              {currentUser?.name || "Admin"}
-            </span>
-            . Organization-wide operational intelligence, staff headcount, active
-            lead pipeline, and workflow stage breakdown.
-          </p>
+          {/* Period Selector */}
+          <div className="flex shrink-0 self-start lg:self-auto">
+            <PeriodSelector
+              selectedPeriod={selectedPeriod}
+              onPeriodChange={handlePeriodChange}
+            />
+          </div>
         </div>
 
-        {/* Right: Period Filter, Controls & Actions */}
-        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center xl:flex-col xl:items-end 2xl:flex-row 2xl:items-center gap-2.5 w-full xl:w-auto max-w-full min-w-0">
-          <PeriodSelector
-            selectedPeriod={selectedPeriod}
-            onPeriodChange={handlePeriodChange}
-          />
+        {/* Bottom Row: Action Buttons */}
+        <div className="grid grid-cols-1 min-[480px]:grid-cols-2 md:flex md:flex-wrap md:items-center md:justify-end gap-2 w-full">
+          {/* Refresh */}
+          <Button
+            variant="outline"
+            size="sm"
+            icon={
+              <RefreshCw
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  isLoading || isLoadingAdminLeads ? "animate-spin" : ""
+                }`}
+              />
+            }
+            onClick={handleRefreshAll}
+            disabled={isLoading || isLoadingAdminLeads}
+            className="min-h-[40px] w-full md:w-auto justify-center whitespace-nowrap"
+          >
+            Refresh
+          </Button>
 
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
-            <Button
-              variant="outline"
-              size="sm"
-              icon={
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${isLoading || isLoadingAdminLeads ? "animate-spin" : ""}`}
-                />
-              }
-              onClick={handleRefreshAll}
-              disabled={isLoading || isLoadingAdminLeads}
-              className="min-h-[40px] w-full sm:w-auto justify-center"
-            >
-              Refresh
-            </Button>
+          {/* Property Mappings */}
+          <Button
+            variant="outline"
+            size="sm"
+            icon={
+              <Building className="h-3.5 w-3.5 text-brand-primary shrink-0" />
+            }
+            onClick={() => setIsPropertyMappingModalOpen(true)}
+            className="min-h-[40px] w-full md:w-auto justify-center whitespace-nowrap"
+          >
+            Property Mappings
+          </Button>
 
-            <Button
-              variant="outline"
-              size="sm"
-              icon={<Building className="h-3.5 w-3.5 text-brand-primary shrink-0" />}
-              onClick={() => setIsPropertyMappingModalOpen(true)}
-              className="min-h-[40px] w-full sm:w-auto justify-center"
-            >
-              Property Mappings
-            </Button>
+          {/* Bulk Data Upload */}
+          <Button
+            variant="outline"
+            size="sm"
+            icon={
+              <FileSpreadsheet className="h-4 w-4 text-emerald-600 shrink-0" />
+            }
+            onClick={() => navigate("/bulk-upload")}
+            title="Bulk Data Upload (Excel / CSV)"
+            className="min-h-[40px] w-full md:w-auto justify-center whitespace-nowrap hover:border-emerald-500 hover:text-emerald-700 font-medium"
+          >
+            <span className="sm:hidden">Bulk Upload</span>
 
-            <Button
-              variant="outline"
-              size="sm"
-              icon={<FileSpreadsheet className="h-4 w-4 text-emerald-600 shrink-0" />}
-              onClick={() => navigate("/bulk-upload")}
-              title="Bulk Data Upload (Excel / CSV)"
-              className="min-h-[40px] w-full sm:w-auto justify-center hover:border-emerald-500 hover:text-emerald-700 font-medium"
-            >
-              <span className="sm:hidden">Bulk Upload</span>
-              <span className="hidden sm:inline">Bulk Data Upload</span>
-              <span className="hidden sm:inline-block text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200">
-                Excel / CSV
-              </span>
-            </Button>
+            <span className="hidden sm:inline">Bulk Data Upload</span>
 
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Plus className="h-4 w-4 shrink-0" />}
-              onClick={() => setIsNewEnquiryModalOpen(true)}
-              className="min-h-[40px] w-full sm:w-auto justify-center shadow-sm shadow-blue-500/20"
-            >
-              New Lead Enquiry
-            </Button>
-          </div>
+            <span className="hidden lg:inline-block text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+              Excel / CSV
+            </span>
+          </Button>
+
+          {/* New Lead Enquiry */}
+          <Button
+            variant="primary"
+            size="sm"
+            icon={<Plus className="h-4 w-4 shrink-0" />}
+            onClick={() => setIsNewEnquiryModalOpen(true)}
+            className="min-h-[40px] w-full md:w-auto justify-center whitespace-nowrap shadow-sm shadow-blue-500/20"
+          >
+            New Lead Enquiry
+          </Button>
         </div>
       </div>
 
@@ -769,7 +819,9 @@ export const AdminDashboardPage: React.FC = () => {
                 icon={<Briefcase className="h-5 w-5 text-sky-600" />}
                 isMockData={false}
                 ariaLabel="View active sales agents in directory"
-                onClick={() => navigate("/admin/employees?role=SALES&status=active")}
+                onClick={() =>
+                  navigate("/admin/employees?role=SALES&status=active")
+                }
               />
               <MetricCard
                 title="Total Directory"
@@ -963,7 +1015,9 @@ export const AdminDashboardPage: React.FC = () => {
                 role="button"
                 tabIndex={0}
                 aria-label="Filter leads by Stage 3 Site Visit Plan"
-                onClick={() => navigate("/leads?tab=active&stage=SITE_VISIT_PLAN")}
+                onClick={() =>
+                  navigate("/leads?tab=active&stage=SITE_VISIT_PLAN")
+                }
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
@@ -1030,117 +1084,141 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
 
           {/* Section 4A: Organization Simplified Follow-up & Outcome Visibility */}
-      <div className="space-y-4">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <button
-            type="button"
-            onClick={() => navigate("/leads?tab=active&outcome=NEGOTIATION")}
-            className="p-3.5 rounded-xl bg-violet-50/70 border border-violet-200 hover:border-violet-400 text-left transition-all cursor-pointer min-w-0 min-h-[40px]"
-          >
-            <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-violet-800">
-              <span>In Negotiation</span>
-              <Handshake className="w-4 h-4 text-violet-600 shrink-0" />
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <button
+                type="button"
+                onClick={() =>
+                  navigate("/leads?tab=active&outcome=NEGOTIATION")
+                }
+                className="p-3.5 rounded-xl bg-violet-50/70 border border-violet-200 hover:border-violet-400 text-left transition-all cursor-pointer min-w-0 min-h-[40px]"
+              >
+                <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-violet-800">
+                  <span>In Negotiation</span>
+                  <Handshake className="w-4 h-4 text-violet-600 shrink-0" />
+                </div>
+                <div className="text-2xl font-extrabold text-violet-950 mt-1">
+                  {negotiationCount}
+                </div>
+                <p className="text-[11px] text-violet-700 mt-0.5">
+                  Org-wide active commercial negotiations
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  navigate("/leads?tab=rejected&closureType=DEAL_LOST")
+                }
+                className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 hover:border-amber-400 text-left transition-all cursor-pointer min-w-0 min-h-[40px]"
+              >
+                <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-amber-800">
+                  <span>Deal Lost</span>
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                </div>
+                <div className="text-2xl font-extrabold text-amber-950 mt-1">
+                  {dealLostCount}
+                </div>
+                <p className="text-[11px] text-amber-700 mt-0.5">
+                  Lost late-stage opportunities
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  navigate("/leads?tab=rejected&closureType=BOOKED_OUTER_SIDE")
+                }
+                className="p-3.5 rounded-xl bg-yellow-50/80 border border-yellow-300 hover:border-yellow-500 text-left transition-all cursor-pointer min-w-0 min-h-[40px]"
+              >
+                <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-yellow-900">
+                  <span>Booked in Outer Side</span>
+                  <XCircle className="w-4 h-4 text-yellow-700 shrink-0" />
+                </div>
+                <div className="text-2xl font-extrabold text-yellow-950 mt-1">
+                  {bookedOuterSideCount}
+                </div>
+                <p className="text-[11px] text-yellow-800 mt-0.5">
+                  Booked outside company inventory
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigate("/follow-ups/pending")}
+                className="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200 hover:border-rose-400 text-left transition-all cursor-pointer min-w-0 min-h-[40px]"
+              >
+                <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-rose-800">
+                  <span>Overdue Follow-ups</span>
+                  <Clock className="w-4 h-4 text-rose-600 shrink-0" />
+                </div>
+                <div className="text-2xl font-extrabold text-rose-950 mt-1">
+                  {overdueFollowUpCount}
+                </div>
+                <p className="text-[11px] text-rose-700 mt-0.5">
+                  Overdue scheduled follow-ups
+                </p>
+              </button>
             </div>
-            <div className="text-2xl font-extrabold text-violet-950 mt-1">{negotiationCount}</div>
-            <p className="text-[11px] text-violet-700 mt-0.5">Org-wide active commercial negotiations</p>
-          </button>
 
-          <button
-            type="button"
-            onClick={() => navigate("/leads?tab=rejected&closureType=DEAL_LOST")}
-            className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 hover:border-amber-400 text-left transition-all cursor-pointer min-w-0 min-h-[40px]"
-          >
-            <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-amber-800">
-              <span>Deal Lost</span>
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-            </div>
-            <div className="text-2xl font-extrabold text-amber-950 mt-1">{dealLostCount}</div>
-            <p className="text-[11px] text-amber-700 mt-0.5">Lost late-stage opportunities</p>
-          </button>
+            <NewLeadTable
+              title="New Leads"
+              leads={adminNewLeads}
+              isLoading={isLoadingAdminLeads}
+              error={adminLeadsError}
+              selectedPeriod={selectedPeriod}
+              onPeriodChange={handlePeriodChange}
+              onRetry={() => void fetchAdminNewLeads()}
+              onLeadClick={(lead) =>
+                navigate(`/admin/leads/${lead.id}/workflow`)
+              }
+              onFollowUpClick={(lead) => setQuickFollowUpLead(lead)}
+              onAssignLeadClick={handleOpenAssignFromNewLead}
+              onShowNotice={showNotice}
+              hideAgentFilter={false}
+              showProjectFilter={true}
+              projectOptions={projectOptions}
+              initialStageFilter={tableStageFilter}
+              onStageFilterChange={(nextStage) => {
+                setTableStageFilter(nextStage);
+                setLeadsPage(1);
+              }}
+              initialProjectFilter={tableProjectFilter}
+              onProjectFilterChange={(nextProject) => {
+                setTableProjectFilter(nextProject);
+                setLeadsPage(1);
+              }}
+              onResetServerFilters={() => {
+                setTableStageFilter("ALL");
+                setTableProjectFilter("ALL");
+                setLeadsPage(1);
+              }}
+              onExport={handleExportAdminNewLeads}
+              isExporting={isExportingAdminLeads}
+              serverPagination={{
+                page: leadsPage,
+                limit: leadsLimit,
+                total: leadsTotal,
+                totalPages: leadsTotalPages,
+                pageSizeOptions: [10, 25, 50],
+                onPageChange: (nextPage) => setLeadsPage(nextPage),
+                onPageSizeChange: (nextLimit) => {
+                  setLeadsLimit(nextLimit);
+                  setLeadsPage(1);
+                },
+              }}
+            />
 
-          <button
-            type="button"
-            onClick={() => navigate("/leads?tab=rejected&closureType=BOOKED_OUTER_SIDE")}
-            className="p-3.5 rounded-xl bg-yellow-50/80 border border-yellow-300 hover:border-yellow-500 text-left transition-all cursor-pointer min-w-0 min-h-[40px]"
-          >
-            <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-yellow-900">
-              <span>Booked in Outer Side</span>
-              <XCircle className="w-4 h-4 text-yellow-700 shrink-0" />
-            </div>
-            <div className="text-2xl font-extrabold text-yellow-950 mt-1">{bookedOuterSideCount}</div>
-            <p className="text-[11px] text-yellow-800 mt-0.5">Booked outside company inventory</p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => navigate("/follow-ups/pending")}
-            className="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200 hover:border-rose-400 text-left transition-all cursor-pointer min-w-0 min-h-[40px]"
-          >
-            <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-rose-800">
-              <span>Overdue Follow-ups</span>
-              <Clock className="w-4 h-4 text-rose-600 shrink-0" />
-            </div>
-            <div className="text-2xl font-extrabold text-rose-950 mt-1">{overdueFollowUpCount}</div>
-            <p className="text-[11px] text-rose-700 mt-0.5">Overdue scheduled follow-ups</p>
-          </button>
-        </div>
-
-        <NewLeadTable
-          title="New Leads"
-          leads={adminNewLeads}
-          isLoading={isLoadingAdminLeads}
-          error={adminLeadsError}
-          selectedPeriod={selectedPeriod}
-          onPeriodChange={handlePeriodChange}
-          onRetry={() => void fetchAdminNewLeads()}
-          onLeadClick={(lead) => navigate(`/admin/leads/${lead.id}/workflow`)}
-          onFollowUpClick={(lead) => setQuickFollowUpLead(lead)}
-          onAssignLeadClick={handleOpenAssignFromNewLead}
-          onShowNotice={showNotice}
-          hideAgentFilter={false}
-          showProjectFilter={true}
-          projectOptions={projectOptions}
-          initialStageFilter={tableStageFilter}
-          onStageFilterChange={(nextStage) => {
-            setTableStageFilter(nextStage);
-            setLeadsPage(1);
-          }}
-          initialProjectFilter={tableProjectFilter}
-          onProjectFilterChange={(nextProject) => {
-            setTableProjectFilter(nextProject);
-            setLeadsPage(1);
-          }}
-          onResetServerFilters={() => {
-            setTableStageFilter("ALL");
-            setTableProjectFilter("ALL");
-            setLeadsPage(1);
-          }}
-          onExport={handleExportAdminNewLeads}
-          isExporting={isExportingAdminLeads}
-          serverPagination={{
-            page: leadsPage,
-            limit: leadsLimit,
-            total: leadsTotal,
-            totalPages: leadsTotalPages,
-            pageSizeOptions: [10, 25, 50],
-            onPageChange: (nextPage) => setLeadsPage(nextPage),
-            onPageSizeChange: (nextLimit) => {
-              setLeadsLimit(nextLimit);
-              setLeadsPage(1);
-            },
-          }}
-        />
-
-        <SalesFollowUpManager
-          schedule={followUpSchedule}
-          isLoading={isLoading}
-          selectedPeriod={selectedPeriod}
-          viewerRole="ADMIN"
-          classificationMode="manager_activity"
-          onReassignClick={handleOpenQuickReassign}
-          onRefresh={handleRefreshAll}
-        />
-      </div>
+            <SalesFollowUpManager
+              schedule={followUpSchedule}
+              isLoading={isLoading}
+              selectedPeriod={selectedPeriod}
+              viewerRole="ADMIN"
+              classificationMode="manager_activity"
+              onReassignClick={handleOpenQuickReassign}
+              onRefresh={handleRefreshAll}
+            />
+          </div>
         </>
       )}
 
@@ -1164,62 +1242,62 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* Section 5: Quick Administration Navigation */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-            <Card
-              className="p-4 hover:border-brand-primary transition-colors cursor-pointer group"
-              onClick={() => navigate("/admin/employees")}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <div className="p-2 rounded-lg bg-blue-50 text-brand-primary">
-                  <Users className="h-5 w-5" />
-                </div>
-                <ArrowRight className="h-4 w-4 text-content-subtle group-hover:text-brand-primary group-hover:translate-x-1 transition-all" />
-              </div>
-              <h4 className="text-sm font-bold text-content-primary mb-1">
-                Employee Management
-              </h4>
-              <p className="text-xs text-content-muted">
-                Provision Managers, Team Leaders, and Sales Agents, edit details,
-                assign supervisors, and manage access.
-              </p>
-            </Card>
+        <Card
+          className="p-4 hover:border-brand-primary transition-colors cursor-pointer group"
+          onClick={() => navigate("/admin/employees")}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <div className="p-2 rounded-lg bg-blue-50 text-brand-primary">
+              <Users className="h-5 w-5" />
+            </div>
+            <ArrowRight className="h-4 w-4 text-content-subtle group-hover:text-brand-primary group-hover:translate-x-1 transition-all" />
+          </div>
+          <h4 className="text-sm font-bold text-content-primary mb-1">
+            Employee Management
+          </h4>
+          <p className="text-xs text-content-muted">
+            Provision Managers, Team Leaders, and Sales Agents, edit details,
+            assign supervisors, and manage access.
+          </p>
+        </Card>
 
-            <Card
-              className="p-4 hover:border-brand-primary transition-colors cursor-pointer group"
-              onClick={() => navigate("/leads")}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600">
-                  <Filter className="h-5 w-5" />
-                </div>
-                <ArrowRight className="h-4 w-4 text-content-subtle group-hover:text-indigo-600 group-hover:translate-x-1 transition-all" />
-              </div>
-              <h4 className="text-sm font-bold text-content-primary mb-1">
-                Leads & Enquiries
-              </h4>
-              <p className="text-xs text-content-muted">
-                Inspect organization-wide active leads, follow-up outcomes,
-                assigned agents, and scheduled callbacks.
-              </p>
-            </Card>
+        <Card
+          className="p-4 hover:border-brand-primary transition-colors cursor-pointer group"
+          onClick={() => navigate("/leads")}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600">
+              <Filter className="h-5 w-5" />
+            </div>
+            <ArrowRight className="h-4 w-4 text-content-subtle group-hover:text-indigo-600 group-hover:translate-x-1 transition-all" />
+          </div>
+          <h4 className="text-sm font-bold text-content-primary mb-1">
+            Leads & Enquiries
+          </h4>
+          <p className="text-xs text-content-muted">
+            Inspect organization-wide active leads, follow-up outcomes, assigned
+            agents, and scheduled callbacks.
+          </p>
+        </Card>
 
-            <Card
-              className="p-4 hover:border-brand-primary transition-colors cursor-pointer group"
-              onClick={() => navigate("/sales/completed-deals")}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <div className="p-2 rounded-lg bg-emerald-50 text-emerald-600">
-                  <CheckCircle2 className="h-5 w-5" />
-                </div>
-                <ArrowRight className="h-4 w-4 text-content-subtle group-hover:text-emerald-600 group-hover:translate-x-1 transition-all" />
-              </div>
-              <h4 className="text-sm font-bold text-content-primary mb-1">
-                Completed Deals
-              </h4>
-              <p className="text-xs text-content-muted">
-                Review all confirmed transactions across the organization with
-                unit sizes and final deal pricing.
-              </p>
-            </Card>
+        <Card
+          className="p-4 hover:border-brand-primary transition-colors cursor-pointer group"
+          onClick={() => navigate("/sales/completed-deals")}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <div className="p-2 rounded-lg bg-emerald-50 text-emerald-600">
+              <CheckCircle2 className="h-5 w-5" />
+            </div>
+            <ArrowRight className="h-4 w-4 text-content-subtle group-hover:text-emerald-600 group-hover:translate-x-1 transition-all" />
+          </div>
+          <h4 className="text-sm font-bold text-content-primary mb-1">
+            Completed Deals
+          </h4>
+          <p className="text-xs text-content-muted">
+            Review all confirmed transactions across the organization with unit
+            sizes and final deal pricing.
+          </p>
+        </Card>
       </div>
 
       {/* New Enquiry Modal */}
