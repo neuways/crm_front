@@ -966,7 +966,7 @@ export const AdminDashboardPage: React.FC = () => {
                   </div>
                 </div>
                 <h4 className="text-xs font-bold text-content-primary mb-1">
-                  01. Follow-up
+                  Follow-up
                 </h4>
                 <div className="text-2xl font-black text-brand-primary mb-1">
                   {stageFollowUp}
@@ -1000,7 +1000,7 @@ export const AdminDashboardPage: React.FC = () => {
                   </div>
                 </div>
                 <h4 className="text-xs font-bold text-content-primary mb-1">
-                  02. Meeting Plan
+                  Meeting Plan
                 </h4>
                 <div className="text-2xl font-black text-purple-700 mb-1">
                   {stageMeetingPlan}
@@ -1036,7 +1036,7 @@ export const AdminDashboardPage: React.FC = () => {
                   </div>
                 </div>
                 <h4 className="text-xs font-bold text-content-primary mb-1">
-                  03. Site Visit Plan
+                  Site Visit Plan
                 </h4>
                 <div className="text-2xl font-black text-amber-700 mb-1">
                   {stageSiteVisitPlan}
@@ -1071,7 +1071,7 @@ export const AdminDashboardPage: React.FC = () => {
                   </div>
                 </div>
                 <h4 className="text-xs font-bold text-content-primary mb-1">
-                  04. Deal Done
+                  Deal Done
                 </h4>
                 <div className="text-2xl font-black text-emerald-700 mb-1">
                   {stageDealDone}

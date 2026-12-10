@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useOutletContext, useNavigate } from 'react-router-dom';
 import {
   Copy,
@@ -40,6 +40,9 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
   const outlet = useOutletContext<OutletContextType | null>();
   const currentUser = propUser || outlet?.currentUser;
   const navigate = useNavigate();
+
+  const [reopeningId, setReopeningId] = useState<string | null>(null);
+  const reopenLock = useRef(false);
 
   const [records, setRecords] = useState<DuplicateRecordItem[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
@@ -99,6 +102,51 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
     fetchDuplicates(page);
   }, [fetchDuplicates, page]);
 
+  // Requires the new enquiryService method and backend endpoint.
+  const handleReopenDuplicate = async (item: DuplicateRecordItem) => {
+    if (reopenLock.current) return;
+    if (!window.confirm(`Create a new lead for ${item.attemptedLead.name}?`)) return;
+    reopenLock.current = true;
+    setReopeningId(item.id);
+    setError(null);
+    try {
+      const response = await enquiryService.reopenDuplicateAsNewLead({ duplicateId: item.id });
+      if (!response.success || !response.data?.id) {
+        throw new Error(response.message || 'Failed to create new lead.');
+      }
+      navigate(`/sales/leads/${response.data.id}/workflow`);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to create new lead.');
+    } finally {
+      reopenLock.current = false;
+      setReopeningId(null);
+    }
+  };
+
+  const renderActions = (item: DuplicateRecordItem) => (
+    <div className="flex flex-col items-stretch gap-1.5">
+      <button
+        type="button"
+        onClick={() => handleReopenDuplicate(item)}
+        disabled={reopeningId !== null}
+        className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+      >
+        {reopeningId === item.id ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+        {reopeningId === item.id ? 'Creating Lead...' : 'Reopen as New Lead'}
+      </button>
+      {item.previousEnquiry.id && (
+        <button
+          type="button"
+          onClick={() => navigate(`/sales/leads/${item.previousEnquiry.id}/workflow`)}
+          className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-brand-primary hover:bg-surface-subtle border border-edge rounded-lg transition-colors whitespace-nowrap"
+        >
+          <ExternalLink className="w-3 h-3" />
+          View Existing Lead
+        </button>
+      )}
+    </div>
+  );
+
   const getScopeDescription = () => {
     if (currentUser?.role === 'ADMIN') {
       return 'Company-wide duplicate records across all teams, including manual entries and bulk uploads.';
@@ -127,7 +175,7 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
       return (
         <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
           <CheckCircle2 className="w-3 h-3" />
-          <span>Deal Done (Can Reopen)</span>
+          <span>Deal Done</span>
         </span>
       );
     }
@@ -135,7 +183,7 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
       return (
         <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
           <RotateCcw className="w-3 h-3" />
-          <span>Rejected (Can Reopen)</span>
+          <span>Rejected</span>
         </span>
       );
     }
@@ -295,7 +343,7 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
             <div className="md:hidden p-4 flex flex-col gap-3 bg-surface-subtle/20">
               {records.map((item) => {
                 const isBulk = item.source === 'Bulk Upload' || Boolean(item.importId);
-                const canReopen = item.previousEnquiry.isDealDone || item.previousEnquiry.isRejected;
+
 
                 return (
                   <div
@@ -363,30 +411,7 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
                       </div>
                     </div>
 
-                    {(item.previousEnquiry.id || canReopen) && (
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        {item.previousEnquiry.id && (
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/sales/leads/${item.previousEnquiry.id}/workflow`)}
-                            className="min-h-[40px] flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-brand-primary hover:bg-surface-subtle border border-edge rounded-lg transition-colors cursor-pointer"
-                          >
-                            <span>View Lead</span>
-                            <ExternalLink className="w-3 h-3" />
-                          </button>
-                        )}
-                        {canReopen && item.previousEnquiry.id && (
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/sales/leads/${item.previousEnquiry.id}/workflow?action=reopen`)}
-                            className="min-h-[40px] flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors cursor-pointer"
-                          >
-                            <RotateCcw className="w-3 h-3" />
-                            <span>Reopen</span>
-                          </button>
-                        )}
-                      </div>
-                    )}
+                    <div className="pt-1">{renderActions(item)}</div>
                   </div>
                 );
               })}
@@ -396,6 +421,7 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
             <table className="w-full text-left text-xs">
               <thead className="bg-surface-subtle border-b border-edge text-[11px] font-bold uppercase tracking-wider text-content-secondary">
                 <tr>
+                  <th className="py-3 px-4 whitespace-nowrap">Actions</th>
                   <th className="py-3 px-4">Detection Date</th>
                   <th className="py-3 px-4">Attempted Lead Details</th>
                   <th className="py-3 px-4">Duplicate Reference</th>
@@ -403,16 +429,20 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
                   <th className="py-3 px-4">Existing / Previous Lead Record</th>
                   <th className="py-3 px-4">Lead Owner</th>
                   <th className="py-3 px-4">Review Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-edge">
                 {records.map((item) => {
                   const isBulk = item.source === 'Bulk Upload' || (item as any).importId;
-                  const canReopen = item.previousEnquiry.isDealDone || item.previousEnquiry.isRejected;
+
 
                   return (
                     <tr key={item.id} className="hover:bg-surface-subtle/50 transition-colors">
+                      {/* Actions - First Column */}
+                      <td className="py-3 px-4 min-w-[190px] align-top">
+                        {renderActions(item)}
+                      </td>
+
                       {/* Detection Date */}
                       <td className="py-3 px-4 whitespace-nowrap text-content-muted text-[11px]">
                         <div className="flex items-center gap-1.5">
@@ -524,33 +554,7 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
                         )}
                       </td>
 
-                      {/* Actions */}
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {item.previousEnquiry.id && (
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/sales/leads/${item.previousEnquiry.id}/workflow`)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-brand-primary hover:bg-surface-subtle border border-edge rounded-lg transition-colors cursor-pointer"
-                              title="Open Lead Workflow"
-                            >
-                              <span>View Lead</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </button>
-                          )}
-                          {canReopen && item.previousEnquiry.id && (
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/sales/leads/${item.previousEnquiry.id}/workflow?action=reopen`)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors cursor-pointer"
-                              title="Reopen Closed Lead with Historical Continuity"
-                            >
-                              <RotateCcw className="w-3 h-3" />
-                              <span>Reopen</span>
-                            </button>
-                          )}
-                        </div>
-                      </td>
+
                     </tr>
                   );
                 })}

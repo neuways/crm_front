@@ -29,7 +29,7 @@ import {
   EnableDoNotContactInput,
   RevokeDoNotContactInput,
   DncDetails,
-  DashboardDatePeriod
+  DashboardDatePeriod,
 } from "../types/enquiry.types.js";
 
 export interface GetEnquiriesResponseData {
@@ -44,7 +44,7 @@ export class EnquiryService {
    * Handles duplicate detection (HTTP 409 Conflict) and input validation (HTTP 400).
    */
   async createEnquiry(
-    input: CreateEnquiryInput
+    input: CreateEnquiryInput,
   ): Promise<ApiResponse<CreateEnquiryData>> {
     return api.post<CreateEnquiryData, CreateEnquiryInput>("/enquiries", input);
   }
@@ -54,11 +54,11 @@ export class EnquiryService {
    */
   async updateEnquiry(
     enquiryId: string,
-    input: UpdateEnquiryInput
+    input: UpdateEnquiryInput,
   ): Promise<ApiResponse<{ enquiry: IEnquiry }>> {
     return api.patch<{ enquiry: IEnquiry }, UpdateEnquiryInput>(
       `/enquiries/${enquiryId}`,
-      input
+      input,
     );
   }
 
@@ -106,7 +106,10 @@ export class EnquiryService {
       searchParams.set("currentStage", params.currentStage);
     }
     if (params?.excludeCompletedDeals !== undefined) {
-      searchParams.set("excludeCompletedDeals", params.excludeCompletedDeals.toString());
+      searchParams.set(
+        "excludeCompletedDeals",
+        params.excludeCompletedDeals.toString(),
+      );
     }
     if (params?.completedDeals !== undefined) {
       searchParams.set("completedDeals", params.completedDeals.toString());
@@ -189,15 +192,24 @@ export class EnquiryService {
    * Real-time global CRM search across leads by customer name, mobile, and project name.
    * Scoped by role: Sales sees own leads, Manager sees team leads, Admin sees organization-wide.
    */
-  async searchLeads(query: string, limit: number = 8): Promise<ApiResponse<GetEnquiriesResponseData>> {
+  async searchLeads(
+    query: string,
+    limit: number = 8,
+  ): Promise<ApiResponse<GetEnquiriesResponseData>> {
     const trimmed = query.trim();
     if (!trimmed) {
       return {
         success: true,
         data: {
           enquiries: [],
-          pagination: { total: 0, page: 1, limit, totalPages: 0, hasMore: false }
-        }
+          pagination: {
+            total: 0,
+            page: 1,
+            limit,
+            totalPages: 0,
+            hasMore: false,
+          },
+        },
       };
     }
     return this.getEnquiries({
@@ -212,19 +224,24 @@ export class EnquiryService {
    */
   async createFollowUp(
     enquiryId: string,
-    input: CreateFollowUpPayload
+    input: CreateFollowUpPayload,
   ): Promise<ApiResponse<any>> {
-    const res = await api.post<any, CreateFollowUpPayload>(`/enquiries/${enquiryId}/follow-ups`, input);
-    if (res.success && typeof window !== 'undefined') {
+    const res = await api.post<any, CreateFollowUpPayload>(
+      `/enquiries/${enquiryId}/follow-ups`,
+      input,
+    );
+    if (res.success && typeof window !== "undefined") {
       try {
         window.localStorage?.setItem(
-          'nueways:followup-qualification-sync',
-          JSON.stringify({ enquiryId, ts: Date.now() })
+          "nueways:followup-qualification-sync",
+          JSON.stringify({ enquiryId, ts: Date.now() }),
         );
       } catch {
         // Ignore storage errors
       }
-      window.dispatchEvent(new CustomEvent('nueways:followup-updated', { detail: { enquiryId } }));
+      window.dispatchEvent(
+        new CustomEvent("nueways:followup-updated", { detail: { enquiryId } }),
+      );
     }
     return res;
   }
@@ -232,7 +249,9 @@ export class EnquiryService {
   /**
    * Retrieves all recorded follow-ups for an enquiry.
    */
-  async getFollowUps(enquiryId: string): Promise<ApiResponse<{ followUps: any[] }>> {
+  async getFollowUps(
+    enquiryId: string,
+  ): Promise<ApiResponse<{ followUps: any[] }>> {
     return api.get<{ followUps: any[] }>(`/enquiries/${enquiryId}/follow-ups`);
   }
 
@@ -243,12 +262,12 @@ export class EnquiryService {
   async updateTaskStatus(
     enquiryId: string,
     taskId: string,
-    input: UpdateTaskStatusPayload
+    input: UpdateTaskStatusPayload,
   ): Promise<ApiResponse<{ task: IFollowUpTaskClient; activity: any }>> {
-    return api.patch<{ task: IFollowUpTaskClient; activity: any }, UpdateTaskStatusPayload>(
-      `/enquiries/${enquiryId}/follow-ups/${taskId}/status`,
-      input
-    );
+    return api.patch<
+      { task: IFollowUpTaskClient; activity: any },
+      UpdateTaskStatusPayload
+    >(`/enquiries/${enquiryId}/follow-ups/${taskId}/status`, input);
   }
 
   /**
@@ -257,8 +276,12 @@ export class EnquiryService {
   async getDashboardSummary(params?: {
     period?: DashboardDatePeriod;
   }): Promise<ApiResponse<ClientDashboardSummaryData>> {
-    const qs = params?.period ? `?period=${encodeURIComponent(params.period)}` : "";
-    return api.get<ClientDashboardSummaryData>(`/enquiries/dashboard-summary${qs}`);
+    const qs = params?.period
+      ? `?period=${encodeURIComponent(params.period)}`
+      : "";
+    return api.get<ClientDashboardSummaryData>(
+      `/enquiries/dashboard-summary${qs}`,
+    );
   }
 
   /**
@@ -269,28 +292,32 @@ export class EnquiryService {
     stageCategory?: import("../types/enquiry.types.js").FollowUpStageCategory;
     stageKey?: import("../types/enquiry.types.js").FollowUpSevenStageKey;
     outcomeStageKey?: import("../types/enquiry.types.js").FollowUpTenCategoryKey;
-    stageMode?: 'categories';
+    stageMode?: "categories";
     activityKey?: import("../types/enquiry.types.js").FutureFollowUpActivityKey;
     countsOnly?: boolean;
     includeQualification?: boolean;
-    classificationMode?: 'default' | 'manager_activity' | 'activity';
+    classificationMode?: "default" | "manager_activity" | "activity";
     period?: DashboardDatePeriod;
-  }): Promise<ApiResponse<import("../types/enquiry.types.js").SalesFollowUpScheduleData>> {
+  }): Promise<
+    ApiResponse<import("../types/enquiry.types.js").SalesFollowUpScheduleData>
+  > {
     const q = new URLSearchParams();
     if (params?.bucket) q.append("bucket", params.bucket);
     if (params?.stageCategory) q.append("stageCategory", params.stageCategory);
     if (params?.stageKey) q.append("stageKey", params.stageKey);
-    if (params?.outcomeStageKey) q.append("outcomeStageKey", params.outcomeStageKey);
+    if (params?.outcomeStageKey)
+      q.append("outcomeStageKey", params.outcomeStageKey);
     if (params?.stageMode) q.append("stageMode", params.stageMode);
     if (params?.activityKey) q.append("activityKey", params.activityKey);
     if (params?.countsOnly) q.append("countsOnly", "true");
     if (params?.includeQualification) q.append("includeQualification", "true");
-    if (params?.classificationMode) q.append("classificationMode", params.classificationMode);
+    if (params?.classificationMode)
+      q.append("classificationMode", params.classificationMode);
     if (params?.period) q.append("period", params.period);
     const qs = q.toString();
-    return api.get<import("../types/enquiry.types.js").SalesFollowUpScheduleData>(
-      `/enquiries/follow-ups/schedule${qs ? `?${qs}` : ""}`
-    );
+    return api.get<
+      import("../types/enquiry.types.js").SalesFollowUpScheduleData
+    >(`/enquiries/follow-ups/schedule${qs ? `?${qs}` : ""}`);
   }
 
   /**
@@ -308,15 +335,22 @@ export class EnquiryService {
   /**
    * Retrieves single enquiry details with latest stage, saved plans, and assigned info.
    */
-  async getEnquiryById(enquiryId: string): Promise<ApiResponse<{ enquiry: IEnquiry }>> {
+  async getEnquiryById(
+    enquiryId: string,
+  ): Promise<ApiResponse<{ enquiry: IEnquiry }>> {
     return api.get<{ enquiry: IEnquiry }>(`/enquiries/${enquiryId}`);
   }
 
   /**
    * Retrieves list of active managers for workflow meeting & site visit assignment.
    */
-  async getActiveManagers(): Promise<ApiResponse<{ managers: ActiveManagerSummary[] }>> {
-    return api.get<{ managers: ActiveManagerSummary[] }>("/enquiries/managers", { cacheTtlMs: 30_000 });
+  async getActiveManagers(): Promise<
+    ApiResponse<{ managers: ActiveManagerSummary[] }>
+  > {
+    return api.get<{ managers: ActiveManagerSummary[] }>(
+      "/enquiries/managers",
+      { cacheTtlMs: 30_000 },
+    );
   }
 
   /**
@@ -324,22 +358,24 @@ export class EnquiryService {
    */
   async saveWorkflowStep(
     enquiryId: string,
-    input: WorkflowStepInput
+    input: WorkflowStepInput,
   ): Promise<ApiResponse<{ enquiry: IEnquiry; activity?: any }>> {
-    const res = await api.patch<{ enquiry: IEnquiry; activity?: any }, WorkflowStepInput>(
-      `/enquiries/${enquiryId}/workflow`,
-      input
-    );
-    if (res.success && typeof window !== 'undefined') {
+    const res = await api.patch<
+      { enquiry: IEnquiry; activity?: any },
+      WorkflowStepInput
+    >(`/enquiries/${enquiryId}/workflow`, input);
+    if (res.success && typeof window !== "undefined") {
       try {
         window.localStorage?.setItem(
-          'nueways:followup-qualification-sync',
-          JSON.stringify({ enquiryId, ts: Date.now() })
+          "nueways:followup-qualification-sync",
+          JSON.stringify({ enquiryId, ts: Date.now() }),
         );
       } catch {
         // Ignore storage errors
       }
-      window.dispatchEvent(new CustomEvent('nueways:followup-updated', { detail: { enquiryId } }));
+      window.dispatchEvent(
+        new CustomEvent("nueways:followup-updated", { detail: { enquiryId } }),
+      );
     }
     return res;
   }
@@ -350,12 +386,12 @@ export class EnquiryService {
    */
   async cancelMeetingPlan(
     enquiryId: string,
-    cancellationReason: string
+    cancellationReason: string,
   ): Promise<ApiResponse<{ enquiry: IEnquiry; activity?: any }>> {
-    return api.patch<{ enquiry: IEnquiry; activity?: any }, { cancellationReason: string }>(
-      `/enquiries/${enquiryId}/meeting/cancel`,
-      { cancellationReason }
-    );
+    return api.patch<
+      { enquiry: IEnquiry; activity?: any },
+      { cancellationReason: string }
+    >(`/enquiries/${enquiryId}/meeting/cancel`, { cancellationReason });
   }
 
   /**
@@ -364,12 +400,12 @@ export class EnquiryService {
    */
   async cancelSiteVisitPlan(
     enquiryId: string,
-    cancellationReason: string
+    cancellationReason: string,
   ): Promise<ApiResponse<{ enquiry: IEnquiry; activity?: any }>> {
-    return api.patch<{ enquiry: IEnquiry; activity?: any }, { cancellationReason: string }>(
-      `/enquiries/${enquiryId}/site-visit/cancel`,
-      { cancellationReason }
-    );
+    return api.patch<
+      { enquiry: IEnquiry; activity?: any },
+      { cancellationReason: string }
+    >(`/enquiries/${enquiryId}/site-visit/cancel`, { cancellationReason });
   }
 
   /**
@@ -377,12 +413,12 @@ export class EnquiryService {
    */
   async changeStatus(
     enquiryId: string,
-    input: { status: 'ACTIVE' | 'CLOSED'; reason?: string }
+    input: { status: "ACTIVE" | "CLOSED"; reason?: string },
   ): Promise<ApiResponse<{ enquiry: IEnquiry; statusChanged: boolean }>> {
-    return api.patch<{ enquiry: IEnquiry; statusChanged: boolean }, { status: 'ACTIVE' | 'CLOSED'; reason?: string }>(
-      `/enquiries/${enquiryId}/status`,
-      input
-    );
+    return api.patch<
+      { enquiry: IEnquiry; statusChanged: boolean },
+      { status: "ACTIVE" | "CLOSED"; reason?: string }
+    >(`/enquiries/${enquiryId}/status`, input);
   }
 
   /**
@@ -390,12 +426,12 @@ export class EnquiryService {
    */
   async rejectLead(
     enquiryId: string,
-    input: { reason: string; remarks?: string }
+    input: { reason: string; remarks?: string },
   ): Promise<ApiResponse<{ enquiry: IEnquiry; activity?: any }>> {
-    return api.patch<{ enquiry: IEnquiry; activity?: any }, { reason: string; remarks?: string }>(
-      `/enquiries/${enquiryId}/reject`,
-      input
-    );
+    return api.patch<
+      { enquiry: IEnquiry; activity?: any },
+      { reason: string; remarks?: string }
+    >(`/enquiries/${enquiryId}/reject`, input);
   }
 
   /**
@@ -403,11 +439,11 @@ export class EnquiryService {
    */
   async markDealLost(
     enquiryId: string,
-    input: DealLostInput
+    input: DealLostInput,
   ): Promise<ApiResponse<{ enquiry: IEnquiry; activity?: any }>> {
     return api.patch<{ enquiry: IEnquiry; activity?: any }, DealLostInput>(
       `/enquiries/${enquiryId}/deal-lost`,
-      input
+      input,
     );
   }
 
@@ -416,12 +452,12 @@ export class EnquiryService {
    */
   async qualifyLead(
     enquiryId: string,
-    input: QualifyLeadInput
+    input: QualifyLeadInput,
   ): Promise<ApiResponse<{ enquiry: IEnquiry; qualification: any }>> {
-    return api.patch<{ enquiry: IEnquiry; qualification: any }, QualifyLeadInput>(
-      `/enquiries/${enquiryId}/qualification`,
-      input
-    );
+    return api.patch<
+      { enquiry: IEnquiry; qualification: any },
+      QualifyLeadInput
+    >(`/enquiries/${enquiryId}/qualification`, input);
   }
 
   /**
@@ -438,7 +474,9 @@ export class EnquiryService {
     if (params?.search) searchParams.set("search", params.search);
 
     const query = searchParams.toString() ? `?${searchParams.toString()}` : "";
-    return api.get<{ deals: IEnquiry[]; pagination: PaginationMeta }>(`/enquiries/completed-deals${query}`);
+    return api.get<{ deals: IEnquiry[]; pagination: PaginationMeta }>(
+      `/enquiries/completed-deals${query}`,
+    );
   }
 
   /**
@@ -447,7 +485,7 @@ export class EnquiryService {
    */
   async addRemark(
     id: string,
-    payload: { remark: string; confirmContactDetails?: boolean }
+    payload: { remark: string; confirmContactDetails?: boolean },
   ): Promise<
     ApiResponse<{ activity?: any; detectedTypes?: ("MOBILE" | "EMAIL")[] }> & {
       requiresConfirmation?: boolean;
@@ -461,10 +499,10 @@ export class EnquiryService {
     const detectedTypes = (res.data as any)?.detectedTypes;
     const requiresConfirmation = Boolean(
       (res as any).requiresConfirmation ||
-        res.error === "Contact Details Detected" ||
-        (res.statusCode === 400 &&
-          Array.isArray(detectedTypes) &&
-          detectedTypes.length > 0)
+      res.error === "Contact Details Detected" ||
+      (res.statusCode === 400 &&
+        Array.isArray(detectedTypes) &&
+        detectedTypes.length > 0),
     );
 
     if (requiresConfirmation) {
@@ -482,14 +520,14 @@ export class EnquiryService {
    */
   async getActivities(
     enquiryId: string,
-    params?: { page?: number; limit?: number }
+    params?: { page?: number; limit?: number },
   ): Promise<ApiResponse<{ activities: any[]; pagination?: PaginationMeta }>> {
     const searchParams = new URLSearchParams();
     if (params?.page) searchParams.set("page", params.page.toString());
     if (params?.limit) searchParams.set("limit", params.limit.toString());
     const query = searchParams.toString() ? `?${searchParams.toString()}` : "";
     return api.get<{ activities: any[]; pagination?: PaginationMeta }>(
-      `/enquiries/${enquiryId}/activities${query}`
+      `/enquiries/${enquiryId}/activities${query}`,
     );
   }
 
@@ -499,17 +537,25 @@ export class EnquiryService {
   async assignLead(
     enquiryId: string,
     assignedTo: string,
-    options?: { reason?: string }
+    options?: { reason?: string },
   ): Promise<ApiResponse<{ enquiry: IEnquiry }>> {
     return api.patch<
       { enquiry: IEnquiry },
-      { assignedTo: string; assignedToId: string; reason?: string; reassignmentReason?: string }
+      {
+        assignedTo: string;
+        assignedToId: string;
+        reason?: string;
+        reassignmentReason?: string;
+      }
     >(`/enquiries/${enquiryId}/assign`, {
       assignedTo,
       assignedToId: assignedTo,
       ...(options?.reason?.trim()
-        ? { reason: options.reason.trim(), reassignmentReason: options.reason.trim() }
-        : {})
+        ? {
+            reason: options.reason.trim(),
+            reassignmentReason: options.reason.trim(),
+          }
+        : {}),
     });
   }
 
@@ -518,13 +564,22 @@ export class EnquiryService {
    */
   async bulkAssignLeads(
     enquiryIds: string[],
-    config: { assignedToId?: string; method?: 'MANUAL' | 'ROUND_ROBIN' }
-  ): Promise<ApiResponse<{ assignedCount: number; failedCount: number; message: string; errors?: any[] }>> {
+    config: { assignedToId?: string; method?: "MANUAL" | "ROUND_ROBIN" },
+  ): Promise<
+    ApiResponse<{
+      assignedCount: number;
+      failedCount: number;
+      message: string;
+      errors?: any[];
+    }>
+  > {
     const resolvedAgentId = config.assignedToId?.trim() || undefined;
-    return api.post<any, any>('/enquiries/bulk-assign', {
+    return api.post<any, any>("/enquiries/bulk-assign", {
       enquiryIds,
-      ...(resolvedAgentId ? { assignedTo: resolvedAgentId, assignedToId: resolvedAgentId } : {}),
-      method: config.method || 'MANUAL'
+      ...(resolvedAgentId
+        ? { assignedTo: resolvedAgentId, assignedToId: resolvedAgentId }
+        : {}),
+      method: config.method || "MANUAL",
     });
   }
 
@@ -534,7 +589,9 @@ export class EnquiryService {
   async getTeamPerformance(params?: {
     period?: DashboardDatePeriod;
   }): Promise<ApiResponse<{ team: TeamMemberPerformance[] }>> {
-    const qs = params?.period ? `?period=${encodeURIComponent(params.period)}` : "";
+    const qs = params?.period
+      ? `?period=${encodeURIComponent(params.period)}`
+      : "";
     return api.get<{ team: TeamMemberPerformance[] }>(`/enquiries/team${qs}`);
   }
 
@@ -590,10 +647,12 @@ export class EnquiryService {
     period?: DashboardDatePeriod;
     page?: number;
     limit?: number;
-  }): Promise<ApiResponse<import("../types/enquiry.types").AgentWorkloadRecordsData>> {
+  }): Promise<
+    ApiResponse<import("../types/enquiry.types").AgentWorkloadRecordsData>
+  > {
     const qs = this.buildWorkloadRecordsQuery(params);
     return api.get<import("../types/enquiry.types").AgentWorkloadRecordsData>(
-      `/enquiries/team/workload-records?${qs}`
+      `/enquiries/team/workload-records?${qs}`,
     );
   }
 
@@ -616,19 +675,29 @@ export class EnquiryService {
       period?: DashboardDatePeriod;
       page?: number;
       limit?: number;
-    }
-  ): Promise<ApiResponse<import("../types/enquiry.types").AgentWorkloadRecordsData>> {
+    },
+  ): Promise<
+    ApiResponse<import("../types/enquiry.types").AgentWorkloadRecordsData>
+  > {
     const qs = this.buildWorkloadRecordsQuery(params);
     return api.get<import("../types/enquiry.types").AgentWorkloadRecordsData>(
-      `/enquiries/team/${encodeURIComponent(agentId)}/workload-records?${qs}`
+      `/enquiries/team/${encodeURIComponent(agentId)}/workload-records?${qs}`,
     );
   }
 
   /**
    * Retrieves team roster and eligible sales agents for Manager / Admin: GET /api/v1/enquiries/team/roster
    */
-  async getTeamRoster(): Promise<ApiResponse<{ agents: EligibleAgentSummary[]; teamLeaders?: EligibleAgentSummary[] }>> {
-    return api.get<{ agents: EligibleAgentSummary[]; teamLeaders?: EligibleAgentSummary[] }>("/enquiries/team/roster", { cacheTtlMs: 30_000 });
+  async getTeamRoster(): Promise<
+    ApiResponse<{
+      agents: EligibleAgentSummary[];
+      teamLeaders?: EligibleAgentSummary[];
+    }>
+  > {
+    return api.get<{
+      agents: EligibleAgentSummary[];
+      teamLeaders?: EligibleAgentSummary[];
+    }>("/enquiries/team/roster", { cacheTtlMs: 30_000 });
   }
 
   /**
@@ -638,14 +707,26 @@ export class EnquiryService {
   async assignAgentToTeam(
     agentId: string,
     initialLeadIds?: string[],
-    supervisorId?: string
-  ): Promise<ApiResponse<{ agent: EligibleAgentSummary; assignedLeadsCount?: number; failedLeadsCount?: number }>> {
+    supervisorId?: string,
+  ): Promise<
+    ApiResponse<{
+      agent: EligibleAgentSummary;
+      assignedLeadsCount?: number;
+      failedLeadsCount?: number;
+    }>
+  > {
     return api.post<
-      { agent: EligibleAgentSummary; assignedLeadsCount?: number; failedLeadsCount?: number },
+      {
+        agent: EligibleAgentSummary;
+        assignedLeadsCount?: number;
+        failedLeadsCount?: number;
+      },
       { agentId: string; initialLeadIds?: string[]; supervisorId?: string }
     >("/enquiries/team/assign", {
       agentId,
-      ...(initialLeadIds && initialLeadIds.length > 0 ? { initialLeadIds } : {}),
+      ...(initialLeadIds && initialLeadIds.length > 0
+        ? { initialLeadIds }
+        : {}),
       ...(supervisorId ? { supervisorId } : {}),
     });
   }
@@ -653,11 +734,14 @@ export class EnquiryService {
   /**
    * Activates or deactivates team membership for an agent: PATCH /api/v1/enquiries/team/members/:agentId/status
    */
-  async updateTeamMemberStatus(agentId: string, isTeamActive: boolean): Promise<ApiResponse<{ agent: EligibleAgentSummary }>> {
-    return api.patch<{ agent: EligibleAgentSummary }, { isTeamActive: boolean }>(
-      `/enquiries/team/members/${agentId}/status`,
-      { isTeamActive }
-    );
+  async updateTeamMemberStatus(
+    agentId: string,
+    isTeamActive: boolean,
+  ): Promise<ApiResponse<{ agent: EligibleAgentSummary }>> {
+    return api.patch<
+      { agent: EligibleAgentSummary },
+      { isTeamActive: boolean }
+    >(`/enquiries/team/members/${agentId}/status`, { isTeamActive });
   }
 
   /**
@@ -667,12 +751,17 @@ export class EnquiryService {
    */
   async removeTeamMember(
     agentId: string,
-    payload?: { reassignToAgentId?: string | null; reason?: string }
-  ): Promise<ApiResponse<import("../types/enquiry.types").RemoveTeamMemberResponse>> {
+    payload?: { reassignToAgentId?: string | null; reason?: string },
+  ): Promise<
+    ApiResponse<import("../types/enquiry.types").RemoveTeamMemberResponse>
+  > {
     return api.post<
       import("../types/enquiry.types").RemoveTeamMemberResponse,
       { reassignToAgentId?: string | null; reason?: string }
-    >(`/enquiries/team/members/${encodeURIComponent(agentId)}/remove`, payload || {});
+    >(
+      `/enquiries/team/members/${encodeURIComponent(agentId)}/remove`,
+      payload || {},
+    );
   }
 
   /**
@@ -697,31 +786,51 @@ export class EnquiryService {
     if (params?.page) searchParams.set("page", params.page.toString());
     if (params?.limit) searchParams.set("limit", params.limit.toString());
     if (params?.search) searchParams.set("search", params.search);
-    if (params?.matchReason && params.matchReason !== 'ALL') searchParams.set("matchReason", params.matchReason);
-    if (params?.includeBulk !== undefined) searchParams.set("includeBulk", params.includeBulk.toString());
+    if (params?.matchReason && params.matchReason !== "ALL")
+      searchParams.set("matchReason", params.matchReason);
+    if (params?.includeBulk !== undefined)
+      searchParams.set("includeBulk", params.includeBulk.toString());
     if (params?.source) searchParams.set("source", params.source);
 
-    return api.get<GetDuplicateRecordsResult>(`/enquiries/duplicates?${searchParams.toString()}`);
+    return api.get<GetDuplicateRecordsResult>(
+      `/enquiries/duplicates?${searchParams.toString()}`,
+    );
   }
 
+  async reopenDuplicateAsNewLead(input: {
+    duplicateId: string;
+  }): Promise<ApiResponse<{ id: string; status: "ACTIVE" }>> {
+    return api.post<{ id: string; status: "ACTIVE" }, { duplicateId: string }>(
+      "/enquiries/duplicates/reopen",
+      input,
+    );
+  }
   /**
    * Retrieves quick total duplicate count scoped by role.
    */
-  async getDuplicateCount(params?: { includeBulk?: boolean; source?: string }): Promise<number> {
+  async getDuplicateCount(params?: {
+    includeBulk?: boolean;
+    source?: string;
+  }): Promise<number> {
     try {
       const searchParams = new URLSearchParams();
-      if (params?.includeBulk !== undefined) searchParams.set("includeBulk", params.includeBulk.toString());
+      if (params?.includeBulk !== undefined)
+        searchParams.set("includeBulk", params.includeBulk.toString());
       if (params?.source) searchParams.set("source", params.source);
-      const queryStr = searchParams.toString() ? `?${searchParams.toString()}` : '';
-      const res = await api.get<{ totalCount: number }>(`/enquiries/duplicates/count${queryStr}`);
+      const queryStr = searchParams.toString()
+        ? `?${searchParams.toString()}`
+        : "";
+      const res = await api.get<{ totalCount: number }>(
+        `/enquiries/duplicates/count${queryStr}`,
+      );
       if (res.success) {
-        if (res.data && typeof res.data.totalCount === 'number') {
+        if (res.data && typeof res.data.totalCount === "number") {
           return res.data.totalCount;
         }
-        if (res.data && typeof (res.data as any).count === 'number') {
+        if (res.data && typeof (res.data as any).count === "number") {
           return (res.data as any).count;
         }
-        if (typeof (res as any).count === 'number') {
+        if (typeof (res as any).count === "number") {
           return (res as any).count;
         }
       }
@@ -737,10 +846,22 @@ export class EnquiryService {
    */
   async enableDoNotContact(
     enquiryId: string,
-    input: EnableDoNotContactInput
-  ): Promise<ApiResponse<{ enquiry: IEnquiry; dncRecord?: DncDetails; cancelledTasksCount?: number; affectedEnquiriesCount?: number }>> {
+    input: EnableDoNotContactInput,
+  ): Promise<
+    ApiResponse<{
+      enquiry: IEnquiry;
+      dncRecord?: DncDetails;
+      cancelledTasksCount?: number;
+      affectedEnquiriesCount?: number;
+    }>
+  > {
     return api.patch<
-      { enquiry: IEnquiry; dncRecord?: DncDetails; cancelledTasksCount?: number; affectedEnquiriesCount?: number },
+      {
+        enquiry: IEnquiry;
+        dncRecord?: DncDetails;
+        cancelledTasksCount?: number;
+        affectedEnquiriesCount?: number;
+      },
       EnableDoNotContactInput
     >(`/enquiries/${enquiryId}/do-not-contact/enable`, input);
   }
@@ -751,10 +872,20 @@ export class EnquiryService {
    */
   async revokeDoNotContact(
     enquiryId: string,
-    input: RevokeDoNotContactInput
-  ): Promise<ApiResponse<{ enquiry: IEnquiry; dncRecord?: DncDetails; affectedEnquiriesCount?: number }>> {
+    input: RevokeDoNotContactInput,
+  ): Promise<
+    ApiResponse<{
+      enquiry: IEnquiry;
+      dncRecord?: DncDetails;
+      affectedEnquiriesCount?: number;
+    }>
+  > {
     return api.patch<
-      { enquiry: IEnquiry; dncRecord?: DncDetails; affectedEnquiriesCount?: number },
+      {
+        enquiry: IEnquiry;
+        dncRecord?: DncDetails;
+        affectedEnquiriesCount?: number;
+      },
       RevokeDoNotContactInput
     >(`/enquiries/${enquiryId}/do-not-contact/revoke`, input);
   }
@@ -764,11 +895,19 @@ export class EnquiryService {
    * Path: GET /api/v1/enquiries/:id/do-not-contact
    */
   async getDoNotContactStatus(
-    enquiryId: string
-  ): Promise<ApiResponse<{ isDoNotContact: boolean; normalizedMobile: string; details?: DncDetails | null }>> {
-    return api.get<{ isDoNotContact: boolean; normalizedMobile: string; details?: DncDetails | null }>(
-      `/enquiries/${enquiryId}/do-not-contact`
-    );
+    enquiryId: string,
+  ): Promise<
+    ApiResponse<{
+      isDoNotContact: boolean;
+      normalizedMobile: string;
+      details?: DncDetails | null;
+    }>
+  > {
+    return api.get<{
+      isDoNotContact: boolean;
+      normalizedMobile: string;
+      details?: DncDetails | null;
+    }>(`/enquiries/${enquiryId}/do-not-contact`);
   }
 
   /**
@@ -777,7 +916,7 @@ export class EnquiryService {
    */
   async logQuickActivity(
     enquiryId: string,
-    input: import("../types/enquiry.types.js").QuickActivityPayload
+    input: import("../types/enquiry.types.js").QuickActivityPayload,
   ): Promise<
     ApiResponse<{
       enquiry: IEnquiry;
@@ -795,16 +934,18 @@ export class EnquiryService {
       },
       import("../types/enquiry.types.js").QuickActivityPayload
     >(`/enquiries/${enquiryId}/quick-activity`, input);
-    if (res.success && typeof window !== 'undefined') {
+    if (res.success && typeof window !== "undefined") {
       try {
         window.localStorage?.setItem(
-          'nueways:followup-qualification-sync',
-          JSON.stringify({ enquiryId, ts: Date.now() })
+          "nueways:followup-qualification-sync",
+          JSON.stringify({ enquiryId, ts: Date.now() }),
         );
       } catch {
         // Ignore storage errors
       }
-      window.dispatchEvent(new CustomEvent('nueways:followup-updated', { detail: { enquiryId } }));
+      window.dispatchEvent(
+        new CustomEvent("nueways:followup-updated", { detail: { enquiryId } }),
+      );
     }
     return res;
   }
@@ -819,7 +960,9 @@ export class EnquiryService {
     endDate?: string;
     employeeId?: string;
     managerId?: string;
-  }): Promise<ApiResponse<import("../types/enquiry.types.js").TeamActivityReportData>> {
+  }): Promise<
+    ApiResponse<import("../types/enquiry.types.js").TeamActivityReportData>
+  > {
     const q = new URLSearchParams();
     if (params?.period) q.append("period", params.period);
     if (params?.startDate) q.append("startDate", params.startDate);
@@ -828,7 +971,7 @@ export class EnquiryService {
     if (params?.managerId) q.append("managerId", params.managerId);
     const qs = q.toString();
     return api.get<import("../types/enquiry.types.js").TeamActivityReportData>(
-      `/enquiries/team-activity-report${qs ? `?${qs}` : ""}`
+      `/enquiries/team-activity-report${qs ? `?${qs}` : ""}`,
     );
   }
 
@@ -848,7 +991,9 @@ export class EnquiryService {
     search?: string;
     page?: number;
     limit?: number;
-  }): Promise<ApiResponse<import("../types/enquiry.types.js").ActivityFeedData>> {
+  }): Promise<
+    ApiResponse<import("../types/enquiry.types.js").ActivityFeedData>
+  > {
     const q = new URLSearchParams();
     if (params?.period) q.append("period", params.period);
     if (params?.startDate) q.append("startDate", params.startDate);
@@ -863,7 +1008,7 @@ export class EnquiryService {
     if (params?.limit) q.append("limit", String(params.limit));
     const qs = q.toString();
     return api.get<import("../types/enquiry.types.js").ActivityFeedData>(
-      `/enquiries/activity-feed${qs ? `?${qs}` : ""}`
+      `/enquiries/activity-feed${qs ? `?${qs}` : ""}`,
     );
   }
 
@@ -872,12 +1017,12 @@ export class EnquiryService {
    * Path: POST /api/v1/enquiries/work-report/submit
    */
   async submitWorkReport(
-    input: import("../types/enquiry.types.js").SubmitWorkReportPayload
+    input: import("../types/enquiry.types.js").SubmitWorkReportPayload,
   ): Promise<ApiResponse<{ activity?: any }>> {
-    return api.post<{ activity?: any }, import("../types/enquiry.types.js").SubmitWorkReportPayload>(
-      "/enquiries/work-report/submit",
-      input
-    );
+    return api.post<
+      { activity?: any },
+      import("../types/enquiry.types.js").SubmitWorkReportPayload
+    >("/enquiries/work-report/submit", input);
   }
 
   /**
@@ -887,14 +1032,18 @@ export class EnquiryService {
   async correctJourneyProgress(
     enquiryId: string,
     input: {
-      targetMilestoneKey: import("../types/enquiry.types.js").JourneyMilestoneKey | null;
+      targetMilestoneKey:
+        | import("../types/enquiry.types.js").JourneyMilestoneKey
+        | null;
       reason: string;
-    }
+    },
   ): Promise<ApiResponse<{ enquiry?: IEnquiry; activity?: any }>> {
     return api.patch<
       { enquiry?: IEnquiry; activity?: any },
       {
-        targetMilestoneKey: import("../types/enquiry.types.js").JourneyMilestoneKey | null;
+        targetMilestoneKey:
+          | import("../types/enquiry.types.js").JourneyMilestoneKey
+          | null;
         reason: string;
       }
     >(`/enquiries/${enquiryId}/journey-progress/correct`, input);
@@ -927,11 +1076,13 @@ export class EnquiryService {
     search?: string;
     page?: number;
     limit?: number;
-  }): Promise<ApiResponse<import("../types/enquiry.types.js").ManagerPendingFollowUpsData>> {
+  }): Promise<
+    ApiResponse<import("../types/enquiry.types.js").ManagerPendingFollowUpsData>
+  > {
     const qs = this.buildPendingOverdueQueryString(params);
-    return api.get<import("../types/enquiry.types.js").ManagerPendingFollowUpsData>(
-      `/enquiries/follow-ups/manager-pending${qs ? `?${qs}` : ""}`
-    );
+    return api.get<
+      import("../types/enquiry.types.js").ManagerPendingFollowUpsData
+    >(`/enquiries/follow-ups/manager-pending${qs ? `?${qs}` : ""}`);
   }
 
   /**
@@ -944,11 +1095,13 @@ export class EnquiryService {
     search?: string;
     page?: number;
     limit?: number;
-  }): Promise<ApiResponse<import("../types/enquiry.types.js").ManagerPendingFollowUpsData>> {
+  }): Promise<
+    ApiResponse<import("../types/enquiry.types.js").ManagerPendingFollowUpsData>
+  > {
     const qs = this.buildPendingOverdueQueryString(params);
-    return api.get<import("../types/enquiry.types.js").ManagerPendingFollowUpsData>(
-      `/enquiries/follow-ups/pending-overdue${qs ? `?${qs}` : ""}`
-    );
+    return api.get<
+      import("../types/enquiry.types.js").ManagerPendingFollowUpsData
+    >(`/enquiries/follow-ups/pending-overdue${qs ? `?${qs}` : ""}`);
   }
 
   /**
@@ -964,7 +1117,11 @@ export class EnquiryService {
     page?: number;
     limit?: number;
     period?: DashboardDatePeriod;
-  }): Promise<ApiResponse<import("../types/enquiry.types.js").LeadQualificationOverviewData>> {
+  }): Promise<
+    ApiResponse<
+      import("../types/enquiry.types.js").LeadQualificationOverviewData
+    >
+  > {
     const q = new URLSearchParams();
     if (params?.category) q.append("category", params.category);
     if (params?.priority) q.append("priority", params.priority);
@@ -979,9 +1136,9 @@ export class EnquiryService {
     if (params?.limit) q.append("limit", String(params.limit));
     if (params?.period) q.append("period", params.period);
     const qs = q.toString();
-    return api.get<import("../types/enquiry.types.js").LeadQualificationOverviewData>(
-      `/enquiries/qualification/journey-overview${qs ? `?${qs}` : ""}`
-    );
+    return api.get<
+      import("../types/enquiry.types.js").LeadQualificationOverviewData
+    >(`/enquiries/qualification/journey-overview${qs ? `?${qs}` : ""}`);
   }
 }
 
