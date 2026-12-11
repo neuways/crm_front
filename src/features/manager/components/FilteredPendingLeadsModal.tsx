@@ -68,7 +68,7 @@ export const FilteredPendingLeadsModal: React.FC<FilteredPendingLeadsModalProps>
         setIsLoading(false);
       }
     },
-    [filter]
+    [filter, fetchOverdueLeads]
   );
 
   useEffect(() => {

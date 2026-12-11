@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   RefreshCw,
   ArrowRight,
@@ -10,46 +10,48 @@ import {
   User,
   Building,
   Calendar,
-} from 'lucide-react';
-import { useAuth } from '../../context/AuthContext.js';
-import { Button } from '../../components/ui/Button.js';
-import { enquiryService } from '../../services/enquiry.service.js';
+} from "lucide-react";
+import { useAuth } from "../../context/AuthContext.js";
+import { Button } from "../../components/ui/Button.js";
+import { enquiryService } from "../../services/enquiry.service.js";
 import {
   ManagerPendingFollowUpsData,
   ManagerPendingOverdueLeadItem,
   ManagerPendingStageKey,
-} from '../../types/enquiry.types.js';
-import { QuickCallLogModal } from '../sales-dashboard/components/QuickCallLogModal.js';
-import { NewLeadItem } from '../sales-dashboard/types/dashboard.types.js';
-import { LeadMobileContactActions } from '../../components/ui/LeadMobileContactActions.js';
+} from "../../types/enquiry.types.js";
+import { QuickCallLogModal } from "../sales-dashboard/components/QuickCallLogModal.js";
+import { NewLeadItem } from "../sales-dashboard/types/dashboard.types.js";
+import { LeadMobileContactActions } from "../../components/ui/LeadMobileContactActions.js";
 import {
   PendingStageAgentBreakdown,
   PendingStageFilterSelection,
-} from './components/PendingStageAgentBreakdown.js';
-import { FilteredPendingLeadsModal } from './components/FilteredPendingLeadsModal.js';
+} from "./components/PendingStageAgentBreakdown.js";
+import { FilteredPendingLeadsModal } from "./components/FilteredPendingLeadsModal.js";
 
-function mapOverdueItemToQuickLogLead(item: ManagerPendingOverdueLeadItem): NewLeadItem {
-  const parts = (item.customerName || 'CU').trim().split(/\s+/);
+function mapOverdueItemToQuickLogLead(
+  item: ManagerPendingOverdueLeadItem,
+): NewLeadItem {
+  const parts = (item.customerName || "CU").trim().split(/\s+/);
   const initials =
     parts.length >= 2
-      ? `${parts[0][0] || ''}${parts[1][0] || ''}`
-      : (item.customerName || 'CU').slice(0, 2);
+      ? `${parts[0][0] || ""}${parts[1][0] || ""}`
+      : (item.customerName || "CU").slice(0, 2);
 
   return {
     id: item.enquiryId,
-    srNo: '01',
+    srNo: "01",
     name: item.customerName,
     initials: initials.toUpperCase(),
-    avatarColor: 'bg-blue-100 text-brand-primary',
+    avatarColor: "bg-blue-100 text-brand-primary",
     mobile: item.mobile,
     rawMobile: item.mobile,
     normalizedMobile: item.normalizedMobile,
-    price: item.price || 'Budget TBD',
-    remark: item.previousRemark || 'Overdue follow-up pending',
+    price: item.price || "Budget TBD",
+    remark: item.previousRemark || "Overdue follow-up pending",
     isMockData: false,
     createdAt: item.scheduledAt,
     updatedAt: item.scheduledAt,
-    status: 'ACTIVE',
+    status: "ACTIVE",
     currentStage: item.currentStage,
     nextFollowUpDate: item.scheduledDate,
     nextFollowUpTime: item.scheduledTime,
@@ -70,28 +72,34 @@ function mapOverdueItemToQuickLogLead(item: ManagerPendingOverdueLeadItem): NewL
 export const ManagerPendingFollowUpsPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const isTeamLeader = user?.role === 'TEAM_LEADER';
+  const isTeamLeader = user?.role === "TEAM_LEADER";
 
   const [data, setData] = useState<ManagerPendingFollowUpsData | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
   const [page, setPage] = useState<number>(1);
-  const [selectedStageKey, setSelectedStageKey] = useState<ManagerPendingStageKey | ''>('');
-  const [searchInput, setSearchInput] = useState<string>('');
-  const [appliedSearch, setAppliedSearch] = useState<string>('');
+  const [selectedStageKey, setSelectedStageKey] = useState<
+    ManagerPendingStageKey | ""
+  >("");
+  const [searchInput, setSearchInput] = useState<string>("");
+  const [appliedSearch, setAppliedSearch] = useState<string>("");
 
-  const [selectedFilter, setSelectedFilter] = useState<PendingStageFilterSelection | null>(null);
+  const [selectedFilter, setSelectedFilter] =
+    useState<PendingStageFilterSelection | null>(null);
   const [modalRefreshToken, setModalRefreshToken] = useState<number>(0);
 
-  const [quickFollowUpLead, setQuickFollowUpLead] = useState<NewLeadItem | null>(null);
-  const [quickFollowUpTaskId, setQuickFollowUpTaskId] = useState<string | undefined>(undefined);
+  const [quickFollowUpLead, setQuickFollowUpLead] =
+    useState<NewLeadItem | null>(null);
+  const [quickFollowUpTaskId, setQuickFollowUpTaskId] = useState<
+    string | undefined
+  >(undefined);
 
   const loadPendingData = useCallback(
     async (
       targetPage: number = page,
-      stageKeyFilter: ManagerPendingStageKey | '' = selectedStageKey,
-      searchTerm: string = appliedSearch
+      stageKeyFilter: ManagerPendingStageKey | "" = selectedStageKey,
+      searchTerm: string = appliedSearch,
     ) => {
       setIsLoading(true);
       setError(null);
@@ -103,18 +111,22 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
           limit: 20,
         });
         if (!res.success || !res.data) {
-          setError(res.message || 'Failed to load pending follow-ups.');
+          setError(res.message || "Failed to load pending follow-ups.");
           return;
         }
         setData(res.data);
         setPage(res.data.pagination.page);
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Unable to fetch manager pending follow-ups.');
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to fetch manager pending follow-ups.",
+        );
       } finally {
         setIsLoading(false);
       }
     },
-    [page, selectedStageKey, appliedSearch]
+    [page, selectedStageKey, appliedSearch],
   );
 
   useEffect(() => {
@@ -139,17 +151,25 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
 
   const totalOverdueCount = data?.totalOverdueCount ?? 0;
   const items = data?.items ?? [];
-  const pagination = data?.pagination ?? { page: 1, limit: 20, total: 0, totalPages: 1 };
+  const pagination = data?.pagination ?? {
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 1,
+  };
 
   return (
-    <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden" data-testid="manager-pending-followups-page">
+    <div
+      className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden"
+      data-testid="manager-pending-followups-page"
+    >
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
         <div>
           <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-brand-primary uppercase mb-1">
             <span>Neuways CRM</span>
             <span className="text-slate-300">/</span>
-            <span>{isTeamLeader ? 'Team Leader' : 'Manager'}</span>
+            <span>{isTeamLeader ? "Team Leader" : "Manager"}</span>
             <span className="text-slate-300">/</span>
             <span>Pending Follow-ups</span>
           </div>
@@ -157,7 +177,8 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
             Pending Follow-ups
           </h1>
           <p className="text-xs sm:text-sm text-content-muted mt-1 max-w-2xl leading-relaxed">
-            Team overdue leads and stage-wise Sales Agent workload for missed scheduled follow-ups remaining incomplete.
+            Team overdue leads and stage-wise Sales Agent workload for missed
+            scheduled follow-ups remaining incomplete.
           </p>
         </div>
 
@@ -165,7 +186,9 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
           size="sm"
           variant="outline"
           icon={<RefreshCw className="h-3.5 w-3.5" />}
-          onClick={() => void loadPendingData(page, selectedStageKey, appliedSearch)}
+          onClick={() =>
+            void loadPendingData(page, selectedStageKey, appliedSearch)
+          }
           disabled={isLoading}
           className="min-h-[40px] w-full sm:w-auto justify-center"
         >
@@ -201,7 +224,8 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
                 Active Pipeline Leads Requiring Action
               </h2>
               <p className="text-[11px] text-content-muted">
-                Sorted oldest missed follow-up first ({data?.businessTimezone || 'Asia/Kolkata'})
+                Sorted oldest missed follow-up first (
+                {data?.businessTimezone || "Asia/Kolkata"})
               </p>
             </div>
             <span
@@ -217,23 +241,31 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
             <select
               value={selectedStageKey}
               onChange={(e) => {
-                setSelectedStageKey(e.target.value as ManagerPendingStageKey | '');
+                setSelectedStageKey(
+                  e.target.value as ManagerPendingStageKey | "",
+                );
                 setPage(1);
               }}
               aria-label="Filter overdue leads by stage"
               className="min-h-[40px] w-full sm:w-auto px-2.5 py-2 bg-white border border-edge rounded-lg text-xs text-content-primary font-medium"
               data-testid="overdue-stage-filter-select"
             >
-              <option value="">All 6 Stages</option>
+              <option value="">All 9 Stages</option>
+              <option value="NO_ANSWER">No Answer</option>
+              <option value="CALL_BACK_REQUESTED">Call Back Requested</option>
               <option value="CONNECTED">Connected &amp; Discussed</option>
               <option value="DETAILS_SHARED">Details Shared</option>
               <option value="MEETING_SCHEDULED">Meeting Planned</option>
               <option value="MEETING_DONE">Meeting Done</option>
               <option value="SITE_VISIT_PLANNED">Site Visit Planned</option>
               <option value="SITE_VISIT_COMPLETED">Site Visit Done</option>
+              <option value="NEGOTIATION">Negotiation</option>
             </select>
 
-            <form onSubmit={handleSearchSubmit} className="flex items-center gap-1.5 w-full sm:w-auto">
+            <form
+              onSubmit={handleSearchSubmit}
+              className="flex items-center gap-1.5 w-full sm:w-auto"
+            >
               <div className="relative flex-1 sm:flex-initial">
                 <Search className="w-3.5 h-3.5 text-content-muted absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
@@ -244,7 +276,12 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
                   className="min-h-[40px] pl-8 pr-2.5 py-2 bg-white border border-edge rounded-lg text-xs text-content-primary w-full sm:w-52"
                 />
               </div>
-              <Button type="submit" size="sm" variant="outline" className="min-h-[40px] shrink-0">
+              <Button
+                type="submit"
+                size="sm"
+                variant="outline"
+                className="min-h-[40px] shrink-0"
+              >
                 Filter
               </Button>
             </form>
@@ -303,19 +340,21 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-content-muted">
                     <span className="inline-flex items-center gap-1">
                       <User className="w-3.5 h-3.5 text-slate-400" />
-                      Sales Agent:{' '}
-                      <strong className="text-content-primary">{item.assignedAgentName}</strong>
+                      Sales Agent:{" "}
+                      <strong className="text-content-primary">
+                        {item.assignedAgentName}
+                      </strong>
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <Building className="w-3.5 h-3.5 text-slate-400" />
-                      Project:{' '}
+                      Project:{" "}
                       <strong className="text-content-secondary">
-                        {item.projectName || 'General'}
+                        {item.projectName || "General"}
                       </strong>
                     </span>
                     <span className="inline-flex items-center gap-1">
                       <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                      Scheduled:{' '}
+                      Scheduled:{" "}
                       <strong className="text-content-secondary">
                         {item.scheduledDate} at {item.scheduledTime}
                       </strong>
@@ -327,7 +366,9 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
                   </div>
                   {item.previousRemark && (
                     <p className="text-xs text-content-secondary line-clamp-2">
-                      <span className="font-semibold text-content-muted">Last Remark: </span>
+                      <span className="font-semibold text-content-muted">
+                        Last Remark:{" "}
+                      </span>
                       {item.previousRemark}
                     </p>
                   )}
@@ -353,7 +394,7 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
                       navigate(
                         isTeamLeader
                           ? `/team-leader/leads/${item.enquiryId}/workflow`
-                          : `/manager/leads/${item.enquiryId}/workflow`
+                          : `/manager/leads/${item.enquiryId}/workflow`,
                       )
                     }
                     data-testid={`overdue-open-lead-btn-${item.enquiryId}`}
@@ -370,15 +411,22 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
         {/* Efficient Server-Side Pagination Footer */}
         <div className="px-4 sm:px-5 py-3 border-t border-edge bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
           <span className="text-content-muted">
-            Page <strong>{pagination.page}</strong> of <strong>{pagination.totalPages}</strong> (
-            {pagination.total} overdue lead{pagination.total === 1 ? '' : 's'})
+            Page <strong>{pagination.page}</strong> of{" "}
+            <strong>{pagination.totalPages}</strong> ({pagination.total} overdue
+            lead{pagination.total === 1 ? "" : "s"})
           </span>
           <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
               variant="outline"
               disabled={isLoading || pagination.page <= 1}
-              onClick={() => void loadPendingData(pagination.page - 1, selectedStageKey, appliedSearch)}
+              onClick={() =>
+                void loadPendingData(
+                  pagination.page - 1,
+                  selectedStageKey,
+                  appliedSearch,
+                )
+              }
               className="min-h-[40px]"
             >
               Previous
@@ -387,7 +435,13 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
               size="sm"
               variant="outline"
               disabled={isLoading || pagination.page >= pagination.totalPages}
-              onClick={() => void loadPendingData(pagination.page + 1, selectedStageKey, appliedSearch)}
+              onClick={() =>
+                void loadPendingData(
+                  pagination.page + 1,
+                  selectedStageKey,
+                  appliedSearch,
+                )
+              }
               className="min-h-[40px]"
             >
               Next
@@ -407,7 +461,7 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
           navigate(
             isTeamLeader
               ? `/team-leader/leads/${eid}/workflow`
-              : `/manager/leads/${eid}/workflow`
+              : `/manager/leads/${eid}/workflow`,
           );
         }}
       />

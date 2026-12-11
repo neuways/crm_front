@@ -1,169 +1,38 @@
 import React from 'react';
 import { CalendarDays, CheckCircle2, Clock } from 'lucide-react';
 import { Card } from '../../../components/ui/Card.js';
-import {
-  FollowUpSevenStageKey,
-  FutureFollowUpActivityKey,
-  FutureFollowUpMatrixRow,
+import type {
+  FollowUpNineCategoryKey,
+  SalesFollowUpNineStageCounts,
 } from '../../../types/enquiry.types.js';
 
 export interface FutureStageCardDefinition {
-  stageKey: FollowUpSevenStageKey;
+  stageKey: FollowUpNineCategoryKey;
   stageLabel: string;
-  field:
-    | 'detailsShared'
-    | 'meetingPlanned'
-    | 'meetingDone'
-    | 'siteVisitPlanned'
-    | 'siteVisitDone'
-    | 'dealDone'
-    | null;
-  nextActivityKey: FutureFollowUpActivityKey;
-  nextActivityLabel: string;
+  field: keyof SalesFollowUpNineStageCounts;
 }
 
 export const FUTURE_STAGE_CARD_DEFINITIONS: ReadonlyArray<FutureStageCardDefinition> = [
-  {
-    stageKey: 'CONNECTED',
-    stageLabel: 'Connected',
-    field: 'detailsShared',
-    nextActivityKey: 'DETAILS_SHARED',
-    nextActivityLabel: 'Details Shared',
-  },
-  {
-    stageKey: 'DETAILS_SHARED',
-    stageLabel: 'Details Shared',
-    field: 'meetingPlanned',
-    nextActivityKey: 'MEETING_SCHEDULED',
-    nextActivityLabel: 'Meeting Planned',
-  },
-  {
-    stageKey: 'MEETING_SCHEDULED',
-    stageLabel: 'Meeting Planned',
-    field: 'meetingDone',
-    nextActivityKey: 'MEETING_DONE',
-    nextActivityLabel: 'Meeting Done',
-  },
-  {
-    stageKey: 'MEETING_DONE',
-    stageLabel: 'Meeting Done',
-    field: 'siteVisitPlanned',
-    nextActivityKey: 'SITE_VISIT_PLANNED',
-    nextActivityLabel: 'Site Visit Planned',
-  },
-  {
-    stageKey: 'SITE_VISIT_PLANNED',
-    stageLabel: 'Site Visit Planned',
-    field: 'siteVisitDone',
-    nextActivityKey: 'SITE_VISIT_COMPLETED',
-    nextActivityLabel: 'Site Visit Done',
-  },
-  {
-    stageKey: 'SITE_VISIT_COMPLETED',
-    stageLabel: 'Site Visit Done',
-    field: 'dealDone',
-    nextActivityKey: 'DEAL_DONE',
-    nextActivityLabel: 'Deal Done',
-  },
-  {
-    stageKey: 'DEAL_DONE',
-    stageLabel: 'Deal Done',
-    field: null,
-    nextActivityKey: 'DEAL_DONE',
-    nextActivityLabel: 'No Further Follow-up',
-  },
-];
-
-export const DEFAULT_FUTURE_STAGE_MATRIX: ReadonlyArray<FutureFollowUpMatrixRow> = [
-  {
-    stageKey: 'CONNECTED',
-    stageLabel: 'Connected',
-    detailsShared: 0,
-    meetingPlanned: 'N/A',
-    meetingDone: 'N/A',
-    siteVisitPlanned: 'N/A',
-    siteVisitDone: 'N/A',
-    dealDone: 'N/A',
-    total: 0,
-  },
-  {
-    stageKey: 'DETAILS_SHARED',
-    stageLabel: 'Details Shared',
-    detailsShared: 'N/A',
-    meetingPlanned: 0,
-    meetingDone: 'N/A',
-    siteVisitPlanned: 'N/A',
-    siteVisitDone: 'N/A',
-    dealDone: 'N/A',
-    total: 0,
-  },
-  {
-    stageKey: 'MEETING_SCHEDULED',
-    stageLabel: 'Meeting Planned',
-    detailsShared: 'N/A',
-    meetingPlanned: 'N/A',
-    meetingDone: 0,
-    siteVisitPlanned: 'N/A',
-    siteVisitDone: 'N/A',
-    dealDone: 'N/A',
-    total: 0,
-  },
-  {
-    stageKey: 'MEETING_DONE',
-    stageLabel: 'Meeting Done',
-    detailsShared: 'N/A',
-    meetingPlanned: 'N/A',
-    meetingDone: 'N/A',
-    siteVisitPlanned: 0,
-    siteVisitDone: 'N/A',
-    dealDone: 'N/A',
-    total: 0,
-  },
-  {
-    stageKey: 'SITE_VISIT_PLANNED',
-    stageLabel: 'Site Visit Planned',
-    detailsShared: 'N/A',
-    meetingPlanned: 'N/A',
-    meetingDone: 'N/A',
-    siteVisitPlanned: 'N/A',
-    siteVisitDone: 0,
-    dealDone: 'N/A',
-    total: 0,
-  },
-  {
-    stageKey: 'SITE_VISIT_COMPLETED',
-    stageLabel: 'Site Visit Done',
-    detailsShared: 'N/A',
-    meetingPlanned: 'N/A',
-    meetingDone: 'N/A',
-    siteVisitPlanned: 'N/A',
-    siteVisitDone: 'N/A',
-    dealDone: 0,
-    total: 0,
-  },
-  {
-    stageKey: 'DEAL_DONE',
-    stageLabel: 'Deal Done',
-    detailsShared: 'N/A',
-    meetingPlanned: 'N/A',
-    meetingDone: 'N/A',
-    siteVisitPlanned: 'N/A',
-    siteVisitDone: 'N/A',
-    dealDone: 'N/A',
-    total: 0,
-  },
+  { stageKey: 'NO_ANSWER', stageLabel: 'No Answer', field: 'noAnswer' },
+  { stageKey: 'CALL_BACK_REQUESTED', stageLabel: 'Call Back', field: 'callBackRequested' },
+  { stageKey: 'CONNECTED', stageLabel: 'Connected', field: 'connected' },
+  { stageKey: 'DETAILS_SHARED', stageLabel: 'Details Shared', field: 'detailsShared' },
+  { stageKey: 'MEETING_SCHEDULED', stageLabel: 'Meeting Planned', field: 'meetingPlanned' },
+  { stageKey: 'MEETING_DONE', stageLabel: 'Meeting Done', field: 'meetingDone' },
+  { stageKey: 'SITE_VISIT_PLANNED', stageLabel: 'Site Visit Planned', field: 'siteVisitPlanned' },
+  { stageKey: 'SITE_VISIT_COMPLETED', stageLabel: 'Site Visit Done', field: 'siteVisitDone' },
+  { stageKey: 'NEGOTIATION', stageLabel: 'Negotiation', field: 'negotiation' },
 ];
 
 export interface FutureFollowUpCellSelection {
-  stageKey: FollowUpSevenStageKey;
+  stageKey: FollowUpNineCategoryKey;
   stageLabel: string;
-  activityKey: FutureFollowUpActivityKey;
   activityLabel: string;
   count: number;
 }
 
 export interface FutureFollowUpMatrixTableProps {
-  rows?: FutureFollowUpMatrixRow[];
+  counts?: SalesFollowUpNineStageCounts;
   totalFutureCount: number;
   businessTimezone?: string;
   isLoading?: boolean;
@@ -172,17 +41,13 @@ export interface FutureFollowUpMatrixTableProps {
 }
 
 export const FutureFollowUpMatrixTable: React.FC<FutureFollowUpMatrixTableProps> = ({
-  rows,
+  counts,
   totalFutureCount,
   businessTimezone = 'Asia/Kolkata',
   isLoading = false,
   selectedCell,
   onCellClick,
 }) => {
-  const rowByStage = new Map<FollowUpSevenStageKey, FutureFollowUpMatrixRow>(
-    (rows && rows.length > 0 ? rows : DEFAULT_FUTURE_STAGE_MATRIX).map((r) => [r.stageKey, r])
-  );
-
   return (
     <Card noPadding className="bg-white border-l-4 border-l-emerald-600 mb-6">
       {/* Header matching Dashboard Future Leads design */}
@@ -221,21 +86,18 @@ export const FutureFollowUpMatrixTable: React.FC<FutureFollowUpMatrixTableProps>
         </div>
       </div>
 
-      {/* 7-Stage Compact Horizontal Cards Strip */}
+      {/* 9-Stage Compact Horizontal Cards Strip */}
       <div
         role="region"
         aria-label="Future Leads Stage Summary"
-        data-testid="future-followup-seven-cards"
+        data-testid="future-followup-nine-cards"
         className={`p-3 sm:p-4 border-b border-edge-subtle bg-surface-subtle/25 transition-opacity ${
           isLoading ? 'opacity-65' : 'opacity-100'
         }`}
       >
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-9 gap-2.5">
           {FUTURE_STAGE_CARD_DEFINITIONS.map((def, idx) => {
-            const row = rowByStage.get(def.stageKey);
-            const rawCount =
-              def.field && row ? row[def.field] : row?.total ?? 0;
-            const numericCount = typeof rawCount === 'number' ? rawCount : 0;
+            const numericCount = counts?.[def.field] ?? 0;
             const isLastMobileFull = idx === FUTURE_STAGE_CARD_DEFINITIONS.length - 1;
             const isSelected = selectedCell?.stageKey === def.stageKey;
 
@@ -252,13 +114,12 @@ export const FutureFollowUpMatrixTable: React.FC<FutureFollowUpMatrixTableProps>
                 </span>
                 <button
                   type="button"
-                  data-testid={`future-matrix-cell-${def.stageKey.toLowerCase()}-${def.nextActivityKey.toLowerCase()}`}
+                  data-testid={`future-matrix-cell-${def.stageKey.toLowerCase()}`}
                   onClick={() =>
                     onCellClick({
                       stageKey: def.stageKey,
                       stageLabel: def.stageLabel,
-                      activityKey: def.nextActivityKey,
-                      activityLabel: def.nextActivityLabel,
+                      activityLabel: def.stageLabel,
                       count: numericCount,
                     })
                   }

@@ -26,13 +26,28 @@ export interface PendingStageAgentBreakdownProps {
 }
 
 const STAGE_BADGE_COLORS: Record<ManagerPendingStageKey, string> = {
+  NO_ANSWER: 'bg-red-50 text-red-800 border-red-200',
+  CALL_BACK_REQUESTED: 'bg-amber-50 text-amber-800 border-amber-200',
   CONNECTED: 'bg-blue-50 text-blue-800 border-blue-200',
   DETAILS_SHARED: 'bg-cyan-50 text-cyan-800 border-cyan-200',
   MEETING_SCHEDULED: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   MEETING_DONE: 'bg-teal-50 text-teal-800 border-teal-200',
   SITE_VISIT_PLANNED: 'bg-indigo-50 text-indigo-800 border-indigo-200',
   SITE_VISIT_COMPLETED: 'bg-purple-50 text-purple-800 border-purple-200',
+  NEGOTIATION: 'bg-orange-50 text-orange-800 border-orange-200',
 };
+
+const ALL_PENDING_STAGES: Pick<ManagerPendingStageGroup, 'stageKey' | 'stageLabel' | 'stageCategory'>[] = [
+  { stageKey: 'NO_ANSWER', stageLabel: 'No Answer', stageCategory: 'CONNECTED' },
+  { stageKey: 'CALL_BACK_REQUESTED', stageLabel: 'Call Back', stageCategory: 'CONNECTED' },
+  { stageKey: 'CONNECTED', stageLabel: 'Connected', stageCategory: 'CONNECTED' },
+  { stageKey: 'DETAILS_SHARED', stageLabel: 'Details Shared', stageCategory: 'DETAILS' },
+  { stageKey: 'MEETING_SCHEDULED', stageLabel: 'Meeting Planned', stageCategory: 'MEETING' },
+  { stageKey: 'MEETING_DONE', stageLabel: 'Meeting Done', stageCategory: 'MEETING' },
+  { stageKey: 'SITE_VISIT_PLANNED', stageLabel: 'Site Visit Planned', stageCategory: 'SITE_VISIT' },
+  { stageKey: 'SITE_VISIT_COMPLETED', stageLabel: 'Site Visit Done', stageCategory: 'SITE_VISIT' },
+  { stageKey: 'NEGOTIATION', stageLabel: 'Negotiation', stageCategory: 'SITE_VISIT' },
+];
 
 export const PendingStageAgentBreakdown: React.FC<PendingStageAgentBreakdownProps> = ({
   totalOverdueCount,
@@ -43,6 +58,11 @@ export const PendingStageAgentBreakdown: React.FC<PendingStageAgentBreakdownProp
   emptyMessage = 'No overdue pending follow-ups found for your team.',
   onSelectFilter,
 }) => {
+  const displayStages: ManagerPendingStageGroup[] = ALL_PENDING_STAGES.map((stage) => {
+    const existingStage = stages.find((item) => item.stageKey === stage.stageKey);
+    return existingStage ?? { ...stage, totalPending: 0, agents: [] };
+  });
+
   return (
     <Card noPadding className="overflow-hidden" data-testid="pending-stage-agent-breakdown">
       {/* Section Header */}
@@ -71,14 +91,14 @@ export const PendingStageAgentBreakdown: React.FC<PendingStageAgentBreakdownProp
         </div>
       </div>
 
-      {/* Top 6 Stages Strip (Clickable Stage Totals) */}
+      {/* Top 9 Stages Strip (Clickable Stage Totals) */}
       <div className="p-4 sm:px-6 border-b border-edge bg-slate-50/50">
         <div className="text-[11px] font-bold uppercase tracking-wider text-content-muted mb-2.5 flex items-center gap-1.5">
           <Layers className="w-3.5 h-3.5 text-brand-primary" />
-          Pending Follow-up Summary Across All 6 Stages (Click a count to view leads)
+          Pending Follow-up Summary Across All 9 Stages (Click a count to view leads)
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-          {stages.map((stage) => (
+        <div className="grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-9 gap-2.5">
+          {displayStages.map((stage) => (
             <button
               key={stage.stageKey}
               type="button"

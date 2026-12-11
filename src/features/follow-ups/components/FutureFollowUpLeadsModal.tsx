@@ -75,6 +75,14 @@ export const FutureFollowUpLeadsModal: React.FC<FutureFollowUpLeadsModalProps> =
   };
 
   const countLabel = isLoading ? selection.count : items.length;
+  const purposeLabels: Record<SalesFollowUpItem['purpose'], string> = {
+    CALL: 'Call',
+    WHATSAPP: 'WhatsApp',
+    EMAIL: 'Email',
+    MEETING: 'Meeting',
+    SITE_VISIT: 'Site Visit',
+    OTHER: 'Other Follow-up',
+  };
 
   return (
     <div
@@ -97,7 +105,7 @@ export const FutureFollowUpLeadsModal: React.FC<FutureFollowUpLeadsModalProps> =
                 {selection.stageLabel}
               </span>
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-brand-primary border border-blue-200">
-                {selection.activityLabel}
+                Scheduled Follow-ups
               </span>
               <span
                 data-testid="future-modal-lead-count"
@@ -114,7 +122,7 @@ export const FutureFollowUpLeadsModal: React.FC<FutureFollowUpLeadsModalProps> =
               id="future-matrix-modal-title"
               className="text-base sm:text-lg font-bold text-content-primary mt-1"
             >
-              {selection.stageLabel} — {selection.activityLabel}
+              {selection.stageLabel} — Future Follow-ups
             </h3>
           </div>
 
@@ -148,10 +156,10 @@ export const FutureFollowUpLeadsModal: React.FC<FutureFollowUpLeadsModalProps> =
             <div className="p-10 text-center" data-testid="future-modal-empty">
               <CheckCircle2 className="h-9 w-9 text-emerald-500 mx-auto mb-2.5" />
               <p className="text-sm font-bold text-content-primary">
-                No future follow-ups scheduled for {selection.stageLabel} — {selection.activityLabel}
+                No future follow-ups scheduled for {selection.stageLabel} — Future Follow-ups
               </p>
               <p className="text-xs text-content-muted mt-1 max-w-md mx-auto">
-                Leads with an active follow-up scheduled from tomorrow onwards in this stage and activity will appear here automatically.
+                Leads with an active follow-up scheduled from tomorrow onwards in this stage will appear here automatically.
               </p>
             </div>
           ) : (
@@ -184,11 +192,14 @@ export const FutureFollowUpLeadsModal: React.FC<FutureFollowUpLeadsModalProps> =
                           />
                         </div>
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0">
-                          {item.futureNextActivityLabel || selection.activityLabel}
+                          {purposeLabels[item.purpose] || 'Scheduled Follow-up'}
                         </span>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-content-primary border border-edge">
+                          {selection.stageLabel}
+                        </span>
                         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${stageMeta.cls}`}>
                           {stageMeta.label}
                         </span>
@@ -333,7 +344,7 @@ export const FutureFollowUpLeadsModal: React.FC<FutureFollowUpLeadsModalProps> =
                             <span
                               className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border bg-slate-100 text-content-primary border-edge`}
                             >
-                              {item.futureStageLabel || selection.stageLabel}
+                              {selection.stageLabel}
                             </span>
                             <span
                               className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${stageMeta.cls}`}
@@ -361,7 +372,7 @@ export const FutureFollowUpLeadsModal: React.FC<FutureFollowUpLeadsModalProps> =
 
                         <td className="py-3.5 px-3 align-top">
                           <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 mb-1">
-                            {item.futureNextActivityLabel || selection.activityLabel}
+                            {purposeLabels[item.purpose] || 'Scheduled Follow-up'}
                           </span>
                           <div className="text-[11px] font-medium text-content-secondary mb-0.5">
                             {item.nextScheduledAction}
