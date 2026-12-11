@@ -6,45 +6,61 @@
  * and explicit demonstration mode toggles.
  */
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { UserProfile, LoginCredentials, AuthContextType } from '../types/auth.types.js';
-import { authService } from '../services/auth.service.js';
-import { api } from '../services/api.js';
-import { fcmService } from '../services/fcm.service.js';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+} from "react";
+import {
+  UserProfile,
+  LoginCredentials,
+  AuthContextType,
+} from "../types/auth.types.js";
+import { authService } from "../services/auth.service.js";
+import { api } from "../services/api.js";
+import { fcmService } from "../services/fcm.service.js";
 
-export const AuthContext = createContext<AuthContextType | undefined>(undefined);
+export const AuthContext = createContext<AuthContextType | undefined>(
+  undefined,
+);
 
-const TOKEN_KEY = 'nueways_auth_token';
-const USER_KEY = 'nueways_user';
-const DEMO_MODE_KEY = 'nueways_demo_mode';
+const TOKEN_KEY = "nueways_auth_token";
+const USER_KEY = "nueways_user";
+const DEMO_MODE_KEY = "nueways_demo_mode";
 
 const isTransientStatus = (statusCode?: number): boolean => {
-  return statusCode === 0 || statusCode === 500 || statusCode === 502 || statusCode === 503 || statusCode === 504;
+  return (
+    statusCode === undefined ||
+    statusCode === 0 ||
+    statusCode === 408 ||
+    statusCode === 429 ||
+    statusCode >= 500
+  );
 };
 
-const readStoredUser = (): UserProfile | null => {
-  try {
-    const stored = localStorage.getItem(USER_KEY);
-    return stored ? (JSON.parse(stored) as UserProfile) : null;
-  } catch {
-    return null;
-  }
-};
-
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => {
   const [token, setToken] = useState<string | null>(null);
-  const [user, setUser] = useState<UserProfile | null>(() => readStoredUser());
+  const [user, setUser] = useState<UserProfile | null>(null);
 
   const [isDemoMode, setIsDemoMode] = useState<boolean>(() => {
-    return sessionStorage.getItem(DEMO_MODE_KEY) === 'true';
+    return sessionStorage.getItem(DEMO_MODE_KEY) === "true";
   });
 
   const [isInitializing, setIsInitializing] = useState<boolean>(true);
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
   const pendingReverifyRef = useRef<boolean>(false);
+  const restoreInFlight = useRef<Promise<void> | null>(null);
+  const sessionGeneration = useRef(0);
 
   const clearClientSession = useCallback(() => {
+    sessionGeneration.current += 1;
+    setIsInitializing(false);
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     sessionStorage.removeItem(DEMO_MODE_KEY);
@@ -64,143 +80,120 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // Concurrently trigger backend logout to revoke refresh family & clear HttpOnly cookies
     authService.logout(deviceCleanupPayload).catch((err) => {
-      console.error('Logout error clearing session cookie on server:', err);
+      console.error("Logout error clearing session cookie on server:", err);
     });
   }, [clearClientSession]);
 
-  const applyVerifiedUser = useCallback((profile: UserProfile, nextToken?: string | null) => {
-    const normalizedUser: UserProfile = {
-      id: profile.id,
-      name: profile.name,
-      email: profile.email,
-      phone: profile.phone ?? null,
-      role: profile.role,
-      isActive: profile.isActive ?? true,
-      mustChangePassword: Boolean(profile.mustChangePassword),
-      avatarUrl: profile.avatarUrl
+  const applyVerifiedUser = useCallback(
+    (profile: UserProfile, nextToken?: string | null) => {
+      const normalizedUser: UserProfile = {
+        id: profile.id,
+        name: profile.name,
+        email: profile.email,
+        phone: profile.phone ?? null,
+        role: profile.role,
+        isActive: profile.isActive ?? true,
+        mustChangePassword: Boolean(profile.mustChangePassword),
+        avatarUrl: profile.avatarUrl,
+      };
+
+      if (nextToken) {
+        api.setToken(nextToken);
+        setToken(nextToken);
+      }
+
+      setUser(normalizedUser);
+      localStorage.setItem(USER_KEY, JSON.stringify(normalizedUser));
+      // Never keep long-lived tokens in localStorage
+      localStorage.removeItem(TOKEN_KEY);
+      pendingReverifyRef.current = false;
+      setIsInitializing(false);
+    },
+    [],
+  );
+
+  const restoreSession = useCallback((): Promise<void> => {
+    if (restoreInFlight.current) return restoreInFlight.current;
+    if (sessionStorage.getItem(DEMO_MODE_KEY) === "true") {
+      setIsInitializing(false);
+      return Promise.resolve();
+    }
+
+    const generation = sessionGeneration.current;
+    const isCurrent = () => generation === sessionGeneration.current;
+    const deferVerification = () => {
+      if (!isCurrent()) return;
+      pendingReverifyRef.current = true;
+      // Do not expose protected routes using an unverified cached profile.
+      setUser(null);
+      setIsInitializing(true);
     };
 
-    if (nextToken) {
-      api.setToken(nextToken);
-      setToken(nextToken);
-    }
-
-    setUser(normalizedUser);
-    localStorage.setItem(USER_KEY, JSON.stringify(normalizedUser));
-    // Never keep long-lived tokens in localStorage
-    localStorage.removeItem(TOKEN_KEY);
-    pendingReverifyRef.current = false;
-  }, []);
-
-  const restoreSession = useCallback(async (isInitialBoot = false) => {
-    if (sessionStorage.getItem(DEMO_MODE_KEY) === 'true') {
-      if (isInitialBoot) setIsInitializing(false);
-      return;
-    }
-
-    const cachedUser = readStoredUser();
-
-    try {
-      const res = await authService.getMe();
-
-      if (res.success && res.data?.user) {
-        applyVerifiedUser(res.data.user);
-        return;
-      }
-
-      // Access token expired or missing: attempt silent refresh via HttpOnly refresh cookie before logging out
-      if (res.statusCode === 401) {
-        const refreshRes = await authService.refresh();
-        if (refreshRes.success && refreshRes.data?.user) {
-          applyVerifiedUser(refreshRes.data.user, refreshRes.data.token);
+    const work = (async () => {
+      try {
+        const res = await authService.getMe();
+        if (!isCurrent()) return;
+        if (res.success && res.data?.user) {
+          applyVerifiedUser(res.data.user, api.getToken());
           return;
         }
-
-        if (isTransientStatus(refreshRes.statusCode)) {
-          if (cachedUser) {
-            pendingReverifyRef.current = true;
-            if (typeof window !== 'undefined') {
-              window.dispatchEvent(
-                new CustomEvent('nueways:network-offline', {
-                  detail: { statusCode: refreshRes.statusCode, endpoint: '/auth/refresh' }
-                })
-              );
-            }
-          } else {
+        if (res.statusCode === 401) {
+          const refreshed = await authService.refresh();
+          if (!isCurrent()) return;
+          if (refreshed.success && refreshed.data?.user) {
+            applyVerifiedUser(refreshed.data.user, refreshed.data.token);
+          } else if (refreshed.statusCode === 401) {
             clearClientSession();
+          } else {
+            deferVerification();
           }
           return;
         }
-
-        clearClientSession();
-        return;
-      }
-
-      // Temporary outage / backend restart (500/502/503/network 0): preserve cached session instead of forcing logout
-      if (isTransientStatus(res.statusCode)) {
-        if (cachedUser) {
-          pendingReverifyRef.current = true;
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(
-              new CustomEvent('nueways:network-offline', {
-                detail: { statusCode: res.statusCode, endpoint: '/auth/me' }
-              })
-            );
-          }
+        if (isTransientStatus(res.statusCode) || res.success) {
+          deferVerification();
         } else {
           clearClientSession();
         }
-        return;
+      } catch {
+        deferVerification();
       }
-
-      clearClientSession();
-    } catch {
-      if (cachedUser) {
-        pendingReverifyRef.current = true;
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(
-            new CustomEvent('nueways:network-offline', { detail: { statusCode: 0, endpoint: '/auth/me' } })
-          );
-        }
-      } else {
-        clearClientSession();
-      }
-    } finally {
-      if (isInitialBoot) {
-        setIsInitializing(false);
-      }
-    }
+    })();
+    restoreInFlight.current = work.finally(() => {
+      restoreInFlight.current = null;
+    });
+    return restoreInFlight.current;
   }, [applyVerifiedUser, clearClientSession]);
 
-  // Restore session on application startup via HttpOnly cookies
   useEffect(() => {
-    let isMounted = true;
-    restoreSession(true).finally(() => {
-      if (isMounted) {
-        setIsInitializing(false);
-      }
-    });
-    return () => {
-      isMounted = false;
-    };
+    void restoreSession();
   }, [restoreSession]);
 
-  // Re-verify session seamlessly once backend/network recovers from a transient outage
+  // Retry pending verification even when no other CRM request is running.
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const handleReconnected = () => {
-      if (pendingReverifyRef.current) {
-        restoreSession(false);
+    const retry = () => {
+      if (pendingReverifyRef.current && navigator.onLine !== false) {
+        void restoreSession();
       }
     };
-    window.addEventListener('nueways:reconnected', handleReconnected);
-    return () => window.removeEventListener('nueways:reconnected', handleReconnected);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") retry();
+    };
+    window.addEventListener("online", retry);
+    window.addEventListener("nueways:reconnected", retry);
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = window.setInterval(retry, 15000);
+    return () => {
+      window.removeEventListener("online", retry);
+      window.removeEventListener("nueways:reconnected", retry);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.clearInterval(timer);
+    };
   }, [restoreSession]);
 
   // Wire single-flight refresh, genuine 401 unauthorized handling, and multi-tab sync
   useEffect(() => {
     api.setUnauthorizedHandler(() => {
-      logout();
+      clearClientSession();
     });
     api.setSessionRefreshedHandler((newToken, refreshedUser) => {
       if (newToken) {
@@ -215,16 +208,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     api.setRemoteLoginHandler((nextToken, nextUser) => {
       if (nextUser) {
+        sessionGeneration.current += 1;
         sessionStorage.removeItem(DEMO_MODE_KEY);
         setIsDemoMode(false);
         applyVerifiedUser(nextUser, nextToken);
       }
     });
-  }, [applyVerifiedUser, clearClientSession, logout]);
+  }, [applyVerifiedUser, clearClientSession]);
 
   // Listen to 403 PasswordChangeRequired interceptor: Enforce tamper-proof security state
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === "undefined") return;
 
     const handlePasswordChangeRequired = () => {
       setUser((prev) => {
@@ -235,8 +229,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
     };
 
-    window.addEventListener('nueways:password-change-required', handlePasswordChangeRequired);
-    return () => window.removeEventListener('nueways:password-change-required', handlePasswordChangeRequired);
+    window.addEventListener(
+      "nueways:password-change-required",
+      handlePasswordChangeRequired,
+    );
+    return () =>
+      window.removeEventListener(
+        "nueways:password-change-required",
+        handlePasswordChangeRequired,
+      );
   }, []);
 
   // Synchronize Firebase Web Push registration & token refresh for active non-demo sessions
@@ -245,25 +246,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
-    void fcmService.syncAuthenticatedDevice(user.id, { requestPermission: false });
+    void fcmService.syncAuthenticatedDevice(user.id, {
+      requestPermission: false,
+    });
 
-    if (typeof document === 'undefined') {
+    if (typeof document === "undefined") {
       return;
     }
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === "visible") {
         void fcmService.refreshTokenIfNeeded(user.id);
       }
     };
 
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [user?.id, isDemoMode, isInitializing]);
 
-  const login = async (credentials: LoginCredentials): Promise<{ success: boolean; error?: string }> => {
+  const login = async (
+    credentials: LoginCredentials,
+  ): Promise<{ success: boolean; error?: string }> => {
     setIsLoading(true);
     try {
       const res = await authService.login(credentials);
@@ -271,7 +276,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!res.success || !res.data) {
         return {
           success: false,
-          error: res.message || res.error || 'Invalid credentials or server error.'
+          error:
+            res.message || res.error || "Invalid credentials or server error.",
         };
       }
 
@@ -283,11 +289,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         phone: res.data.user.phone ?? null,
         role: res.data.user.role,
         isActive: true,
-        mustChangePassword: Boolean(res.data.user.mustChangePassword)
+        mustChangePassword: Boolean(res.data.user.mustChangePassword),
       };
 
       sessionStorage.removeItem(DEMO_MODE_KEY);
       setIsDemoMode(false);
+      sessionGeneration.current += 1;
       applyVerifiedUser(receivedUser, receivedToken);
       api.broadcastLogin(receivedToken, receivedUser);
 
@@ -295,46 +302,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (err: unknown) {
       return {
         success: false,
-        error: err instanceof Error ? err.message : 'An unexpected error occurred during login.'
-      };
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const loginWithGoogle = async (idToken: string): Promise<{ success: boolean; error?: string }> => {
-    setIsLoading(true);
-    try {
-      const res = await authService.loginWithGoogle(idToken);
-
-      if (!res.success || !res.data) {
-        return {
-          success: false,
-          error: res.message || res.error || 'Google authentication failed.'
-        };
-      }
-
-      const receivedToken = res.data.token;
-      const receivedUser: UserProfile = {
-        id: res.data.user.id,
-        name: res.data.user.name,
-        email: res.data.user.email,
-        phone: res.data.user.phone ?? null,
-        role: res.data.user.role,
-        isActive: true,
-        mustChangePassword: Boolean(res.data.user.mustChangePassword)
-      };
-
-      sessionStorage.removeItem(DEMO_MODE_KEY);
-      setIsDemoMode(false);
-      applyVerifiedUser(receivedUser, receivedToken);
-      api.broadcastLogin(receivedToken, receivedUser);
-
-      return { success: true };
-    } catch (err: unknown) {
-      return {
-        success: false,
-        error: err instanceof Error ? err.message : 'An unexpected error occurred during Google authentication.'
+        error:
+          err instanceof Error
+            ? err.message
+            : "An unexpected error occurred during login.",
       };
     } finally {
       setIsLoading(false);
@@ -355,18 +326,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const enterDemoMode = () => {
-    sessionStorage.setItem(DEMO_MODE_KEY, 'true');
+    sessionGeneration.current += 1;
+    pendingReverifyRef.current = false;
+    setIsInitializing(false);
+    sessionStorage.setItem(DEMO_MODE_KEY, "true");
     setIsDemoMode(true);
     setUser({
-      id: 'demo-agent',
-      name: 'Demo Sales Agent',
-      email: 'sales.agent@neuways.local',
-      role: 'SALES',
-      isActive: true
+      id: "demo-agent",
+      name: "Demo Sales Agent",
+      email: "sales.agent@neuways.local",
+      role: "SALES",
+      isActive: true,
     });
   };
 
   const exitDemoMode = () => {
+    sessionGeneration.current += 1;
+    pendingReverifyRef.current = false;
     sessionStorage.removeItem(DEMO_MODE_KEY);
     setIsDemoMode(false);
     setUser(null);
@@ -386,11 +362,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isInitializing,
         isLoading,
         login,
-        loginWithGoogle,
         logout,
         clearMustChangePassword,
         enterDemoMode,
-        exitDemoMode
+        exitDemoMode,
       }}
     >
       {children}
@@ -401,7 +376,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 export const useAuth = (): AuthContextType => {
   const context = useContext(AuthContext);
   if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
+    throw new Error("useAuth must be used within an AuthProvider");
   }
   return context;
 };

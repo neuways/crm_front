@@ -1,100 +1,163 @@
 /**
  * Nueways CRM - Frontend Authentication Service
- * 
- * Interacts with backend authentication endpoints:
- * - POST /api/v1/auth/login (Authenticates employee credentials & issues 8-hour access token)
+ *
+ * Handles employee authentication, session restoration,
+ * access token refresh and password management.
  */
 
-import { api } from './api.js';
-import { ApiResponse } from '../types/enquiry.types.js';
-import { LoginCredentials, LoginResponseData, UserProfile } from '../types/auth.types.js';
+import { api } from "./api.js";
+import { ApiResponse } from "../types/enquiry.types.js";
+import {
+  LoginCredentials,
+  LoginResponseData,
+  UserProfile,
+} from "../types/auth.types.js";
 
 export class AuthService {
   /**
-   * Submits employee credentials to backend login endpoint.
-   * On success: Returns signed JWT access token, sets HttpOnly persistent cookie, and returns user profile.
-   * On failure: Returns standardized 400 (validation) or 401 (invalid/deactivated) error envelope.
+   * Authenticates employee credentials and establishes
+   * an HttpOnly cookie-based session.
    */
-  async login(credentials: LoginCredentials): Promise<ApiResponse<LoginResponseData>> {
-    return api.post<LoginResponseData, LoginCredentials>('/auth/login', credentials);
+  async login(
+    credentials: LoginCredentials,
+  ): Promise<ApiResponse<LoginResponseData>> {
+    return api.post<LoginResponseData, LoginCredentials>(
+      "/auth/login",
+      credentials,
+    );
   }
 
   /**
-   * Submits verified Google ID token to backend for employee authentication.
-   * Enforces that the CRM account already exists in MongoDB and reads trusted role from database.
-   */
-  async loginWithGoogle(idToken: string): Promise<ApiResponse<LoginResponseData>> {
-    return api.post<LoginResponseData, { idToken: string }>('/auth/google', { idToken });
-  }
-
-  /**
-   * Retrieves and restores the currently authenticated employee session (/auth/me).
-   * Verified by the backend via persistent HttpOnly session cookie or Bearer token.
+   * Retrieves the server-verified employee profile.
    */
   async getMe(): Promise<ApiResponse<{ user: UserProfile }>> {
-    return api.get<{ user: UserProfile }>('/auth/me');
+    return api.get<{ user: UserProfile }>("/auth/me");
   }
 
   /**
-   * Exchanges the HttpOnly refresh token cookie for a fresh short-lived access token and rotated cookie.
+   * Exchanges the HttpOnly refresh token cookie for
+   * a fresh access token and restores the user profile.
    */
   async refresh(): Promise<ApiResponse<LoginResponseData>> {
     const outcome = await api.refreshSessionSingleFlight(api.getToken());
-    if (outcome.status === 'refreshed') {
+
+    if (outcome.status === "refreshed") {
+      const token = outcome.token;
+
+      // A successful refresh must provide an access token.
+      if (!token) {
+        return {
+          success: false,
+          statusCode: 503,
+          error: "Session Recovery Incomplete",
+          message: "Unable to restore the access token. Please retry.",
+        };
+      }
+
+      // Keep the API client synchronized with the refreshed token.
+      api.setToken(token);
+
+      // Normal refresh response includes the user profile.
+      if (outcome.user) {
+        return {
+          success: true,
+          statusCode: 200,
+          data: {
+            token,
+            user: outcome.user,
+          },
+        };
+      }
+
+      // Cross-tab refresh may return a token without a user.
+      // Retrieve the verified profile from the backend.
+      const profileResponse = await this.getMe();
+
+      if (profileResponse.success && profileResponse.data?.user) {
+        return {
+          success: true,
+          statusCode: 200,
+          data: {
+            token,
+            user: profileResponse.data.user,
+          },
+        };
+      }
+
+      // Profile verification failed. Treat recovery as incomplete
+      // rather than declaring the refresh session revoked.
       return {
-        success: true,
-        statusCode: 200,
-        data: outcome.token && outcome.user ? { token: outcome.token, user: outcome.user } : undefined
+        success: false,
+        statusCode: 503,
+        error: "Session Verification Incomplete",
+        message:
+          profileResponse.message ||
+          "Unable to verify the refreshed session. Please retry.",
       };
     }
-    if (outcome.status === 'unauthorized') {
+
+    // The refresh endpoint rejected the session.
+    if (outcome.status === "unauthorized") {
       return {
         success: false,
         statusCode: 401,
-        error: 'Unauthorized',
-        message: 'Session has expired or been revoked.'
+        error: "Unauthorized",
+        message: "Session has expired or been revoked.",
       };
     }
+
+    // Preserve temporary network and server errors.
     return {
       success: false,
       statusCode: outcome.statusCode,
       error: outcome.error,
-      message: outcome.message
+      message: outcome.message,
     };
   }
 
   /**
-   * Concludes the user session and instructs the backend to clear the HttpOnly cookie.
+   * Concludes the user session and instructs the backend
+   * to clear authentication cookies.
    */
   async logout(devicePayload?: {
     deviceToken?: string;
     deviceId?: string;
   }): Promise<ApiResponse<void>> {
     return api.post<void, { deviceToken?: string; deviceId?: string }>(
-      '/auth/logout',
-      devicePayload || {}
+      "/auth/logout",
+      devicePayload || {},
     );
   }
 
   /**
-   * Updates employee password (e.g. upon first-time login or routine update).
+   * Updates the employee password.
    */
-  async changePassword(oldPassword: string, newPassword: string): Promise<ApiResponse<void>> {
-    return api.post<void, { oldPassword: string; newPassword: string }>('/auth/change-password', {
-      oldPassword,
-      newPassword
-    });
+  async changePassword(
+    oldPassword: string,
+    newPassword: string,
+  ): Promise<ApiResponse<void>> {
+    return api.post<void, { oldPassword: string; newPassword: string }>(
+      "/auth/change-password",
+      {
+        oldPassword,
+        newPassword,
+      },
+    );
   }
 
   /**
-   * Skips mandatory password setup for the current login session while keeping
-   * the employee's temporary password valid for future sign-in or password change.
+   * Skips mandatory password setup for the current session.
    */
   async skipPasswordChange(): Promise<ApiResponse<LoginResponseData>> {
-    const res = await api.post<LoginResponseData, Record<string, never>>('/auth/skip-password-change', {});
+    const res = await api.post<LoginResponseData, Record<string, never>>(
+      "/auth/skip-password-change",
+      {},
+    );
+
     if (res.success && res.data?.token) {
       api.setToken(res.data.token);
     }
+
     return res;
   }
 }

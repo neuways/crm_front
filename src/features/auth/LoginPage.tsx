@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
   Mail,
@@ -7,10 +7,38 @@ import {
   EyeOff,
   AlertCircle,
   ShieldCheck,
+  Download,
 } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext.js";
 import { Button } from "../../components/ui/Button.js";
+
+interface InstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
+// Capture the prompt even while the authentication screen is initializing.
+let installedThisVisit = false;
+let pendingInstallPrompt: InstallPromptEvent | null = null;
+const installListeners = new Set<() => void>();
+const notifyInstallListeners = () => installListeners.forEach((listener) => listener());
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    pendingInstallPrompt = event as InstallPromptEvent;
+    notifyInstallListeners();
+  });
+  window.addEventListener("appinstalled", () => {
+    installedThisVisit = true;
+    pendingInstallPrompt = null;
+    notifyInstallListeners();
+  });
+}
+
+const isStandalone = () =>
+  installedThisVisit || window.matchMedia("(display-mode: standalone)").matches ||
+  (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
@@ -22,6 +50,45 @@ export const LoginPage: React.FC = () => {
   const [password, setPassword] = useState<string>("");
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const [installed, setInstalled] = useState(isStandalone);
+  const [installing, setInstalling] = useState(false);
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const isIOS = /iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+  useEffect(() => {
+    const displayMode = window.matchMedia("(display-mode: standalone)");
+    const sync = () => setInstalled(isStandalone());
+    installListeners.add(sync);
+    displayMode.addEventListener("change", sync);
+    sync();
+    return () => {
+      installListeners.delete(sync);
+      displayMode.removeEventListener("change", sync);
+    };
+  }, []);
+
+  const handleInstall = async () => {
+    if (installing || isStandalone()) return;
+    const prompt = pendingInstallPrompt;
+    if (!prompt) {
+      setShowInstallHelp((previous) => !previous);
+      return;
+    }
+    pendingInstallPrompt = null;
+    setInstalling(true);
+    setShowInstallHelp(false);
+    try {
+      await prompt.prompt();
+      await prompt.userChoice;
+    } catch {
+      setShowInstallHelp(true);
+    } finally {
+      setInstalling(false);
+      setInstalled(isStandalone());
+    }
+  };
 
   // Determine redirection destination after login
   const fromLocation = (location.state as any)?.from?.pathname;
@@ -244,6 +311,27 @@ export const LoginPage: React.FC = () => {
               </Button>
             </div>
           </form>
+
+          {!installed && (
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={handleInstall}
+                disabled={installing}
+                className="min-h-[44px] w-full flex items-center justify-center gap-2 rounded-lg border border-edge bg-surface-card px-4 py-2 text-sm font-semibold text-content-primary hover:bg-surface-subtle focus:outline-none focus:ring-2 focus:ring-brand-primary disabled:opacity-50"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                {installing ? "Opening installer..." : "Install CRM App"}
+              </button>
+              {showInstallHelp && (
+                <p className="mt-3 text-xs leading-relaxed text-content-muted" role="status">
+                  {isIOS
+                    ? "Open this website in Safari, tap Share, then Add to Home Screen and Add."
+                    : "Open this website in Chrome or Edge. Use the browser menu or address bar and choose Install app or Add to Home screen, if available."}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Session Security Indicator */}
           <div className="mt-6 pt-5 border-t border-edge flex items-center justify-center gap-1.5 text-[11px] text-content-muted">
