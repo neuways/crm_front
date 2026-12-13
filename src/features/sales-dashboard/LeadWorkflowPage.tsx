@@ -61,6 +61,36 @@ import {
   deriveStageWiseOutcomeState,
 } from "../../utils/followUpOutcome.js";
 
+const detailLabels = {
+  projectName: "Interested Project",
+  requirement: "Requirement / Spec",
+  budget: "Indicated Budget",
+  preferredContactTiming: "Preferred Contact Timing",
+  preferredLocation: "Preferred Location",
+};
+
+type DetailKey = keyof typeof detailLabels;
+type DetailDraft = { field: DetailKey; value: string; maximum: string };
+
+function buildDetailUpdate({
+  field,
+  value,
+  maximum,
+}: DetailDraft): Parameters<typeof enquiryService.updateEnquiry>[1] {
+  if (field !== "budget") return { [field]: value.trim() || null };
+  const budgetMin = value.trim() ? Number(value) : null;
+  const budgetMax = maximum.trim() ? Number(maximum) : null;
+  for (const amount of [budgetMin, budgetMax]) {
+    if (amount !== null && (!Number.isFinite(amount) || amount < 0)) {
+      throw new Error("Enter a valid non-negative budget.");
+    }
+  }
+  if (budgetMin !== null && budgetMax !== null && budgetMin > budgetMax) {
+    throw new Error("Minimum budget cannot exceed maximum budget.");
+  }
+  return { budgetMin, budgetMax };
+}
+
 export const LeadWorkflowPage: React.FC = () => {
   const { leadId } = useParams<{ leadId: string }>();
   const navigate = useNavigate();
@@ -82,7 +112,10 @@ export const LeadWorkflowPage: React.FC = () => {
   //Calling and massaging
   const [showPhoneOptions, setShowPhoneOptions] = useState(false);
 
-  const contactLinks = resolveLeadContactLinks(lead?.normalizedMobile, lead?.mobile);
+  const contactLinks = resolveLeadContactLinks(
+    lead?.normalizedMobile,
+    lead?.mobile,
+  );
   // ---------------------------------------------------------------------------
   // Lead Rejection, Deal Lost, DNC & Delete Dialog State
   // ---------------------------------------------------------------------------
@@ -549,6 +582,73 @@ export const LeadWorkflowPage: React.FC = () => {
     }
   };
 
+  const [detailDraft, setDetailDraft] = useState<DetailDraft | null>(null);
+  const [detailError, setDetailError] = useState("");
+  const [savingDetail, setSavingDetail] = useState(false);
+
+  useEffect(() => {
+    setDetailDraft(null);
+    setDetailError("");
+  }, [leadId]);
+
+  const saveDetail = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (
+      !leadId ||
+      lead?.id !== leadId ||
+      !detailDraft ||
+      savingDetail ||
+      isSavingRemark
+    )
+      return;
+    setDetailError("");
+    setSavingDetail(true);
+    try {
+      const changes = buildDetailUpdate(detailDraft);
+      const res = await enquiryService.updateEnquiry(leadId, changes);
+      if (!res.success)
+        throw new Error(res.message || "Unable to save changes.");
+      const matches = (record: IEnquiry | undefined | null) =>
+        !!record &&
+        record.id === leadId &&
+        Object.entries(changes).every(
+          ([key, value]) => (record[key as keyof IEnquiry] ?? null) === value,
+        );
+      let saved = res.data?.enquiry;
+      if (!matches(saved)) {
+        const latest = await enquiryService.getEnquiryById(leadId);
+        if (!latest.success)
+          throw new Error(latest.message || "Could not verify the saved lead.");
+        saved = latest.data?.enquiry;
+      }
+      if (!saved || !matches(saved)) {
+        throw new Error(
+          "The saved lead still has a different value. Your draft is available to retry.",
+        );
+      }
+      const updated = saved;
+      // Keep the follow-up form's reset key stable during a profile correction.
+      setLead((current) => {
+        if (!current || current.id !== leadId) return current;
+        const next = { ...current };
+        for (const key of Object.keys(changes)) {
+          Object.assign(next, { [key]: updated[key as keyof IEnquiry] });
+        }
+        return next;
+      });
+      setDetailDraft(null);
+      setSuccessMessage(
+        detailLabels[detailDraft.field] + " updated successfully.",
+      );
+    } catch (err) {
+      setDetailError(
+        err instanceof Error ? err.message : "Failed to save changes.",
+      );
+    } finally {
+      setSavingDetail(false);
+    }
+  };
+
   const handleSaveRemarkEdit = async () => {
     if (!leadId || isSavingRemark) return;
     setRemarkEditError(null);
@@ -616,6 +716,119 @@ export const LeadWorkflowPage: React.FC = () => {
   if (!lead) return null;
 
   // Currency Formatter Helper
+  const canEditDetails =
+    user && ["ADMIN", "MANAGER", "TEAM_LEADER", "SALES"].includes(user.role);
+  const renderDetail = (field: DetailKey, display: React.ReactNode) => {
+    const label = detailLabels[field];
+    const editing = detailDraft?.field === field;
+    const inputClass =
+      "w-full min-w-0 rounded-lg border border-edge bg-surface-card px-2.5 py-2 text-sm text-content-primary focus:border-brand-primary";
+    return (
+      <div className="min-w-0 space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
+            {label}
+          </span>
+          {canEditDetails && !editing && (
+            <button
+              type="button"
+              aria-label={`Edit ${label}`}
+              disabled={
+                !!detailDraft ||
+                isEditingRemark ||
+                isSaving ||
+                savingDetail ||
+                lead.id !== leadId
+              }
+              className="inline-flex min-h-8 items-center gap-1 text-xs font-semibold text-brand-primary hover:underline disabled:opacity-40"
+              onClick={() => {
+                setDetailError("");
+                setSuccessMessage(null);
+                setDetailDraft({
+                  field,
+                  value:
+                    field === "budget"
+                      ? String(lead.budgetMin ?? "")
+                      : (lead[field] ?? ""),
+                  maximum: String(lead.budgetMax ?? ""),
+                });
+              }}
+            >
+              <Pencil className="h-3 w-3" /> Edit
+            </button>
+          )}
+        </div>
+        {editing && detailDraft ? (
+          <form onSubmit={saveDetail} className="space-y-2" aria-label={label}>
+            <fieldset disabled={savingDetail} className="min-w-0 space-y-2">
+              {field === "budget" ? (
+                <div className="grid grid-cols-2 gap-2">
+                  {(["value", "maximum"] as const).map((key) => (
+                    <label
+                      key={key}
+                      className="min-w-0 text-xs text-content-muted"
+                    >
+                      {key === "value" ? "Min (₹)" : "Max (₹)"}
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        className={inputClass}
+                        value={detailDraft[key]}
+                        autoFocus={key === "value"}
+                        onChange={(e) =>
+                          setDetailDraft({
+                            ...detailDraft,
+                            [key]: e.target.value,
+                          })
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <textarea
+                  autoFocus
+                  aria-label={label}
+                  rows={field === "requirement" ? 3 : 1}
+                  className={inputClass}
+                  value={detailDraft.value}
+                  onChange={(e) =>
+                    setDetailDraft({ ...detailDraft, value: e.target.value })
+                  }
+                />
+              )}
+              {detailError && (
+                <p role="alert" className="text-xs text-status-danger">
+                  {detailError}
+                </p>
+              )}
+              <div className="flex gap-3">
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="primary"
+                  isLoading={savingDetail}
+                >
+                  Save
+                </Button>
+                <button
+                  type="button"
+                  className="text-xs font-semibold text-content-muted"
+                  onClick={() => setDetailDraft(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </fieldset>
+          </form>
+        ) : (
+          display
+        )}
+      </div>
+    );
+  };
+
   const formatCurrency = (val?: number) => {
     if (val === undefined || val === null || isNaN(val)) return "Not provided";
     return `₹${val.toLocaleString("en-IN")}`;
@@ -1091,31 +1304,34 @@ export const LeadWorkflowPage: React.FC = () => {
                   {lead?.mobile || "No phone number"}
                 </button>
 
-                {showPhoneOptions && contactLinks.isValid && contactLinks.telHref && contactLinks.whatsappHref && (
-                  <div className="absolute left-0 top-full mt-1 z-50 w-40 rounded-lg border bg-white shadow-lg p-2">
-                    {/* Call: Opens native phone dialer */}
-                    <a
-                      href={contactLinks.telHref}
-                      onClick={() => setShowPhoneOptions(false)}
-                      className="flex items-center gap-2 min-h-[40px] px-3 rounded-md hover:bg-gray-100 text-sm"
-                    >
-                      <PhoneCall className="w-4 h-4 text-emerald-600" />
-                      Call
-                    </a>
+                {showPhoneOptions &&
+                  contactLinks.isValid &&
+                  contactLinks.telHref &&
+                  contactLinks.whatsappHref && (
+                    <div className="absolute left-0 top-full mt-1 z-50 w-40 rounded-lg border bg-white shadow-lg p-2">
+                      {/* Call: Opens native phone dialer */}
+                      <a
+                        href={contactLinks.telHref}
+                        onClick={() => setShowPhoneOptions(false)}
+                        className="flex items-center gap-2 min-h-[40px] px-3 rounded-md hover:bg-gray-100 text-sm"
+                      >
+                        <PhoneCall className="w-4 h-4 text-emerald-600" />
+                        Call
+                      </a>
 
-                    {/* WhatsApp: Opens WhatsApp chat */}
-                    <a
-                      href={contactLinks.whatsappHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => setShowPhoneOptions(false)}
-                      className="flex items-center gap-2 min-h-[40px] px-3 rounded-md hover:bg-gray-100 text-sm"
-                    >
-                      <MessageCircle className="w-4 h-4 text-green-600" />
-                      WhatsApp
-                    </a>
-                  </div>
-                )}
+                      {/* WhatsApp: Opens WhatsApp chat */}
+                      <a
+                        href={contactLinks.whatsappHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => setShowPhoneOptions(false)}
+                        className="flex items-center gap-2 min-h-[40px] px-3 rounded-md hover:bg-gray-100 text-sm"
+                      >
+                        <MessageCircle className="w-4 h-4 text-green-600" />
+                        WhatsApp
+                      </a>
+                    </div>
+                  )}
               </div>
             </div>
 
@@ -1173,41 +1389,35 @@ export const LeadWorkflowPage: React.FC = () => {
             </div>
 
             {/* 5. Project Name */}
-            <div className="space-y-1 min-w-0">
-              <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
-                Interested Project
-              </span>
+            {renderDetail(
+              "projectName",
               <p className="font-semibold text-content-primary break-words">
                 {lead.projectName || (
                   <span className="text-content-muted italic">
                     Not provided
                   </span>
                 )}
-              </p>
-            </div>
+              </p>,
+            )}
 
             {/* 6. Requirement / Property Type */}
-            <div className="space-y-1 min-w-0">
-              <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
-                Requirement / Spec
-              </span>
+            {renderDetail(
+              "requirement",
               <p className="font-semibold text-content-primary break-words">
                 {lead.requirement || (
                   <span className="text-content-muted italic">
                     Not provided
                   </span>
                 )}
-              </p>
-            </div>
+              </p>,
+            )}
 
             {/* 7. Budget Range */}
-            <div className="space-y-1 min-w-0">
-              <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
-                Indicated Budget
-              </span>
+            {renderDetail(
+              "budget",
               <p className="font-semibold text-content-primary flex items-center gap-1 min-w-0 break-words">
                 <IndianRupee className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                {lead.budgetMin || lead.budgetMax ? (
+                {lead.budgetMin != null || lead.budgetMax != null ? (
                   <span className="min-w-0 break-words">
                     {formatCurrency(lead.budgetMin)} -{" "}
                     {formatCurrency(lead.budgetMax)}
@@ -1217,14 +1427,12 @@ export const LeadWorkflowPage: React.FC = () => {
                     Not provided
                   </span>
                 )}
-              </p>
-            </div>
+              </p>,
+            )}
 
             {/* 8. Preferred Timing */}
-            <div className="space-y-1 min-w-0">
-              <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
-                Preferred Contact Timing
-              </span>
+            {renderDetail(
+              "preferredContactTiming",
               <p className="font-medium text-content-primary flex items-center gap-1 min-w-0 break-words">
                 <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 {lead.preferredContactTiming ? (
@@ -1236,8 +1444,8 @@ export const LeadWorkflowPage: React.FC = () => {
                     Not provided
                   </span>
                 )}
-              </p>
-            </div>
+              </p>,
+            )}
 
             {/* 9. Enquiry Source */}
             <div className="space-y-1 min-w-0">
@@ -1283,6 +1491,7 @@ export const LeadWorkflowPage: React.FC = () => {
                 {!isEditingRemark && (
                   <button
                     type="button"
+                    disabled={!!detailDraft || savingDetail}
                     data-testid="edit-lead-remark-btn"
                     onClick={() => {
                       setRemarkDraft(lead.remark || "");
@@ -1354,10 +1563,8 @@ export const LeadWorkflowPage: React.FC = () => {
             </div>
 
             {/* 12. Preferred Location */}
-            <div className="space-y-1 min-w-0">
-              <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
-                Preferred Location
-              </span>
+            {renderDetail(
+              "preferredLocation",
               <p className="font-medium text-content-primary flex items-center gap-1 min-w-0 break-words">
                 <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 {lead.preferredLocation ? (
@@ -1369,8 +1576,8 @@ export const LeadWorkflowPage: React.FC = () => {
                     Not provided
                   </span>
                 )}
-              </p>
-            </div>
+              </p>,
+            )}
           </div>
 
           {/* Description / Additional Notes */}
