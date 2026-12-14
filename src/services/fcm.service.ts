@@ -9,6 +9,7 @@ import {
   getFirebaseMessagingInstance,
   getFirebaseVapidKey,
   getFirebaseWebConfig,
+  getMissingFirebaseEnvKeys,
   isFirebaseWebConfigured,
 } from "../config/firebase.js";
 
@@ -16,6 +17,20 @@ const DEVICE_ID_STORAGE_KEY = "nueways_fcm_device_id";
 const REGISTERED_TOKEN_STORAGE_KEY = "nueways_fcm_token";
 const REGISTERED_USER_STORAGE_KEY = "nueways_fcm_user_id";
 const TOKEN_REFRESH_THROTTLE_MS = 5 * 60 * 1000;
+
+export interface PushEnvironmentInfo {
+  supported: boolean;
+  secureContext: boolean;
+  firebaseConfigured: boolean;
+  missingKeys: string[];
+  permission: NotificationPermission | "unsupported";
+  isIosDevice: boolean;
+  isStandalonePwa: boolean;
+  iosNeedsHomeScreenInstall: boolean;
+  deviceId: string;
+  deviceName: string;
+  browser: string;
+}
 
 export type FcmSyncStatus =
   | "registered"
@@ -68,20 +83,27 @@ export const getOrCreateBrowserDeviceId = (): string => {
   return generated;
 };
 
+const detectBrowserLabel = (): string => {
+  if (typeof navigator === "undefined" || !navigator.userAgent) {
+    return "Web Browser";
+  }
+  const ua = navigator.userAgent;
+  if (ua.includes("Edg/")) return "Microsoft Edge";
+  if (ua.includes("OPR/") || ua.includes("Opera")) return "Opera";
+  if (ua.includes("CriOS/")) return "Chrome iOS";
+  if (ua.includes("FxiOS/")) return "Firefox iOS";
+  if (ua.includes("Chrome/")) return "Google Chrome";
+  if (ua.includes("Firefox/")) return "Mozilla Firefox";
+  if (ua.includes("Safari/")) return "Safari";
+  return "Web Browser";
+};
+
 const getBrowserDeviceName = (): string => {
   if (typeof navigator === "undefined" || !navigator.userAgent) {
     return "Neuways Web Client";
   }
   const ua = navigator.userAgent;
-  const browser = ua.includes("Edg/")
-    ? "Edge"
-    : ua.includes("Chrome/")
-      ? "Chrome"
-      : ua.includes("Firefox/")
-        ? "Firefox"
-        : ua.includes("Safari/")
-          ? "Safari"
-          : "Browser";
+  const browser = detectBrowserLabel();
 
   const os = ua.includes("Windows")
     ? "Windows"
@@ -147,6 +169,14 @@ class FcmClientService {
   private inflightSync: Promise<FcmSyncResult> | null = null;
   private inflightSyncUserId: string | null = null;
   private registeredSessionKey: string | null = null;
+  private recentToastIds = new Map<string, number>();
+
+  isSecurePushOrigin(): boolean {
+    if (typeof window === "undefined") return false;
+    if (window.isSecureContext) return true;
+    const host = window.location?.hostname || "";
+    return host === "localhost" || host === "127.0.0.1";
+  }
 
   isBrowserPushSupported(): boolean {
     return (
@@ -157,8 +187,53 @@ class FcmClientService {
     );
   }
 
+  getPushEnvironmentInfo(): PushEnvironmentInfo {
+    const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+    const isIosDevice =
+      /iPhone|iPad|iPod/i.test(ua) ||
+      (typeof navigator !== "undefined" &&
+        navigator.platform === "MacIntel" &&
+        navigator.maxTouchPoints > 1);
+    const navStandalone =
+      typeof navigator !== "undefined" &&
+      Boolean((navigator as { standalone?: boolean }).standalone);
+    const displayStandalone =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(display-mode: standalone)").matches;
+    const isStandalonePwa = navStandalone || displayStandalone;
+    const permission = this.getNotificationPermission();
+
+    return {
+      supported: this.isBrowserPushSupported(),
+      secureContext: this.isSecurePushOrigin(),
+      firebaseConfigured: isFirebaseWebConfigured(),
+      missingKeys: getMissingFirebaseEnvKeys(),
+      permission,
+      isIosDevice,
+      isStandalonePwa,
+      iosNeedsHomeScreenInstall: isIosDevice && !isStandalonePwa,
+      deviceId: getOrCreateBrowserDeviceId(),
+      deviceName: getBrowserDeviceName(),
+      browser: detectBrowserLabel(),
+    };
+  }
+
+  private pushConfigToServiceWorker(registration: ServiceWorkerRegistration): void {
+    const config = getFirebaseWebConfig();
+    if (!config) return;
+    const targetWorker =
+      registration.active || registration.waiting || registration.installing;
+    if (targetWorker && typeof targetWorker.postMessage === "function") {
+      targetWorker.postMessage({
+        type: "CRM_SET_FIREBASE_CONFIG",
+        config,
+      });
+    }
+  }
+
   getNotificationPermission(): NotificationPermission | "unsupported" {
-    if (!this.isBrowserPushSupported()) {
+    if (!this.isSecurePushOrigin() || !this.isBrowserPushSupported()) {
       return "unsupported";
     }
     return window.Notification.permission;
@@ -240,6 +315,9 @@ class FcmClientService {
           payload.type === "FCM_NAVIGATE" &&
           typeof payload.link === "string"
         ) {
+          if (payload.notificationId) {
+            void notificationService.markAsClicked(payload.notificationId);
+          }
           const cleanLink = payload.link.trim();
           if (cleanLink.startsWith("/")) {
             window.dispatchEvent(
@@ -282,6 +360,22 @@ class FcmClientService {
             typeof rawLink === "string" && rawLink.startsWith("/")
               ? rawLink
               : "/notifications";
+          const notificationId = payload.data?.notificationId || null;
+
+          if (notificationId) {
+            const nowMs = Date.now();
+            const lastSeenMs = this.recentToastIds.get(notificationId) || 0;
+            if (nowMs - lastSeenMs < 15_000) {
+              return;
+            }
+            this.recentToastIds.set(notificationId, nowMs);
+            if (this.recentToastIds.size > 50) {
+              const cutoff = nowMs - 60_000;
+              for (const [k, ts] of this.recentToastIds.entries()) {
+                if (ts < cutoff) this.recentToastIds.delete(k);
+              }
+            }
+          }
 
           window.dispatchEvent(
             new CustomEvent("crm:push-toast", {
@@ -289,7 +383,7 @@ class FcmClientService {
                 title,
                 body,
                 link,
-                notificationId: payload.data?.notificationId || null,
+                notificationId,
               },
             }),
           );
@@ -312,6 +406,13 @@ class FcmClientService {
       return {
         status: "unsupported",
         reason: "Demo or unauthenticated session",
+      };
+    }
+
+    if (!this.isSecurePushOrigin()) {
+      return {
+        status: "unsupported",
+        reason: "HTTPS secure context is required for web push notifications",
       };
     }
 
@@ -368,6 +469,7 @@ class FcmClientService {
         const registration = await registerCrmServiceWorker();
         await registration.update().catch(() => undefined);
         await navigator.serviceWorker.ready;
+        this.pushConfigToServiceWorker(registration);
 
         const messaging = await getFirebaseMessagingInstance();
         if (!messaging) {
@@ -402,11 +504,13 @@ class FcmClientService {
         if (!alreadyRegisteredForUser) {
           const deviceId = getOrCreateBrowserDeviceId();
           const deviceName = getBrowserDeviceName();
+          const browser = detectBrowserLabel();
           const ok = await notificationService.registerDeviceToken({
             token: fcmToken,
             platform: "web",
             deviceId,
             deviceName,
+            browser,
           });
 
           if (!ok) {
@@ -455,6 +559,20 @@ class FcmClientService {
     }
 
     await this.syncAuthenticatedDevice(userId, { requestPermission: false });
+  }
+
+  /**
+   * Explicitly disables push notifications for this browser device while keeping user logged in.
+   */
+  async disableCurrentDevice(): Promise<boolean> {
+    const stored = this.getStoredDeviceRegistration();
+    const ok = await notificationService.unregisterDeviceToken({
+      token: stored.token || undefined,
+      deviceId: stored.deviceId || getOrCreateBrowserDeviceId(),
+    });
+    this.tearDownListeners();
+    this.clearStoredTokenState();
+    return ok;
   }
 
   /**

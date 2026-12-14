@@ -616,10 +616,12 @@ export const WorkloadRecordsDrilldown: React.FC<WorkloadRecordsDrilldownProps> =
             <Button
               size="sm"
               variant="outline"
-              onClick={() => onNavigate(isTeamLeader ? '/team-leader/team' : '/manager/team')}
+              onClick={() =>
+                onNavigate(isTeamLeader ? '/team-leader/team-performance' : '/manager/team-performance')
+              }
               icon={<ArrowRight className="w-3.5 h-3.5" />}
             >
-              Full Team Management
+              Team Performance
             </Button>
           )}
         </div>

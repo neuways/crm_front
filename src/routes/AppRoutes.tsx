@@ -21,13 +21,15 @@ const EmployeeManagementPage = lazyNamed(() => import('../features/admin/Employe
 const AddEmployeePage = lazyNamed(() => import('../features/admin/AddEmployeePage.js'), 'AddEmployeePage');
 const AdminDashboardPage = lazyNamed(() => import('../features/admin/AdminDashboardPage.js'), 'AdminDashboardPage');
 const ManagerDashboardPage = lazyNamed(() => import('../features/manager/ManagerDashboardPage.js'), 'ManagerDashboardPage');
-const ManagerTeamPage = lazyNamed(() => import('../features/manager/ManagerTeamPage.js'), 'ManagerTeamPage');
 const ManagerPendingFollowUpsPage = lazyNamed(() => import('../features/manager/ManagerPendingFollowUpsPage.js'), 'ManagerPendingFollowUpsPage');
+const TeamPerformancePage = lazyNamed(() => import('../features/team-performance/TeamPerformancePage.js'), 'TeamPerformancePage');
+const EmployeePerformanceDetailsPage = lazyNamed(() => import('../features/team-performance/EmployeePerformanceDetailsPage.js'), 'EmployeePerformanceDetailsPage');
 const LeadsPage = lazyNamed(() => import('../features/leads/LeadsPage.js'), 'LeadsPage');
 const PendingFollowUpsPage = lazyNamed(() => import('../features/follow-ups/PendingFollowUpsPage.js'), 'PendingFollowUpsPage');
 const FutureFollowUpsPage = lazyNamed(() => import('../features/follow-ups/FutureFollowUpsPage.js'), 'FutureFollowUpsPage');
 const ActivitiesTimelinePage = lazyNamed(() => import('../features/activities/ActivitiesTimelinePage.js'), 'ActivitiesTimelinePage');
 const NotificationsPage = lazyNamed(() => import('../features/notifications/NotificationsPage.js'), 'NotificationsPage');
+const PersonalRemindersPage = lazyNamed(() => import('../features/reminders/PersonalRemindersPage.js'), 'PersonalRemindersPage');
 const DuplicateDataPage = lazyNamed(() => import('../features/duplicate-data/DuplicateDataPage.js'), 'DuplicateDataPage');
 const BulkUploadPage = lazyNamed(() => import('../features/bulk-upload/BulkUploadPage.js'), 'BulkUploadPage');
 
@@ -105,6 +107,14 @@ export const AppRoutes: React.FC = () => {
 
         {/* Sales Agent Dashboard Route */}
         <Route path="sales/dashboard" element={<SalesDashboardPage />} />
+        <Route
+          path="sales/my-performance"
+          element={
+            <ProtectedRoute allowedRoles={['SALES']}>
+              <EmployeePerformanceDetailsPage isSelfView />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Dedicated Lead Sequential Workflow Page Route */}
         <Route path="sales/leads/:leadId/workflow" element={<LeadWorkflowPage />} />
@@ -130,6 +140,7 @@ export const AppRoutes: React.FC = () => {
         />
         <Route path="follow-ups/future" element={<FutureFollowUpsPage />} />
         <Route path="activities" element={<ActivitiesTimelinePage />} />
+        <Route path="reminders" element={<PersonalRemindersPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="duplicate-data" element={<DuplicateDataPage />} />
         <Route path="duplicates" element={<DuplicateDataPage />} />
@@ -166,6 +177,22 @@ export const AppRoutes: React.FC = () => {
           element={
             <ProtectedRoute allowedRoles={['ADMIN']}>
               <AddEmployeePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="admin/team-performance"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <TeamPerformancePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="admin/team-performance/:employeeId"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <EmployeePerformanceDetailsPage />
             </ProtectedRoute>
           }
         />
@@ -247,7 +274,31 @@ export const AppRoutes: React.FC = () => {
           path="manager/team"
           element={
             <ProtectedRoute allowedRoles={['MANAGER']}>
-              <ManagerTeamPage />
+              <Navigate to="/manager/team-performance" replace />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="manager/sales-team"
+          element={
+            <ProtectedRoute allowedRoles={['MANAGER']}>
+              <Navigate to="/manager/team-performance" replace />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="manager/team-performance"
+          element={
+            <ProtectedRoute allowedRoles={['MANAGER']}>
+              <TeamPerformancePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="manager/team-performance/:employeeId"
+          element={
+            <ProtectedRoute allowedRoles={['MANAGER']}>
+              <EmployeePerformanceDetailsPage />
             </ProtectedRoute>
           }
         />
@@ -361,7 +412,31 @@ export const AppRoutes: React.FC = () => {
           path="team-leader/team"
           element={
             <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
-              <ManagerTeamPage />
+              <Navigate to="/team-leader/team-performance" replace />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="team-leader/sales-team"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+              <Navigate to="/team-leader/team-performance" replace />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="team-leader/team-performance"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+              <TeamPerformancePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="team-leader/team-performance/:employeeId"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+              <EmployeePerformanceDetailsPage />
             </ProtectedRoute>
           }
         />

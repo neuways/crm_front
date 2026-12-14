@@ -22,15 +22,19 @@ import {
   Copy,
   User,
   Layers,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Send,
+  Smartphone,
+  AlarmClock
 } from 'lucide-react';
 import { UserProfile } from '../../types/auth.types.js';
 import { Button } from '../../components/ui/Button.js';
 import { api } from '../../services/api.js';
 import { isFirebaseWebConfigured } from '../../config/firebase.js';
-import { fcmService } from '../../services/fcm.service.js';
+import { fcmService, PushEnvironmentInfo } from '../../services/fcm.service.js';
 import { notificationService } from '../../services/notification.service.js';
 import {
+  NotificationDeviceSummary,
   NotificationItem,
   NotificationPreferenceData,
   UpdateNotificationPreferenceInput
@@ -100,12 +104,29 @@ function getEventBadge(type: string) {
       };
     case 'NEW_FOLLOW_UP':
     case 'FOLLOW_UP_REMINDER':
+    case 'FOLLOW_UP_DUE':
+    case 'CALLBACK_REMINDER':
+    case 'MEETING_DUE':
+    case 'SITE_VISIT_DUE':
     case 'TASK_ASSIGNED':
     case 'TASK_DEADLINE_APPROACHING':
       return {
-        label: 'Follow-up & Task',
+        label: type.includes('DUE') ? 'Due Now' : 'Follow-up & Task',
         icon: <Clock className="w-3.5 h-3.5" />,
         className: 'bg-indigo-50 text-indigo-700 border-indigo-200'
+      };
+    case 'PERSONAL_REMINDER':
+    case 'PERSONAL_REMINDER_DUE':
+      return {
+        label: 'Personal Reminder',
+        icon: <AlarmClock className="w-3.5 h-3.5" />,
+        className: 'bg-violet-50 text-violet-700 border-violet-200'
+      };
+    case 'TEST_NOTIFICATION':
+      return {
+        label: 'Push Test',
+        icon: <Send className="w-3.5 h-3.5" />,
+        className: 'bg-teal-50 text-teal-700 border-teal-200'
       };
     case 'WORKFLOW_UPDATE':
     case 'TASK_COMPLETED':
@@ -127,12 +148,15 @@ function getEventBadge(type: string) {
     case 'SLA_BREACH':
     case 'MANAGER_ESCALATION':
     case 'DEAL_LOST':
+    case 'LEAD_REJECTED':
       return {
         label:
           type === 'SLA_BREACH' || type === 'MANAGER_ESCALATION'
             ? 'SLA Escalation'
             : type === 'TASK_OVERDUE' || type === 'FOLLOW_UP_OVERDUE'
             ? 'Overdue Alert'
+            : type === 'LEAD_REJECTED'
+            ? 'Lead Rejected'
             : 'System Alert',
         icon: <AlertTriangle className="w-3.5 h-3.5" />,
         className: 'bg-red-50 text-red-700 border-red-200'
@@ -182,6 +206,15 @@ export const NotificationsPage: React.FC = () => {
   );
   const [isEnablingPush, setIsEnablingPush] = useState<boolean>(false);
   const [pushStatusHint, setPushStatusHint] = useState<string | null>(null);
+  const [pushEnvInfo, setPushEnvInfo] = useState<PushEnvironmentInfo>(() =>
+    fcmService.getPushEnvironmentInfo()
+  );
+  const [devices, setDevices] = useState<NotificationDeviceSummary[]>([]);
+  const [backendFirebaseReady, setBackendFirebaseReady] = useState<boolean | null>(null);
+  const [adminDiagnostics, setAdminDiagnostics] = useState<Record<string, unknown> | null>(null);
+  const [isSendingTestPush, setIsSendingTestPush] = useState<boolean>(false);
+  const [isSchedulingTestReminder, setIsSchedulingTestReminder] = useState<boolean>(false);
+  const [isDisablingDevice, setIsDisablingDevice] = useState<boolean>(false);
 
   const toggleExpanded = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -321,14 +354,27 @@ export const NotificationsPage: React.FC = () => {
     }
   };
 
+  const refreshPushDiagnostics = useCallback(async () => {
+    setPushPermission(fcmService.getNotificationPermission());
+    setPushEnvInfo(fcmService.getPushEnvironmentInfo());
+    setIsLoadingPrefs(true);
+    const [loadedPrefs, deviceRes, diagRes] = await Promise.all([
+      notificationService.getPreferences(),
+      notificationService.getDevices(),
+      currentUser.role === 'ADMIN' ? notificationService.getDiagnostics() : Promise.resolve(null)
+    ]);
+    if (loadedPrefs) setPreferences(loadedPrefs);
+    setDevices(deviceRes.devices);
+    setBackendFirebaseReady(deviceRes.firebaseConfigured);
+    setAdminDiagnostics(diagRes);
+    setIsLoadingPrefs(false);
+  }, [currentUser.role]);
+
   const handleTogglePrefsPanel = async () => {
     const nextOpen = !showPrefs;
     setShowPrefs(nextOpen);
-    if (nextOpen && !preferences) {
-      setIsLoadingPrefs(true);
-      const loaded = await notificationService.getPreferences();
-      setPreferences(loaded);
-      setIsLoadingPrefs(false);
+    if (nextOpen) {
+      await refreshPushDiagnostics();
     }
   };
 
@@ -339,9 +385,9 @@ export const NotificationsPage: React.FC = () => {
     const result = await fcmService.syncAuthenticatedDevice(currentUser.id, {
       requestPermission: true
     });
-    setPushPermission(fcmService.getNotificationPermission());
+    await refreshPushDiagnostics();
     if (result.status === 'registered') {
-      setPushStatusHint('Desktop push alerts are enabled for this browser.');
+      setPushStatusHint('Push notifications are registered and active on this device.');
     } else if (result.status === 'unconfigured') {
       setPushStatusHint('Firebase Web SDK keys (VITE_FIREBASE_*) are not configured yet.');
     } else if (result.status === 'denied') {
@@ -352,11 +398,62 @@ export const NotificationsPage: React.FC = () => {
     setIsEnablingPush(false);
   };
 
-  const handleTogglePreferenceKey = async (key: keyof UpdateNotificationPreferenceInput) => {
+  const handleSendTestPush = async () => {
+    setIsSendingTestPush(true);
+    setPushStatusHint(null);
+    const res = await notificationService.sendTestPush();
+    setPushStatusHint(res.message);
+    setIsSendingTestPush(false);
+    await fetchNotifications(1, activeTab === 'UNREAD');
+  };
+
+  const handleScheduleOneMinReminder = async () => {
+    setIsSchedulingTestReminder(true);
+    setPushStatusHint(null);
+    const res = await notificationService.scheduleTestReminder();
+    setPushStatusHint(
+      res.success
+        ? '1-minute durable reminder scheduled! Keep notifications allowed and wait ~60s.'
+        : res.message
+    );
+    setIsSchedulingTestReminder(false);
+  };
+
+  const handleDisableCurrentDevice = async () => {
+    setIsDisablingDevice(true);
+    setPushStatusHint(null);
+    const ok = await fcmService.disableCurrentDevice();
+    await refreshPushDiagnostics();
+    setPushStatusHint(
+      ok
+        ? 'Push notifications disabled for this device.'
+        : 'Cleared local device registration.'
+    );
+    setIsDisablingDevice(false);
+  };
+
+  const handleTogglePreferenceKey = async (
+    key: Exclude<keyof UpdateNotificationPreferenceInput, 'defaultReminderOffsetMinutes'>
+  ) => {
     if (!preferences) return;
     const nextValue = !preferences[key];
     setPreferences({ ...preferences, [key]: nextValue });
-    const updated = await notificationService.updatePreferences({ [key]: nextValue });
+    const payload: Partial<
+      Record<Exclude<keyof UpdateNotificationPreferenceInput, 'defaultReminderOffsetMinutes'>, boolean>
+    > = {};
+    payload[key] = nextValue;
+    const updated = await notificationService.updatePreferences(payload);
+    if (updated) {
+      setPreferences(updated);
+    }
+  };
+
+  const handleChangeReminderOffset = async (minutes: number) => {
+    if (!preferences) return;
+    setPreferences({ ...preferences, defaultReminderOffsetMinutes: minutes });
+    const updated = await notificationService.updatePreferences({
+      defaultReminderOffsetMinutes: minutes
+    });
     if (updated) {
       setPreferences(updated);
     }
@@ -424,19 +521,19 @@ export const NotificationsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Collapsible Push Notification Preferences Panel */}
+      {/* Collapsible Push Notification Settings & Diagnostics Panel */}
       {showPrefs && (
-        <div className="bg-surface-card border border-edge rounded-xl p-4 sm:p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-edge">
+        <div className="bg-surface-card border border-edge rounded-xl p-4 sm:p-5 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-edge">
             <div>
               <h2 className="text-sm font-bold text-content-primary">
-                Push Notification Settings
+                Push Notification Settings &amp; Device Status
               </h2>
               <p className="text-xs text-content-muted mt-0.5">
-                Control browser push alerts and category preferences for your account.
+                Configure 5-minute advance reminder timing, category alerts, and verify real device push delivery.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {pushPermission === 'granted' ? (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                   <Check className="w-3.5 h-3.5" />
@@ -453,7 +550,7 @@ export const NotificationsPage: React.FC = () => {
                     ? 'Enabling...'
                     : pushPermission === 'denied'
                     ? 'Blocked in Browser'
-                    : 'Enable Browser Push'}
+                    : 'Enable Notifications'}
                 </Button>
               ) : (
                 <span className="text-xs font-medium text-content-muted">
@@ -462,12 +559,107 @@ export const NotificationsPage: React.FC = () => {
                     : 'Awaiting VITE_FIREBASE_* config'}
                 </span>
               )}
+
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleEnableBrowserPush}
+                disabled={isEnablingPush || pushPermission === 'denied' || pushPermission === 'unsupported'}
+              >
+                Retry Registration
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void refreshPushDiagnostics()}
+                disabled={isLoadingPrefs}
+              >
+                Refresh Status
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                icon={<Send className="w-3.5 h-3.5" />}
+                onClick={() => void handleSendTestPush()}
+                disabled={isSendingTestPush}
+              >
+                {isSendingTestPush ? 'Sending...' : 'Send Test Notification'}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                icon={<AlarmClock className="w-3.5 h-3.5" />}
+                onClick={() => void handleScheduleOneMinReminder()}
+                disabled={isSchedulingTestReminder}
+              >
+                {isSchedulingTestReminder ? 'Scheduling...' : 'Test Reminder in 1 Minute'}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void handleDisableCurrentDevice()}
+                disabled={isDisablingDevice}
+              >
+                Disable This Device
+              </Button>
             </div>
           </div>
 
           {pushStatusHint && (
-            <p className="text-xs text-brand-primary font-medium">{pushStatusHint}</p>
+            <div className="px-3 py-2 rounded-lg bg-blue-50 border border-blue-200 text-xs text-blue-900 font-medium">
+              {pushStatusHint}
+            </div>
           )}
+
+          {/* Device & Environment Health Summary */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+            <div className="p-3 rounded-lg border border-edge bg-surface-subtle/50 space-y-0.5">
+              <span className="text-content-muted font-medium">Current Device</span>
+              <p className="font-bold text-content-primary truncate">{pushEnvInfo.deviceName}</p>
+              <span className="text-[11px] text-content-muted">ID: {pushEnvInfo.deviceId.slice(0, 14)}...</span>
+            </div>
+            <div className="p-3 rounded-lg border border-edge bg-surface-subtle/50 space-y-0.5">
+              <span className="text-content-muted font-medium">Web SDK &amp; Origin</span>
+              <p className="font-bold text-content-primary">
+                {pushEnvInfo.firebaseConfigured && pushEnvInfo.secureContext
+                  ? 'Configured (HTTPS)'
+                  : pushEnvInfo.secureContext
+                  ? 'Missing Web Keys'
+                  : 'HTTPS Required'}
+              </p>
+              <span className="text-[11px] text-content-muted">
+                Backend Push: {backendFirebaseReady === null ? 'Checking...' : backendFirebaseReady ? 'Ready' : 'Not Configured'}
+              </span>
+            </div>
+            <div className="p-3 rounded-lg border border-edge bg-surface-subtle/50 space-y-0.5">
+              <span className="text-content-muted font-medium">Registered Devices</span>
+              <p className="font-bold text-content-primary">
+                {devices.filter((d) => d.isActive).length} Active ({devices.length} total)
+              </p>
+              <span className="text-[11px] text-content-muted">
+                Permission: {String(pushPermission).toUpperCase()}
+              </span>
+            </div>
+            <div className="p-3 rounded-lg border border-edge bg-surface-subtle/50 space-y-1">
+              <label className="text-content-muted font-medium block">
+                Advance Reminder Lead Time
+              </label>
+              <select
+                value={preferences?.defaultReminderOffsetMinutes ?? 5}
+                disabled={!preferences}
+                onChange={(e) => void handleChangeReminderOffset(Number(e.target.value))}
+                className="w-full px-2 py-1 rounded border border-edge bg-white text-xs font-semibold text-content-primary"
+              >
+                <option value={0}>At scheduled time</option>
+                <option value={5}>5 minutes before (Default)</option>
+                <option value={10}>10 minutes before</option>
+                <option value={15}>15 minutes before</option>
+                <option value={30}>30 minutes before</option>
+                <option value={60}>1 hour before</option>
+                <option value={1440}>1 day before</option>
+              </select>
+            </div>
+          </div>
 
           {isLoadingPrefs ? (
             <p className="text-xs text-content-muted">Loading notification preferences...</p>
@@ -478,13 +670,19 @@ export const NotificationsPage: React.FC = () => {
                   ['pushEnabled', 'All Push Notifications'],
                   ['leadAssigned', 'Lead Assigned'],
                   ['leadReassigned', 'Lead Reassigned'],
-                  ['followUpReminder', 'Follow-up Reminders'],
+                  ['followUpReminder', '5-Minute Advance Follow-ups'],
+                  ['dueTimeReminder', 'Due-Time Instant Reminders'],
+                  ['callbackReminder', 'Callback Reminders'],
                   ['taskReminder', 'Task Updates & Deadlines'],
                   ['taskOverdue', 'Overdue Task Alerts'],
                   ['siteVisit', 'Meetings & Site Visits'],
-                  ['dealUpdates', 'Deal & Workflow Updates'],
-                  ['slaEscalation', 'SLA & Escalation Alerts']
-                ] as Array<[keyof UpdateNotificationPreferenceInput, string]>
+                  ['personalReminder', 'Personal Reminders'],
+                  ['dealUpdates', 'Deal, Reject & Lost Updates'],
+                  ['slaEscalation', 'Team Escalation & SLA Alerts']
+                ] as Array<[
+                  Exclude<keyof UpdateNotificationPreferenceInput, 'defaultReminderOffsetMinutes'>,
+                  string
+                ]>
               ).map(([prefKey, label]) => (
                 <label
                   key={prefKey}
@@ -504,6 +702,58 @@ export const NotificationsPage: React.FC = () => {
             <p className="text-xs text-content-muted">
               Unable to load saved preferences right now.
             </p>
+          )}
+
+          {devices.length > 0 && (
+            <div className="space-y-2 pt-2 border-t border-edge">
+              <h3 className="text-xs font-bold text-content-primary uppercase tracking-wider flex items-center gap-1.5">
+                <Smartphone className="h-3.5 w-3.5 text-brand-primary" />
+                Registered Devices
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {devices.map((dev) => (
+                  <div
+                    key={dev.id}
+                    className="px-3 py-2 rounded-lg border border-edge bg-white flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-content-primary truncate">
+                        {dev.deviceName || dev.browser || dev.platform}
+                      </p>
+                      <p className="text-[11px] text-content-muted">
+                        Last seen: {formatDateTime(dev.lastSeenAt)}
+                        {dev.lastSuccessfulDeliveryAt
+                          ? ` • Last delivered: ${formatDateTime(dev.lastSuccessfulDeliveryAt)}`
+                          : ''}
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                        dev.isActive
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {dev.isActive ? 'ACTIVE' : 'INACTIVE'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {currentUser.role === 'ADMIN' && adminDiagnostics && (
+            <div className="p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs space-y-1">
+              <p className="font-bold text-slate-800">Admin Push Scheduler Diagnostics</p>
+              <p className="text-slate-600">
+                Scheduler: {adminDiagnostics.schedulerRunning ? 'Running' : 'Stopped'} • Poll:{' '}
+                {String(Math.round(Number(adminDiagnostics.pollIntervalMs || 20000) / 1000))}s • Cycles:{' '}
+                {String(adminDiagnostics.cyclesCompleted ?? 0)}
+                {typeof (adminDiagnostics.queueStats as any)?.pendingJobs === 'number'
+                  ? ` • Pending Jobs: ${(adminDiagnostics.queueStats as any).pendingJobs} • Failed Jobs: ${(adminDiagnostics.queueStats as any).failedJobs} • Sent 24h: ${(adminDiagnostics.queueStats as any).sentLast24h}`
+                  : ''}
+              </p>
+            </div>
           )}
         </div>
       )}

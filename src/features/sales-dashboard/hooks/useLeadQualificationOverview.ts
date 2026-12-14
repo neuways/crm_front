@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { enquiryService } from '../../../services/enquiry.service.js';
-import { LeadQualificationOverviewData } from '../../../types/enquiry.types.js';
-import { DashboardPeriod, LeadQualificationMatrix } from '../types/dashboard.types.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { enquiryService } from "../../../services/enquiry.service.js";
+import { LeadQualificationOverviewData } from "../../../types/enquiry.types.js";
+import {
+  DashboardPeriod,
+  LeadQualificationMatrix,
+} from "../types/dashboard.types.js";
 
 export interface UseLeadQualificationOverviewOptions {
   enabled?: boolean;
@@ -11,9 +14,10 @@ export interface UseLeadQualificationOverviewOptions {
 }
 
 const DEFAULT_MATRIX: LeadQualificationMatrix = {
-  title: 'Lead Qualification',
-  subtitle: 'Real-time customer journey distribution from follow-up outcomes (0%–80%) & completed deals',
-  percentages: ['0%', '5%', '10%', '20%', '30%', '40%', '50%', '60%', '80%'],
+  title: "Lead Qualification",
+  subtitle:
+    "Real-time customer journey distribution from follow-up outcomes (0%–80%) & completed deals",
+  percentages: ["0%", "5%", "10%", "20%", "30%", "40%", "50%", "60%", "80%"],
   hotRow: { values: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
   warmRow: { values: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
   coldRow: { values: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
@@ -31,21 +35,31 @@ const DEFAULT_MATRIX: LeadQualificationMatrix = {
   leads: [],
 };
 
-export const FOLLOW_UP_SYNC_STORAGE_KEY = 'nueways:followup-qualification-sync';
-export const VISIBLE_SYNC_INTERVAL_MS = 15000;
+export const FOLLOW_UP_SYNC_STORAGE_KEY = "nueways:followup-qualification-sync";
+export const VISIBLE_SYNC_INTERVAL_MS = 30000;
 
 /**
  * Subscribes a dashboard hook or page to follow-up save notifications (same-tab and cross-tab),
  * connectivity restores, window focus/visibility changes, and visible periodic refreshes.
  */
 export function subscribeToFollowUpSyncEvents(onSync: () => void): () => void {
-  if (typeof window === 'undefined') {
+  if (typeof window === "undefined") {
     return () => {};
   }
 
+  let lastResume = -Infinity;
+  const resume = () => {
+    const now = performance.now();
+    if (now - lastResume < 500) return;
+    lastResume = now;
+    onSync();
+  };
   const handleVisibilityChange = () => {
-    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-      onSync();
+    if (
+      typeof document !== "undefined" &&
+      document.visibilityState === "visible"
+    ) {
+      resume();
     }
   };
   const handleStorage = (event: StorageEvent) => {
@@ -54,39 +68,45 @@ export function subscribeToFollowUpSyncEvents(onSync: () => void): () => void {
     }
   };
 
-  window.addEventListener('nueways:reconnected', onSync);
-  window.addEventListener('nueways:followup-updated', onSync);
-  window.addEventListener('focus', onSync);
-  window.addEventListener('storage', handleStorage);
-  if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+  window.addEventListener("nueways:reconnected", onSync);
+  window.addEventListener("nueways:followup-updated", onSync);
+  window.addEventListener("focus", resume);
+  window.addEventListener("storage", handleStorage);
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", handleVisibilityChange);
   }
 
   const intervalId = window.setInterval(() => {
-    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+    if (
+      typeof document === "undefined" ||
+      document.visibilityState === "visible"
+    ) {
       onSync();
     }
   }, VISIBLE_SYNC_INTERVAL_MS);
 
   return () => {
-    window.removeEventListener('nueways:reconnected', onSync);
-    window.removeEventListener('nueways:followup-updated', onSync);
-    window.removeEventListener('focus', onSync);
-    window.removeEventListener('storage', handleStorage);
-    if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    window.removeEventListener("nueways:reconnected", onSync);
+    window.removeEventListener("nueways:followup-updated", onSync);
+    window.removeEventListener("focus", resume);
+    window.removeEventListener("storage", handleStorage);
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     }
     window.clearInterval(intervalId);
   };
 }
 
-export function useLeadQualificationOverview(options?: UseLeadQualificationOverviewOptions) {
+export function useLeadQualificationOverview(
+  options?: UseLeadQualificationOverviewOptions,
+) {
   const enabled = options?.enabled ?? true;
   const isDemoMode = options?.isDemoMode ?? false;
   const pageSize = options?.pageSize ?? 20;
   const period = options?.period;
 
-  const [overview, setOverview] = useState<LeadQualificationOverviewData | null>(null);
+  const [overview, setOverview] =
+    useState<LeadQualificationOverviewData | null>(null);
   const [page, setPage] = useState<number>(1);
   const [isLoading, setIsLoading] = useState<boolean>(enabled && !isDemoMode);
   const [error, setError] = useState<string | null>(null);
@@ -118,21 +138,27 @@ export function useLeadQualificationOverview(options?: UseLeadQualificationOverv
           if (!fetchOpts?.silent) {
             setOverview(null);
           }
-          setError(res.message || 'Failed to load Lead Qualification distribution.');
+          setError(
+            res.message || "Failed to load Lead Qualification distribution.",
+          );
         }
       } catch (err: unknown) {
         if (seq !== seqRef.current) return;
         if (!fetchOpts?.silent) {
           setOverview(null);
         }
-        setError(err instanceof Error ? err.message : 'Unable to load Lead Qualification distribution.');
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load Lead Qualification distribution.",
+        );
       } finally {
         if (seq === seqRef.current && !fetchOpts?.silent) {
           setIsLoading(false);
         }
       }
     },
-    [enabled, isDemoMode, page, pageSize, period]
+    [enabled, isDemoMode, page, pageSize, period],
   );
 
   useEffect(() => {
@@ -162,19 +188,29 @@ export function useLeadQualificationOverview(options?: UseLeadQualificationOverv
     const coldCount = overview.matrixColdCount ?? 0;
     const hotCount = overview.matrixHotCount ?? overview.hotCount ?? 0;
     const completedDealsCount = overview.completedDealsCount ?? 0;
-    const totalProgressed = overview.matrixTotalLeads ?? overview.progressedLeadsCount;
+    const totalProgressed =
+      overview.matrixTotalLeads ?? overview.progressedLeadsCount;
     return {
-      title: 'Lead Qualification',
-      subtitle: 'Real-time customer journey distribution from follow-up outcomes (0%–80%) & completed deals',
-      percentages: (overview.matrixPercentages || overview.percentages) as unknown as LeadQualificationMatrix['percentages'],
+      title: "Lead Qualification",
+      subtitle:
+        "Real-time customer journey distribution from follow-up outcomes (0%–80%) & completed deals",
+      percentages: (overview.matrixPercentages ||
+        overview.percentages) as unknown as LeadQualificationMatrix["percentages"],
       hotRow: overview.matrixHotRow || overview.hotRow,
-      warmRow: overview.matrixWarmRow || { values: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
-      coldRow: overview.matrixColdRow || { values: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
+      warmRow: overview.matrixWarmRow || {
+        values: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+      },
+      coldRow: overview.matrixColdRow || {
+        values: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+      },
       possRow: overview.matrixPossRow || overview.possRow,
       isPopulated: overview.isPopulated,
       totalActiveLeads: overview.totalActiveLeads,
       scoredLeadsCount: totalProgressed,
-      unscoredLeadsCount: Math.max(0, overview.totalActiveLeads - totalProgressed),
+      unscoredLeadsCount: Math.max(
+        0,
+        overview.totalActiveLeads - totalProgressed,
+      ),
       hotCount,
       warmCount,
       coldCount,

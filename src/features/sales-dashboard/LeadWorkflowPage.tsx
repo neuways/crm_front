@@ -62,6 +62,7 @@ import {
 } from "../../utils/followUpOutcome.js";
 
 const detailLabels = {
+  source: "Lead Source",
   projectName: "Interested Project",
   requirement: "Requirement / Spec",
   budget: "Indicated Budget",
@@ -1447,22 +1448,13 @@ export const LeadWorkflowPage: React.FC = () => {
               </p>,
             )}
 
-            {/* 9. Enquiry Source */}
-            <div className="space-y-1 min-w-0">
-              <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
-                Lead Source
-              </span>
-              <p className="font-medium text-content-primary flex items-center gap-1 min-w-0 break-words">
-                <Tag className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                {lead.source ? (
-                  <span className="min-w-0 break-words">{lead.source}</span>
-                ) : (
-                  <span className="text-content-muted italic">
-                    Not provided
-                  </span>
-                )}
-              </p>
-            </div>
+            {renderDetail(
+              "source",
+              <span className="flex items-center gap-1 break-words">
+                <Tag className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                <span className="min-w-0">{lead.source || "Not provided"}</span>
+              </span>,
+            )}
 
             {/* 10. Assigned Owner & Reporting Hierarchy */}
             <div className="space-y-1 min-w-0">

@@ -91,7 +91,12 @@ export const LoginPage: React.FC = () => {
   };
 
   // Determine redirection destination after login
-  const fromLocation = (location.state as any)?.from?.pathname;
+  const redirectState = (location.state as {
+    from?: { pathname?: string; search?: string; hash?: string };
+  } | null)?.from;
+  const fromLocation = redirectState?.pathname
+    ? `${redirectState.pathname}${redirectState.search || ''}${redirectState.hash || ''}`
+    : undefined;
 
   const handleAuthSuccess = () => {
     const stored = localStorage.getItem("nueways_user");

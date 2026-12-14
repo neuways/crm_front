@@ -42,7 +42,7 @@ test('Sidebar & Routing: TEAM_LEADER navigation and protected /team-leader/* rou
 
   const expectedTlPaths = [
     '/team-leader/dashboard',
-    '/team-leader/team',
+    '/team-leader/team-performance',
     '/team-leader/leads',
     '/team-leader/follow-ups/pending',
     '/team-leader/follow-ups/future',
@@ -54,6 +54,7 @@ test('Sidebar & Routing: TEAM_LEADER navigation and protected /team-leader/* rou
   for (const p of expectedTlPaths) {
     assert.ok(sidebar.includes(`"${p}"`), `AppSidebar includes TL route: ${p}`);
   }
+  assert.ok(!sidebar.includes('path: "/team-leader/team"'), 'AppSidebar removes legacy /team-leader/team');
   assert.ok(sidebar.includes('teamLeaderNavItems'), 'AppSidebar defines teamLeaderNavItems');
   assert.ok(sidebar.includes('Team Leader Navigation'), 'AppSidebar displays Team Leader Navigation');
   assert.ok(sidebar.includes('Manager Navigation'), 'AppSidebar preserves Manager Navigation');
@@ -64,9 +65,10 @@ test('Sidebar & Routing: TEAM_LEADER navigation and protected /team-leader/* rou
   );
   assert.ok(routes.includes("allowedRoles={['TEAM_LEADER']}"), 'AppRoutes guards /team-leader/* routes');
   assert.ok(routes.includes('path="team-leader/dashboard"'), 'AppRoutes registers team-leader/dashboard');
-  assert.ok(routes.includes('path="team-leader/team"'), 'AppRoutes registers team-leader/team');
+  assert.ok(routes.includes('path="team-leader/team-performance"'), 'AppRoutes registers team-leader/team-performance');
+  assert.ok(routes.includes('<Navigate to="/team-leader/team-performance" replace />'), 'AppRoutes redirects legacy team-leader/team to /team-leader/team-performance');
   assert.ok(routes.includes('ManagerDashboardPage'), 'TEAM_LEADER reuses ManagerDashboardPage');
-  assert.ok(routes.includes('ManagerTeamPage'), 'TEAM_LEADER reuses ManagerTeamPage');
+  assert.ok(!routes.includes('ManagerTeamPage'), 'AppRoutes removes legacy ManagerTeamPage');
 
   assert.ok(protectedRoute.includes('/team-leader/dashboard'), 'ProtectedRoute knows TL dashboard fallback');
   assert.ok(loginPage.includes('/team-leader/dashboard'), 'LoginPage redirects TL cleanly');
@@ -89,8 +91,7 @@ test('Admin Provisioning UI: Supports TEAM_LEADER role creation, filtering, edit
 
 test('Team Leader Non-Reassignment & Hierarchy Controls: UI prevents TL reassigning assigned leads', () => {
   const mgrDash = readSrc('features/manager/ManagerDashboardPage.tsx');
-  const mgrTeam = readSrc('features/manager/ManagerTeamPage.tsx');
-  const teamPanel = readSrc('features/manager/components/TeamStrengthPanel.tsx');
+  const teamPerfPage = readSrc('features/team-performance/TeamPerformancePage.tsx');
   const assignAgentModal = readSrc('features/manager/components/AssignAgentModal.tsx');
   const removeAgentModal = readSrc('features/manager/components/RemoveTeamAgentModal.tsx');
   const newLeadTable = readSrc('features/sales-dashboard/components/NewLeadTable.tsx');
@@ -113,12 +114,8 @@ test('Team Leader Non-Reassignment & Hierarchy Controls: UI prevents TL reassign
     'SalesFollowUpManager hides Reassign action for TEAM_LEADER'
   );
   assert.ok(
-    teamPanel.includes('!isTeamLeader') && teamPanel.includes("viewerRole = 'MANAGER'"),
-    'TeamStrengthPanel hides Reassign action for TEAM_LEADER'
-  );
-  assert.ok(
-    assignLeadsPage.includes('!isTeamLeader') && assignLeadsPage.includes('/team-leader/team'),
-    'AssignLeadsPage disables Assigned Leads reassignment tab for TEAM_LEADER'
+    assignLeadsPage.includes('!isTeamLeader') && assignLeadsPage.includes('/team-leader/team-performance'),
+    'AssignLeadsPage disables Assigned Leads reassignment tab for TEAM_LEADER and links to Team Performance'
   );
   assert.ok(
     leadsPage.includes("ASSIGNMENT_LOCKED_MESSAGE") &&
@@ -131,9 +128,9 @@ test('Team Leader Non-Reassignment & Hierarchy Controls: UI prevents TL reassign
     'RemoveTeamAgentModal disables peer-agent lead reassignment for TEAM_LEADER'
   );
   assert.ok(
-    mgrTeam.includes('viewerRole={viewerRole}') &&
+    teamPerfPage.includes('viewerRole={supervisorRole}') &&
       assignAgentModal.includes('TEAM_LEADERS') &&
       assignAgentModal.includes('supervisorId'),
-    'ManagerTeamPage & AssignAgentModal allow Manager to assign TLs and organize Sales under TLs'
+    'TeamPerformancePage & AssignAgentModal allow Manager to assign TLs and organize Sales under TLs'
   );
 });

@@ -14,6 +14,8 @@ import {
   XCircle,
   Copy,
   UploadCloud,
+  BarChart3,
+  AlarmClock,
 } from "lucide-react";
 import { UserProfile } from "../../types/auth.types.js";
 
@@ -37,6 +39,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       name: "Sales Dashboard",
       path: "/sales/dashboard",
       icon: LayoutDashboard,
+      implemented: true,
+    },
+    {
+      name: "My Performance",
+      path: "/sales/my-performance",
+      icon: BarChart3,
       implemented: true,
     },
     {
@@ -82,6 +90,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       implemented: true,
     },
     {
+      name: "Personal Reminders",
+      path: "/reminders",
+      icon: AlarmClock,
+      implemented: true,
+    },
+    {
       name: "Notifications",
       path: "/notifications",
       icon: Bell,
@@ -100,6 +114,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       name: "Employee Management",
       path: "/admin/employees",
       icon: Users,
+      implemented: true,
+    },
+    {
+      name: "Team Performance",
+      path: "/admin/team-performance",
+      icon: BarChart3,
       implemented: true,
     },
     {
@@ -145,6 +165,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       implemented: true,
     },
     {
+      name: "Personal Reminders",
+      path: "/reminders",
+      icon: AlarmClock,
+      implemented: true,
+    },
+    {
       name: "Notifications",
       path: "/notifications",
       icon: Bell,
@@ -160,9 +186,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       implemented: true,
     },
     {
-      name: "Sales Team",
-      path: "/manager/team",
-      icon: Users,
+      name: "Team Performance",
+      path: "/manager/team-performance",
+      icon: BarChart3,
       implemented: true,
     },
     {
@@ -214,6 +240,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       implemented: true,
     },
     {
+      name: "Personal Reminders",
+      path: "/reminders",
+      icon: AlarmClock,
+      implemented: true,
+    },
+    {
       name: "Notifications",
       path: "/notifications",
       icon: Bell,
@@ -229,9 +261,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       implemented: true,
     },
     {
-      name: "Sales Team",
-      path: "/team-leader/team",
-      icon: Users,
+      name: "Team Performance",
+      path: "/team-leader/team-performance",
+      icon: BarChart3,
       implemented: true,
     },
     {
@@ -280,6 +312,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       name: "Bulk Data Upload",
       path: "/bulk-upload",
       icon: UploadCloud,
+      implemented: true,
+    },
+    {
+      name: "Personal Reminders",
+      path: "/reminders",
+      icon: AlarmClock,
       implemented: true,
     },
     {

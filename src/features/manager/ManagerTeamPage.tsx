@@ -465,9 +465,18 @@ export const ManagerTeamPage: React.FC = () => {
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-sm text-content-primary truncate">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate(
+                                `${isTeamLeader ? '/team-leader' : '/manager'}/team-performance/${agent.id}`
+                              )
+                            }
+                            className="font-bold text-sm text-brand-primary hover:underline truncate text-left cursor-pointer"
+                            title={`Inspect ${agent.name}'s performance & lead breakdown`}
+                          >
                             {agent.name}
-                          </span>
+                          </button>
                           {agent.role === 'TEAM_LEADER' && (
                             <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
                               TL
@@ -635,9 +644,18 @@ export const ManagerTeamPage: React.FC = () => {
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
-                              <span className="font-bold text-content-primary block truncate">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  navigate(
+                                    `${isTeamLeader ? '/team-leader' : '/manager'}/team-performance/${agent.id}`
+                                  )
+                                }
+                                className="font-bold text-content-primary hover:text-brand-primary hover:underline block truncate text-left cursor-pointer"
+                                title={`Inspect ${agent.name}'s performance & lead breakdown`}
+                              >
                                 {agent.name}
-                              </span>
+                              </button>
                               {agent.role === 'TEAM_LEADER' && (
                                 <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
                                   TL

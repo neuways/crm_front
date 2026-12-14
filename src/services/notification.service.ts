@@ -10,7 +10,8 @@ import {
   RegisterDeviceInput,
   RegisterDeviceResponseData,
   NotificationPreferenceData,
-  UpdateNotificationPreferenceInput
+  UpdateNotificationPreferenceInput,
+  NotificationDeviceSummary
 } from '../types/notification.types.js';
 
 export class NotificationClientService {
@@ -199,6 +200,111 @@ export class NotificationClientService {
         return (res.data as any).data.preferences;
       }
       return null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Lists safe summaries of the authenticated user's registered devices.
+   */
+  async getDevices(): Promise<{
+    devices: NotificationDeviceSummary[];
+    firebaseConfigured: boolean;
+  }> {
+    try {
+      const res = await api.get<{
+        devices?: NotificationDeviceSummary[];
+        firebaseConfigured?: boolean;
+      }>('/notifications/devices');
+      const payload = (res.data as any)?.data ?? res.data;
+      return {
+        devices: Array.isArray(payload?.devices) ? payload.devices : [],
+        firebaseConfigured: Boolean(payload?.firebaseConfigured)
+      };
+    } catch {
+      return { devices: [], firebaseConfigured: false };
+    }
+  }
+
+  /**
+   * Records click-through engagement for a notification belonging to the current user.
+   */
+  async markAsClicked(notificationId: string): Promise<boolean> {
+    if (!notificationId) return false;
+    try {
+      const res = await api.patch<MarkReadResponse['data']>(
+        `/notifications/${notificationId}/clicked`,
+        {}
+      );
+      return Boolean(res.success);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Dispatches a real test push notification strictly to the current user's active devices.
+   */
+  async sendTestPush(): Promise<{
+    success: boolean;
+    message: string;
+    deliveryStatus?: string;
+  }> {
+    try {
+      const res = await api.post<{
+        notificationId?: string;
+        deliveryStatus?: string;
+      }, Record<string, never>>('/notifications/test-push', {});
+      const payload = (res.data as any)?.data ?? res.data;
+      return {
+        success: Boolean(res.success),
+        message: res.message || 'Test push request completed.',
+        deliveryStatus: payload?.deliveryStatus
+      };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : 'Failed sending test push.'
+      };
+    }
+  }
+
+  /**
+   * Schedules a durable 1-minute backend reminder job for verification.
+   */
+  async scheduleTestReminder(): Promise<{
+    success: boolean;
+    message: string;
+    scheduledAt?: string;
+  }> {
+    try {
+      const res = await api.post<{
+        jobId?: string;
+        scheduledAt?: string;
+      }, Record<string, never>>('/notifications/test-reminder', {});
+      const payload = (res.data as any)?.data ?? res.data;
+      return {
+        success: Boolean(res.success),
+        message: res.message || '1-minute test reminder scheduled.',
+        scheduledAt: payload?.scheduledAt
+      };
+    } catch (err: unknown) {
+      return {
+        success: false,
+        message: err instanceof Error ? err.message : 'Failed scheduling 1-minute test reminder.'
+      };
+    }
+  }
+
+  /**
+   * Fetches Admin-only Firebase & scheduler health diagnostics.
+   */
+  async getDiagnostics(): Promise<Record<string, unknown> | null> {
+    try {
+      const res = await api.get<Record<string, unknown>>('/notifications/diagnostics');
+      if (!res.success) return null;
+      return ((res.data as any)?.data ?? res.data) as Record<string, unknown>;
     } catch {
       return null;
     }

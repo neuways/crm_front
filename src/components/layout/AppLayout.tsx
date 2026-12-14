@@ -8,6 +8,8 @@ import { CheckCircle2, Bell, LogOut, X } from "lucide-react";
 import { Button } from "../ui/Button.js";
 import { ChangePasswordModal } from "../auth/ChangePasswordModal.js";
 import { NetworkRecoveryBanner } from "./NetworkRecoveryBanner.js";
+import { PushOnboardingBanner } from "../notifications/PushOnboardingBanner.js";
+import { notificationService } from "../../services/notification.service.js";
 
 export const AppLayout: React.FC = () => {
   const { user, logout } = useAuth();
@@ -18,6 +20,7 @@ export const AppLayout: React.FC = () => {
     title: string;
     body?: string;
     link?: string;
+    notificationId?: string | null;
   } | null>(null);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState<boolean>(false);
 
@@ -51,12 +54,20 @@ export const AppLayout: React.FC = () => {
     if (typeof window === "undefined") return;
 
     const handlePushToast = (event: Event) => {
-      const detail = (event as CustomEvent<{ title?: string; body?: string; link?: string }>).detail;
+      const detail = (
+        event as CustomEvent<{
+          title?: string;
+          body?: string;
+          link?: string;
+          notificationId?: string | null;
+        }>
+      ).detail;
       if (!detail?.title) return;
       setPushToast({
         title: detail.title,
         body: detail.body,
         link: detail.link,
+        notificationId: detail.notificationId,
       });
     };
 
@@ -104,6 +115,9 @@ export const AppLayout: React.FC = () => {
           onShowPlaceholderNotice={handleShowPlaceholderNotice}
         />
 
+        {/* Post-login Push Permission Onboarding Banner */}
+        <PushOnboardingBanner userId={user?.id} />
+
         {/* Content Outlet */}
         <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full min-w-0 mx-auto">
           <Outlet
@@ -142,6 +156,9 @@ export const AppLayout: React.FC = () => {
         <div
           onClick={() => {
             const target = pushToast.link;
+            if (pushToast.notificationId) {
+              void notificationService.markAsClicked(pushToast.notificationId);
+            }
             setPushToast(null);
             if (target && target.startsWith("/")) {
               navigate(target);

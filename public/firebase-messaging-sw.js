@@ -6,6 +6,58 @@
  */
 
 const FIREBASE_SDK_VERSION = '13.4.0';
+const CONFIG_DB_NAME = 'neuways_fcm_sw_db';
+const CONFIG_STORE_NAME = 'settings';
+const CONFIG_KEY = 'firebaseConfig';
+let messagingInitialized = false;
+
+const openConfigDb = () =>
+  new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      resolve(null);
+      return;
+    }
+    const request = indexedDB.open(CONFIG_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(CONFIG_STORE_NAME)) {
+        db.createObjectStore(CONFIG_STORE_NAME);
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+
+const saveConfigToIndexedDb = async (config) => {
+  if (!config || !config.apiKey || !config.projectId || !config.appId) return;
+  try {
+    const db = await openConfigDb();
+    if (!db) return;
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(CONFIG_STORE_NAME, 'readwrite');
+      tx.objectStore(CONFIG_STORE_NAME).put(config, CONFIG_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Best-effort config cache
+  }
+};
+
+const loadConfigFromIndexedDb = async () => {
+  try {
+    const db = await openConfigDb();
+    if (!db) return null;
+    return await new Promise((resolve) => {
+      const tx = db.transaction(CONFIG_STORE_NAME, 'readonly');
+      const req = tx.objectStore(CONFIG_STORE_NAME).get(CONFIG_KEY);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+};
 
 const resolveSafeInternalLink = (data) => {
   const candidate =
@@ -41,7 +93,10 @@ self.addEventListener('notificationclick', (event) => {
   }
   event.notification.close();
 
-  const targetLink = resolveSafeInternalLink(event.notification.data);
+  const data = event.notification.data || {};
+  const targetLink = resolveSafeInternalLink(data);
+  const notificationId =
+    (data && typeof data.notificationId === 'string' && data.notificationId) || '';
   const targetUrl = new URL(targetLink, self.location.origin).href;
 
   event.waitUntil(
@@ -53,7 +108,8 @@ self.addEventListener('notificationclick', (event) => {
             await client.focus();
             client.postMessage({
               type: 'FCM_NAVIGATE',
-              link: targetLink
+              link: targetLink,
+              notificationId
             });
             return;
           }
@@ -153,12 +209,13 @@ const buildSystemNotificationOptions = (payload) => {
   };
 };
 
-const firebaseConfig = extractFirebaseConfigFromUrl();
-
-if (firebaseConfig && typeof firebase !== 'undefined') {
+const initFirebaseMessaging = (config) => {
+  if (messagingInitialized || !config || typeof firebase === 'undefined') {
+    return;
+  }
   try {
     if (!firebase.apps || firebase.apps.length === 0) {
-      firebase.initializeApp(firebaseConfig);
+      firebase.initializeApp(config);
     }
 
     const messaging = firebase.messaging();
@@ -177,7 +234,28 @@ if (firebaseConfig && typeof firebase !== 'undefined') {
         self.registration.showNotification(title, options)
       ]);
     });
+    messagingInitialized = true;
   } catch {
     // Prevent worker startup failure if messaging is unsupported
   }
+};
+
+self.addEventListener('message', (event) => {
+  const data = event && event.data;
+  if (data && data.type === 'CRM_SET_FIREBASE_CONFIG' && data.config) {
+    saveConfigToIndexedDb(data.config).then(() => initFirebaseMessaging(data.config));
+  }
+});
+
+const urlFirebaseConfig = extractFirebaseConfigFromUrl();
+
+if (urlFirebaseConfig) {
+  saveConfigToIndexedDb(urlFirebaseConfig);
+  initFirebaseMessaging(urlFirebaseConfig);
+} else {
+  loadConfigFromIndexedDb().then((cachedConfig) => {
+    if (cachedConfig) {
+      initFirebaseMessaging(cachedConfig);
+    }
+  });
 }

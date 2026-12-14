@@ -24,10 +24,10 @@ test("Manager Navigation: AppSidebar defines all 8 manager items + notifications
   assert.ok(fs.existsSync(sidebarPath), "AppSidebar.tsx must exist");
   const content = fs.readFileSync(sidebarPath, "utf-8");
 
-  // Verify managerNavItems contains all required sections
+  // Verify managerNavItems contains Team Performance (Sales Team consolidated & removed)
   const requiredItems = [
     { name: "Overview", path: "/manager/dashboard" },
-    { name: "Sales Team", path: "/manager/team" },
+    { name: "Team Performance", path: "/manager/team-performance" },
     { name: "Leads / Enquiries", path: "/manager/leads" },
     { name: "Pending Follow-ups", path: "/manager/follow-ups/pending" },
     { name: "Future Follow-ups", path: "/manager/follow-ups/future" },
@@ -41,6 +41,7 @@ test("Manager Navigation: AppSidebar defines all 8 manager items + notifications
     assert.ok(content.includes(`"${item.name}"`), `AppSidebar defines manager item: ${item.name}`);
     assert.ok(content.includes(`"${item.path}"`), `AppSidebar defines manager route: ${item.path}`);
   }
+  assert.ok(!content.includes('path: "/manager/team"'), "AppSidebar removes legacy /manager/team");
 
   // Verify manager role handling in AppSidebar
   assert.ok(
@@ -73,7 +74,8 @@ test("Manager Routing: AppRoutes configures manager root destination and protect
   const managerRoutes = [
     "manager/dashboard",
     "manager/overview",
-    "manager/team",
+    "manager/team-performance",
+    "manager/team-performance/:employeeId",
     "manager/leads",
     "manager/leads/:leadId/workflow",
     "manager/follow-ups/pending",
@@ -87,6 +89,7 @@ test("Manager Routing: AppRoutes configures manager root destination and protect
   for (const route of managerRoutes) {
     assert.ok(content.includes(`path="${route}"`), `AppRoutes registers route: ${route}`);
   }
+  assert.ok(content.includes('<Navigate to="/manager/team-performance" replace />'), "AppRoutes redirects legacy manager/team to /manager/team-performance");
 
   // Check role protection
   assert.ok(
@@ -130,21 +133,17 @@ test("Manager Components: ManagerDashboardPage and ManagerTeamPage exist and exp
     "ManagerDashboardPage places New Leads Table immediately above Pending/Today/Future Follow-up sections and Lead Qualification"
   );
 
-  const teamPath = path.join(__dirname, "../src/features/manager/ManagerTeamPage.tsx");
-  assert.ok(fs.existsSync(teamPath), "ManagerTeamPage.tsx must exist");
-  const teamContent = fs.readFileSync(teamPath, "utf-8");
-  assert.ok(teamContent.includes("export const ManagerTeamPage"), "ManagerTeamPage is exported");
-
-  // Verify Team management components
-  assert.ok(teamContent.includes("Sales Agents Roster"), "Team page includes Sales Agents Roster");
-  assert.ok(teamContent.includes("Stage Workload"), "Team table includes Stage Workload column");
-  assert.ok(teamContent.includes("Reassign"), "Team page includes lead reassignment trigger");
-
-  // Strict read-only enforcement: no add employee, edit employee, or deactivate employee
-  assert.ok(!teamContent.includes("AddEmployeePage"), "Manager team page does not allow employee addition");
-  assert.ok(!teamContent.includes("userService.createEmployee"), "Manager team page cannot create employees");
-  assert.ok(!teamContent.includes("userService.deleteEmployee"), "Manager team page cannot delete employees");
-  assert.ok(teamContent.includes("managed exclusively by System Administrators"), "Notice informs user of admin boundaries");
+  const teamPerfPath = path.join(__dirname, "../src/features/team-performance/TeamPerformancePage.tsx");
+  assert.ok(fs.existsSync(teamPerfPath), "TeamPerformancePage.tsx must exist");
+  const teamPerfContent = fs.readFileSync(teamPerfPath, "utf-8");
+  assert.ok(teamPerfContent.includes("export const TeamPerformancePage"), "TeamPerformancePage is exported");
+  assert.ok(teamPerfContent.includes("AssignAgentModal"), "TeamPerformancePage integrates AssignAgentModal");
+  assert.ok(teamPerfContent.includes("RemoveTeamAgentModal"), "TeamPerformancePage integrates RemoveTeamAgentModal");
+  assert.ok(teamPerfContent.includes("Assign Sales Agent"), "TeamPerformancePage provides Assign Sales Agent action");
+  assert.ok(teamPerfContent.includes("Assign Leads"), "TeamPerformancePage provides Assign Leads action");
+  assert.ok(teamPerfContent.includes("View Team Leads"), "TeamPerformancePage provides View Team Leads action");
+  assert.ok(!teamPerfContent.includes("userService.createEmployee"), "TeamPerformancePage does not create employees");
+  assert.ok(!teamPerfContent.includes("userService.deleteEmployee"), "TeamPerformancePage does not delete employees");
 });
 
 test("Reassignment Modal: ReassignLeadModal exists and calls assignLead", () => {
@@ -189,14 +188,14 @@ test("Team Membership & Assignment Modal: AssignAgentModal exists and provides m
   assert.ok(!modalContent.includes("Admin Transfer Required"), "AssignAgentModal eliminates confusing Admin Transfer Required label to prevent cross-team exposure");
 });
 
-test("Manager Team Page: Integrates AssignAgentModal and membership controls", () => {
-  const teamPath = path.join(__dirname, "../src/features/manager/ManagerTeamPage.tsx");
-  const teamContent = fs.readFileSync(teamPath, "utf-8");
+test("Team Membership & Management Controls: Migrated to TeamPerformancePage", () => {
+  const teamPerfPath = path.join(__dirname, "../src/features/team-performance/TeamPerformancePage.tsx");
+  const teamPerfContent = fs.readFileSync(teamPerfPath, "utf-8");
 
-  assert.ok(teamContent.includes("AssignAgentModal"), "ManagerTeamPage imports and renders AssignAgentModal");
-  assert.ok(teamContent.includes("Assign Sales Agent"), "ManagerTeamPage has Assign Sales Agent button");
-  assert.ok(teamContent.includes("Deactivate"), "ManagerTeamPage has Deactivate team membership action");
-  assert.ok(teamContent.includes("handleDeactivateMembership"), "ManagerTeamPage defines handleDeactivateMembership");
+  assert.ok(teamPerfContent.includes("AssignAgentModal"), "TeamPerformancePage renders AssignAgentModal");
+  assert.ok(teamPerfContent.includes("RemoveTeamAgentModal"), "TeamPerformancePage renders RemoveTeamAgentModal");
+  assert.ok(teamPerfContent.includes("Assign Sales Agent"), "TeamPerformancePage has Assign Sales Agent button");
+  assert.ok(teamPerfContent.includes("Remove"), "TeamPerformancePage has Remove team member control");
 });
 
 test("Manager Lead Assignment Enhancements: ReassignLeadModal, AssignLeadsPage & Team Onboarding", () => {

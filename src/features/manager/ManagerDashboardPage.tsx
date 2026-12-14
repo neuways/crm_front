@@ -11,7 +11,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import {
-  Users,
+  BarChart3,
   Clock,
   XCircle,
   RefreshCw,
@@ -753,13 +753,17 @@ export const ManagerDashboardPage: React.FC = () => {
             <Button
               size="sm"
               variant="outline"
-              icon={<Users className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
+              icon={<BarChart3 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
               onClick={() =>
-                navigate(isTeamLeader ? "/team-leader/team" : "/manager/team")
+                navigate(
+                  isTeamLeader
+                    ? "/team-leader/team-performance"
+                    : "/manager/team-performance",
+                )
               }
               className="min-h-[40px] w-full sm:w-auto justify-center"
             >
-              Sales Team
+              Team Performance
             </Button>
 
             <Button
@@ -1148,13 +1152,15 @@ export const ManagerDashboardPage: React.FC = () => {
                     variant="outline"
                     onClick={() =>
                       navigate(
-                        isTeamLeader ? "/team-leader/team" : "/manager/team",
+                        isTeamLeader
+                          ? "/team-leader/team-performance"
+                          : "/manager/team-performance",
                       )
                     }
                     icon={<ArrowRight className="w-3.5 h-3.5" />}
                     className="shrink-0 w-full sm:w-auto min-h-[40px]"
                   >
-                    Full Team Management
+                    Team Performance
                   </Button>
                 </div>
 
@@ -1336,8 +1342,8 @@ export const ManagerDashboardPage: React.FC = () => {
                             onClick={() =>
                               navigate(
                                 isTeamLeader
-                                  ? "/team-leader/team"
-                                  : "/manager/team",
+                                  ? `/team-leader/team-performance/${member.id}`
+                                  : `/manager/team-performance/${member.id}`,
                               )
                             }
                             className="w-full min-h-[40px] text-xs justify-center"
@@ -1507,8 +1513,8 @@ export const ManagerDashboardPage: React.FC = () => {
                                   onClick={() =>
                                     navigate(
                                       isTeamLeader
-                                        ? "/team-leader/team"
-                                        : "/manager/team",
+                                        ? `/team-leader/team-performance/${member.id}`
+                                        : `/manager/team-performance/${member.id}`,
                                     )
                                   }
                                   className="py-1 px-2 text-xs"

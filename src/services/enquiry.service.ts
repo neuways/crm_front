@@ -273,6 +273,12 @@ export class EnquiryService {
   /**
    * Retrieves aggregated dynamic dashboard summary (KPI metrics & follow-up stage breakdowns).
    */
+  countCreatedLeads(agent: string, period: DashboardDatePeriod) {
+    return api.get<{ total: number }>(
+      "/enquiries/created-count?" + new URLSearchParams({ agent, period }),
+    );
+  }
+
   async getDashboardSummary(params?: {
     period?: DashboardDatePeriod;
   }): Promise<ApiResponse<ClientDashboardSummaryData>> {
@@ -894,9 +900,7 @@ export class EnquiryService {
    * REQ-38: Retrieves Do Not Contact status and history for an enquiry.
    * Path: GET /api/v1/enquiries/:id/do-not-contact
    */
-  async getDoNotContactStatus(
-    enquiryId: string,
-  ): Promise<
+  async getDoNotContactStatus(enquiryId: string): Promise<
     ApiResponse<{
       isDoNotContact: boolean;
       normalizedMobile: string;

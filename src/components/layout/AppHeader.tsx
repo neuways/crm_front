@@ -18,8 +18,8 @@ const EXPLICIT_SUBPATH_BREADCRUMBS: Record<string, readonly string[]> = {
   overview: ["Dashboard"],
   leads: ["Leads"],
   activities: ["Activities"],
-  team: ["Sales Team"],
-  "sales-team": ["Sales Team"],
+  "team-performance": ["Team Performance"],
+  "my-performance": ["My Performance"],
   "assign-leads": ["Assign Leads"],
   "bulk-upload": ["Bulk Upload"],
   "follow-ups/pending": ["Pending Follow-ups"],
@@ -29,6 +29,7 @@ const EXPLICIT_SUBPATH_BREADCRUMBS: Record<string, readonly string[]> = {
   "duplicate-data": ["Duplicate Data"],
   duplicates: ["Duplicate Data"],
   notifications: ["Notifications"],
+  reminders: ["Personal Reminders"],
   employees: ["Employee Management"],
   "employees/new": ["Employee Management", "Add Employee"],
 };
@@ -86,6 +87,11 @@ export function resolveHeaderBreadcrumb(pathname: string): string[] {
   // Dynamic completed deal detail route
   if (subSegments[0].toLowerCase() === "completed-deals" && subSegments.length === 2) {
     return [rootLabel, "Completed Deals", "Deal Details"];
+  }
+
+  // Dynamic employee performance detail route
+  if (subSegments[0].toLowerCase() === "team-performance" && subSegments.length >= 2) {
+    return [rootLabel, "Team Performance", "Employee Details"];
   }
 
   // Dynamic activity feed for a specific lead

@@ -700,9 +700,11 @@ export const AssignLeadsPage: React.FC = () => {
               size="sm"
               variant="outline"
               icon={<Users className="h-3.5 w-3.5 text-brand-primary" />}
-              onClick={() => navigate(isTeamLeader ? '/team-leader/team' : '/manager/team')}
+              onClick={() =>
+                navigate(isTeamLeader ? '/team-leader/team-performance' : '/manager/team-performance')
+              }
             >
-              Manage Sales Team
+              Team Performance
             </Button>
           )}
         </div>

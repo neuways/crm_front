@@ -139,6 +139,30 @@ export const AdminDashboardPage: React.FC = () => {
   const [accountabilityRefreshToken, setAccountabilityRefreshToken] =
     useState<number>(0);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [creator, setCreator] = useState("");
+  const [createdCount, setCreatedCount] = useState("");
+  useEffect(() => {
+    if (!creator) return;
+    let current = true;
+    setCreatedCount("Loading…");
+    enquiryService
+      .countCreatedLeads(creator, selectedPeriod)
+      .then((res) => {
+        if (current)
+          setCreatedCount(
+            res.success && typeof res.data?.total === "number"
+              ? String(res.data.total)
+              : "Unavailable",
+          );
+      })
+      .catch(() => {
+        if (current) setCreatedCount("Unavailable");
+      });
+    return () => {
+      current = false;
+    };
+  }, [creator, selectedPeriod, accountabilityRefreshToken]);
+
   const fetchSeqRef = useRef<number>(0);
   const rawAdminEnquiriesMapRef = useRef<Map<string, IEnquiry>>(new Map());
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -942,6 +966,27 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <label className="col-span-full flex flex-wrap items-center gap-3 text-sm font-semibold">
+                Leads created by
+                <select
+                  className="max-w-full rounded-lg border border-edge bg-surface-card p-2"
+                  value={creator}
+                  onChange={(e) => setCreator(e.target.value)}
+                >
+                  <option value="">Select sales agent</option>
+                  {employees
+                    .filter((e) => e.role === "SALES")
+                    .map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.name} ({e.email})
+                      </option>
+                    ))}
+                </select>
+                <output aria-live="polite">{creator && createdCount}</output>
+                <span className="text-xs text-content-muted">
+                  All statuses in selected period, including reassigned leads
+                </span>
+              </label>
               {/* Stage 1: Follow-up */}
               <div
                 role="button"

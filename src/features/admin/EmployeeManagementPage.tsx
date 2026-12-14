@@ -479,12 +479,17 @@ export const EmployeeManagementPage: React.FC = () => {
                         {initials}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="font-bold text-sm text-content-primary truncate">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/admin/team-performance/${emp.id}`)}
+                          className="font-bold text-sm text-brand-primary hover:underline truncate block text-left max-w-full cursor-pointer"
+                          title={`View ${emp.name}'s lead assignment & performance details`}
+                        >
                           {emp.name}{' '}
                           {isCurrent && (
                             <span className="text-[10px] text-brand-primary font-semibold">(You)</span>
                           )}
-                        </div>
+                        </button>
                         <div className="text-[11px] font-mono text-content-secondary break-all">
                           {emp.email}
                         </div>
@@ -592,9 +597,14 @@ export const EmployeeManagementPage: React.FC = () => {
                               .toUpperCase()}
                           </div>
                           <div>
-                            <span className="font-semibold text-content-primary block">
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/admin/team-performance/${emp.id}`)}
+                              className="font-semibold text-content-primary hover:text-brand-primary hover:underline block text-left cursor-pointer"
+                              title={`View ${emp.name}'s lead assignment & performance details`}
+                            >
                               {emp.name}
-                            </span>
+                            </button>
                             {isCurrent && (
                               <span className="text-[10px] text-brand-primary font-semibold">
                                 (You)

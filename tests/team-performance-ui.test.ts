@@ -1,174 +1,177 @@
+/**
+ * Neuways CRM - Team Performance & Employee Attribution UI Test Suite
+ *
+ * Verifies:
+ *  1. Sidebar & Breadcrumb navigation registered for ADMIN, MANAGER, TEAM_LEADER & SALES
+ *  2. AppRoutes exposes protected lazy routes for Team Performance, Employee Details & My Performance
+ *  3. Existing ManagerTeamPage & EmployeeManagementPage employee names link cleanly to Employee Details
+ *  4. EmployeePerformanceDetailsPage renders Sections A -> B (Breakdown FIRST) -> C -> D -> E -> F -> G
+ *  5. Manager/TL Personal Performance & Team Performance toggles are strictly separated
+ *  6. TeamPerformancePage renders all 19 required columns, 8 period presets, filters & mobile cards
+ *  7. Conversion formula denominator and out-of-hierarchy PII restriction badges exist in UI
+ */
+
 import assert from 'node:assert';
 import { test } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { MemoryRouter } from 'react-router-dom';
-import { WorkloadRecordsDrilldown } from '../src/features/manager/components/WorkloadRecordsDrilldown.js';
-import { TeamStrengthPanel } from '../src/features/manager/components/TeamStrengthPanel.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const CLIENT_SRC = path.join(__dirname, '../src');
 
-test('Sales Team Performance Page: All 4 KPI Cards and All 8 Table Counts Are Clickable with Reassign & Remove Actions', () => {
-  const teamPagePath = path.join(__dirname, '../src/features/manager/ManagerTeamPage.tsx');
-  const content = fs.readFileSync(teamPagePath, 'utf-8');
+const readSrc = (rel: string) => fs.readFileSync(path.join(CLIENT_SRC, rel), 'utf-8');
 
-  // 1. All 4 KPI cards interactive
-  const kpiHandlers = [
-    "handleOpenKpiView('TEAM_STRENGTH')",
-    "handleOpenKpiView('PIPELINE_PORTFOLIO')",
-    "handleOpenKpiView('TEAM_BACKLOG')",
-    "handleOpenKpiView('TEAM_WINS')"
-  ];
-  for (const h of kpiHandlers) {
-    assert.ok(content.includes(h), `KPI card triggers ${h}`);
+test('Navigation & Routing: Team Performance & My Performance routes + breadcrumbs wired for all 4 roles', () => {
+  const sidebar = readSrc('components/layout/AppSidebar.tsx');
+  const header = readSrc('components/layout/AppHeader.tsx');
+  const routes = readSrc('routes/AppRoutes.tsx');
+
+  for (const expectedPath of [
+    '/admin/team-performance',
+    '/manager/team-performance',
+    '/team-leader/team-performance',
+    '/sales/my-performance',
+  ]) {
+    assert.ok(sidebar.includes(expectedPath), `Sidebar missing path ${expectedPath}`);
   }
 
-  // 2. All 8 agent table counts clickable including zero
-  const tableCategories = [
-    'ACTIVE_LEADS',
-    'FOLLOW_UP_STAGE',
-    'MEETING_STAGE',
-    'SITE_VISIT_STAGE',
-    'PENDING_TASKS',
-    'FUTURE_TASKS',
-    'COMPLETED_DEALS',
-    'REJECTED_LOST'
-  ];
-  for (const cat of tableCategories) {
-    assert.ok(
-      content.includes(`handleSelectAgentCategory(agent, '${cat}')`),
-      `Agent table numerical value triggers drilldown for ${cat}`
-    );
+  assert.ok(header.includes('"team-performance": ["Team Performance"]'), 'Header missing Team Performance breadcrumb');
+  assert.ok(header.includes('subSegments[0].toLowerCase() === "team-performance"'), 'Header missing dynamic Employee Details breadcrumb');
+
+  // Verify Manager and Team Leader place Team Performance immediately below Overview
+  const managerSection = sidebar.slice(sidebar.indexOf('const managerNavItems'), sidebar.indexOf('const teamLeaderNavItems'));
+  const tlSection = sidebar.slice(sidebar.indexOf('const teamLeaderNavItems'), sidebar.indexOf('const navItems'));
+
+  assert.ok(!managerSection.includes('"Sales Team"'), 'Manager sidebar removes legacy Sales Team');
+  assert.ok(!tlSection.includes('"Sales Team"'), 'Team Leader sidebar removes legacy Sales Team');
+  assert.ok(
+    managerSection.indexOf('name: "Overview"') < managerSection.indexOf('name: "Team Performance"') &&
+      managerSection.indexOf('name: "Team Performance"') < managerSection.indexOf('name: "Leads / Enquiries"'),
+    'Manager sidebar places Team Performance immediately below Overview'
+  );
+  assert.ok(
+    tlSection.indexOf('name: "Overview"') < tlSection.indexOf('name: "Team Performance"') &&
+      tlSection.indexOf('name: "Team Performance"') < tlSection.indexOf('name: "Leads / Enquiries"'),
+    'Team Leader sidebar places Team Performance immediately below Overview'
+  );
+
+  for (const routePath of [
+    'admin/team-performance',
+    'admin/team-performance/:employeeId',
+    'manager/team-performance',
+    'manager/team-performance/:employeeId',
+    'team-leader/team-performance',
+    'team-leader/team-performance/:employeeId',
+    'sales/my-performance',
+  ]) {
+    assert.ok(routes.includes(routePath), `AppRoutes missing route ${routePath}`);
+  }
+});
+
+test('Existing pages preserve behavior while linking to Team Performance details', () => {
+  const managerDash = readSrc('features/manager/ManagerDashboardPage.tsx');
+  const adminEmployees = readSrc('features/admin/EmployeeManagementPage.tsx');
+
+  assert.ok(managerDash.includes('/manager/team-performance'), 'ManagerDashboardPage links to Team Performance');
+  assert.ok(adminEmployees.includes('/admin/team-performance/'), 'EmployeeManagementPage links to Admin Team Performance details');
+});
+
+test('TeamPerformancePage renders 19 columns, 8 period filters, responsive mobile cards & conversion formula', () => {
+  const page = readSrc('features/team-performance/TeamPerformancePage.tsx');
+  const periodBar = readSrc('features/team-performance/components/PerformancePeriodBar.tsx');
+
+  for (const preset of ['today', 'yesterday', 'week', 'last_week', 'month', 'last_month', 'custom', 'all']) {
+    assert.ok(periodBar.includes(`value: '${preset}'`), `Period bar missing ${preset}`);
   }
 
-  // Verify cursor-pointer & hover feedback without disabling zero values
-  assert.ok(content.includes('cursor-pointer'), 'Numerical buttons and actions use pointer cursor');
-  assert.ok(
-    content.includes('(agent.rejectedCount || 0) + (agent.dealLostCount || 0)'),
-    'Rejected / Lost outcome displays combined rejectedCount + dealLostCount'
-  );
-
-  // 3. Peer agent reassignment disabled for Manager/TL & Remove FROM team modal preserved cleanly
-  assert.ok(content.includes("viewerRole !== 'MANAGER'"), 'ManagerTeamPage disables ReassignAgentLeadsModal for Manager');
-  assert.ok(content.includes('RemoveTeamAgentModal'), 'Integrates RemoveTeamAgentModal');
-  assert.ok(content.includes('Remove'), 'Renders Remove button');
-
-  // 4. Back navigation
-  assert.ok(
-    content.includes('Back to Sales Team Performance'),
-    'Provides explicit Back to Sales Team Performance navigation'
-  );
-});
-
-test('ReassignAgentLeadsModal & RemoveTeamAgentModal: Enforce Rules & Keep ReassignLeadModal Clean', () => {
-  const reassignFromSrc = fs.readFileSync(
-    path.join(__dirname, '../src/features/manager/components/ReassignAgentLeadsModal.tsx'),
-    'utf-8'
-  );
-  const removeModalSrc = fs.readFileSync(
-    path.join(__dirname, '../src/features/manager/components/RemoveTeamAgentModal.tsx'),
-    'utf-8'
-  );
-  const originalReassignModalSrc = fs.readFileSync(
-    path.join(__dirname, '../src/features/manager/components/ReassignLeadModal.tsx'),
-    'utf-8'
-  );
-
-  assert.ok(
-    reassignFromSrc.includes('category: \'ACTIVE_LEADS\'') ||
-      reassignFromSrc.includes("category: 'ACTIVE_LEADS'"),
-    'ReassignAgentLeadsModal fetches active leads currently owned by sourceAgent'
-  );
-  assert.ok(
-    reassignFromSrc.includes('ASSIGNMENT_LOCKED_MESSAGE') &&
-      reassignFromSrc.includes('disabled={true}'),
-    'ReassignAgentLeadsModal enforces assignment lock and disables reassignment submission'
-  );
-  assert.ok(
-    removeModalSrc.includes('removeTeamMember') &&
-      removeModalSrc.includes('Confirm Team Removal') &&
-      removeModalSrc.includes('MANAGER_POOL'),
-    'RemoveTeamAgentModal confirms removal and supports teammate transfer or Manager fallback'
-  );
-  assert.ok(
-    originalReassignModalSrc.includes('if (isLeadHeldBySalesAgent(item, effectiveManagerId)) return false'),
-    'Existing ReassignLeadModal remains untouched for ManagerDashboard / AssignAgent flows'
-  );
-});
-
-test('TeamStrengthPanel & WorkloadRecordsDrilldown SSR Render Verification', () => {
-  const strengthHtml = renderToStaticMarkup(
-    React.createElement(
-      MemoryRouter,
-      null,
-      React.createElement(TeamStrengthPanel, {
-        team: [
-          {
-            id: '507f1f77bcf86cd799439011',
-            name: 'Vikash Sharma',
-            email: 'vikash@crm.local',
-            role: 'SALES',
-            isActive: true,
-            isTeamActive: true,
-            activeLeadsCount: 0,
-            stageWorkload: { followUp: 0, meetingPlan: 0, siteVisitPlan: 0 },
-            pendingFollowUpsCount: 0,
-            futureFollowUpsCount: 0,
-            completedDealsCount: 0,
-            rejectedCount: 0,
-            dealLostCount: 0
-          }
-        ],
-        onBack: () => {},
-        onSelectAgentCategory: () => {},
-        onOpenReassign: () => {},
-        onOpenRemove: () => {}
-      })
-    )
-  );
-
-  assert.ok(strengthHtml.includes('Vikash Sharma'), 'TeamStrengthPanel renders Sales Agent');
-  assert.ok(strengthHtml.includes('Active in Team'), 'TeamStrengthPanel renders Membership Status');
-  assert.ok(strengthHtml.includes('Back to Sales Team Performance'), 'TeamStrengthPanel renders Back button');
-
-  const teamKpiHtml = renderToStaticMarkup(
-    React.createElement(
-      MemoryRouter,
-      null,
-      React.createElement(WorkloadRecordsDrilldown, {
-        agentId: 'team',
-        agentName: 'Pipeline Portfolio',
-        category: 'ACTIVE_LEADS',
-        scope: 'TEAM',
-        backButtonLabel: 'Back to Sales Team Performance',
-        showFullTeamManagementButton: false,
-        onBack: () => {},
-        onNavigate: () => {}
-      })
-    )
-  );
-
-  assert.ok(teamKpiHtml.includes('Pipeline Portfolio'), 'Team KPI SSR renders Pipeline Portfolio');
-  assert.ok(teamKpiHtml.includes('Back to Sales Team Performance'), 'Team KPI SSR renders Back button');
-});
-
-test('Strict Scope Check: Unrelated Dashboards and Lead Pages Remain Untouched', () => {
-  const untouchedFiles = [
-    '../src/features/admin/AdminDashboardPage.tsx',
-    '../src/features/sales-dashboard/SalesDashboardPage.tsx',
-    '../src/features/sales-dashboard/CompletedDealsPage.tsx',
-    '../src/features/leads/LeadsPage.tsx',
-    '../src/features/manager/ManagerPendingFollowUpsPage.tsx',
-    '../src/features/follow-ups/FutureFollowUpsPage.tsx'
-  ];
-
-  for (const rel of untouchedFiles) {
-    const src = fs.readFileSync(path.join(__dirname, rel), 'utf-8');
-    assert.ok(!src.includes('RemoveTeamAgentModal'), `${rel} remains untouched`);
-    assert.ok(!src.includes('ReassignAgentLeadsModal'), `${rel} remains untouched`);
+  for (const colLabel of [
+    'Employee Name',
+    'Employee ID',
+    'Reporting Manager',
+    'Reporting TL',
+    'Total Assigned',
+    'Self-Created',
+    'New Leads',
+    'Follow-up Leads',
+    'Updated Leads',
+    'Pending Follow-ups',
+    'Meeting Sched.',
+    'Site Visit Sched.',
+    'Negotiation',
+    'Deal Done',
+    'Deal Lost',
+    'Conv. Rate',
+    'Last Activity',
+    'View Details',
+  ]) {
+    assert.ok(page.includes(colLabel), `TeamPerformancePage missing column ${colLabel}`);
   }
+
+  assert.ok(page.includes('lg:hidden'), 'TeamPerformancePage includes mobile/tablet card view');
+  assert.ok(page.includes("passthrough.set('listQuery'"), 'TeamPerformancePage preserves list filters in detail navigation');
+  assert.ok(page.includes('window.setTimeout'), 'TeamPerformancePage debounces search queries');
+});
+
+test('EmployeePerformanceDetailsPage orders Sections A -> B (Breakdown first) -> C -> D -> E -> F -> G & Personal/Team views', () => {
+  const stageSection = readSrc('features/team-performance/components/StageBreakdownSection.tsx');
+  const detailsPage = readSrc('features/team-performance/EmployeePerformanceDetailsPage.tsx');
+  const breakdown = readSrc('features/team-performance/components/AssignmentBreakdownSection.tsx');
+  const drilldown = readSrc('features/team-performance/components/EmployeeLeadDrilldownSection.tsx');
+  const summary = readSrc('features/team-performance/components/PerformanceSummarySection.tsx');
+
+  // Section E: generic Follow-up removed, Connected / Discuss & Details Shared added in exact order
+  assert.ok(!stageSection.includes("label: 'Follow-up'"), 'Section E removes generic Follow-up row');
+  const expectedStageLabels = [
+    'New Lead (Not Contacted)',
+    'Connected / Discuss',
+    'Details Shared',
+    'Meeting Plan',
+    'Meeting Done',
+    'Site Visit Plan',
+    'Site Visit Completed',
+    'Negotiation',
+    'Deal Done',
+    'Deal Lost',
+    'Other Outcomes',
+  ];
+  let prevIdx = -1;
+  for (const label of expectedStageLabels) {
+    const curIdx = stageSection.indexOf(`label: '${label}'`);
+    assert.ok(curIdx > prevIdx, `Section E places '${label}' in required order`);
+    prevIdx = curIdx;
+  }
+
+  // Section F: exact 10 per page pagination + range + numbered controls
+  assert.ok(detailsPage.includes('limit: 10'), 'EmployeePerformanceDetailsPage requests limit=10');
+  assert.ok(
+    drilldown.includes('Showing ${startRecord}–${endRecord} of ${total} records'),
+    'Section F renders exact record range display'
+  );
+  assert.ok(
+    drilldown.includes('total > limit && totalPages > 1') && drilldown.includes('buildPageNumbers'),
+    'Section F hides pagination when <=10 records and renders numbered pages otherwise'
+  );
+
+  const idxA = detailsPage.indexOf('SECTION A: Employee Information');
+  const idxB = detailsPage.indexOf('SECTION B: Lead Assignment Breakdown');
+  const idxC = detailsPage.indexOf('SECTION C: Lead Performance Summary');
+  const idxD = detailsPage.indexOf('SECTION D: Follow-up & Activity Tracking');
+  const idxE = detailsPage.indexOf('SECTION E: Stage-Wise Lead Breakdown');
+  const idxF = detailsPage.indexOf('SECTION F: Detailed Lead List');
+  const idxG = detailsPage.indexOf('SECTION G: Assignment & Activity History');
+
+  assert.ok(
+    idxA > 0 && idxA < idxB && idxB < idxC && idxC < idxD && idxD < idxE && idxE < idxF && idxF < idxG,
+    'Sections strictly ordered A -> B (Assignment Breakdown first) -> C -> D -> E -> F -> G'
+  );
+
+  assert.ok(detailsPage.includes('Personal Performance'), 'Personal Performance toggle present');
+  assert.ok(detailsPage.includes('Team Performance'), 'Team Performance toggle present');
+  assert.ok(detailsPage.includes('backToTeamListPath'), 'Restores listQuery filters when navigating back to team list');
+  assert.ok(detailsPage.includes('details.employee.id !== targetEmployeeId'), 'Prevents premature/redundant drilldown API calls before details resolve');
+  assert.ok(breakdown.includes('Assigned By') && breakdown.includes('Lead Count') && breakdown.includes('Percentage'), 'Breakdown table headers present');
+  assert.ok(summary.includes('Conversion Formula:'), 'Explicit conversion formula visible');
+  assert.ok(drilldown.includes('Outside Current Reporting Hierarchy') || drilldown.includes('isAccessRestricted'), 'Out-of-hierarchy PII protection indicator rendered');
 });
