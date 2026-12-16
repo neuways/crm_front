@@ -5,90 +5,45 @@
  * Uses only public Firebase Web App config passed via SW registration query params.
  */
 
-const FIREBASE_SDK_VERSION = '13.4.0';
-const CONFIG_DB_NAME = 'neuways_fcm_sw_db';
-const CONFIG_STORE_NAME = 'settings';
-const CONFIG_KEY = 'firebaseConfig';
-let messagingInitialized = false;
-
-const openConfigDb = () =>
-  new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      resolve(null);
-      return;
-    }
-    const request = indexedDB.open(CONFIG_DB_NAME, 1);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(CONFIG_STORE_NAME)) {
-        db.createObjectStore(CONFIG_STORE_NAME);
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-
-const saveConfigToIndexedDb = async (config) => {
-  if (!config || !config.apiKey || !config.projectId || !config.appId) return;
-  try {
-    const db = await openConfigDb();
-    if (!db) return;
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(CONFIG_STORE_NAME, 'readwrite');
-      tx.objectStore(CONFIG_STORE_NAME).put(config, CONFIG_KEY);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch {
-    // Best-effort config cache
-  }
-};
-
-const loadConfigFromIndexedDb = async () => {
-  try {
-    const db = await openConfigDb();
-    if (!db) return null;
-    return await new Promise((resolve) => {
-      const tx = db.transaction(CONFIG_STORE_NAME, 'readonly');
-      const req = tx.objectStore(CONFIG_STORE_NAME).get(CONFIG_KEY);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => resolve(null);
-    });
-  } catch {
-    return null;
-  }
-};
+const FIREBASE_SDK_VERSION = "13.4.0";
 
 const resolveSafeInternalLink = (data) => {
   const candidate =
-    (data && typeof data.link === 'string' && data.link) ||
+    (data && typeof data.link === "string" && data.link) ||
     (data && data.FCM_MSG && data.FCM_MSG.data && data.FCM_MSG.data.link) ||
-    (data && data.FCM_MSG && data.FCM_MSG.fcmOptions && data.FCM_MSG.fcmOptions.link) ||
-    '/notifications';
+    (data &&
+      data.FCM_MSG &&
+      data.FCM_MSG.fcmOptions &&
+      data.FCM_MSG.fcmOptions.link) ||
+    "/notifications";
 
-  if (typeof candidate === 'string' && candidate.startsWith('/')) {
+  if (
+    typeof candidate === "string" &&
+    candidate.startsWith("/") &&
+    new URL(candidate, self.location.origin).origin === self.location.origin
+  ) {
     return candidate;
   }
-  return '/notifications';
+  return "/notifications";
 };
 
 // Activate updated Service Workers promptly so mobile Chrome picks up fixes quickly
-self.addEventListener('install', () => {
-  if (typeof self.skipWaiting === 'function') {
+self.addEventListener("install", () => {
+  if (typeof self.skipWaiting === "function") {
     self.skipWaiting();
   }
 });
 
-self.addEventListener('activate', (event) => {
-  if (self.clients && typeof self.clients.claim === 'function') {
+self.addEventListener("activate", (event) => {
+  if (self.clients && typeof self.clients.claim === "function") {
     event.waitUntil(self.clients.claim());
   }
 });
 
 // Register notificationclick BEFORE Firebase compat import so custom click routing handles
 // both backend data-driven notifications and Firebase Console notification payloads cleanly.
-self.addEventListener('notificationclick', (event) => {
-  if (typeof event.stopImmediatePropagation === 'function') {
+self.addEventListener("notificationclick", (event) => {
+  if (typeof event.stopImmediatePropagation === "function") {
     event.stopImmediatePropagation();
   }
   event.notification.close();
@@ -96,20 +51,23 @@ self.addEventListener('notificationclick', (event) => {
   const data = event.notification.data || {};
   const targetLink = resolveSafeInternalLink(data);
   const notificationId =
-    (data && typeof data.notificationId === 'string' && data.notificationId) || '';
+    data.notificationId || data.FCM_MSG?.data?.notificationId || "";
   const targetUrl = new URL(targetLink, self.location.origin).href;
 
   event.waitUntil(
     self.clients
-      .matchAll({ type: 'window', includeUncontrolled: true })
+      .matchAll({ type: "window", includeUncontrolled: true })
       .then(async (windowClients) => {
         for (const client of windowClients) {
-          if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+          if (
+            client.url.startsWith(self.location.origin) &&
+            "focus" in client
+          ) {
             await client.focus();
             client.postMessage({
-              type: 'FCM_NAVIGATE',
+              type: "FCM_NAVIGATE",
               link: targetLink,
-              notificationId
+              notificationId,
             });
             return;
           }
@@ -118,28 +76,49 @@ self.addEventListener('notificationclick', (event) => {
           return self.clients.openWindow(targetUrl);
         }
         return undefined;
-      })
+      }),
   );
+});
+
+// Install a synchronous fallback before the SDK registers its own push listener.
+// A running SDK owns normal pushes, including foreground and console messages.
+let messagingInitialized = false;
+self.addEventListener("push", (event) => {
+  if (messagingInitialized || !event.data) return;
+  let payload;
+  try {
+    payload = event.data.json();
+  } catch {
+    return;
+  }
+  if (
+    !payload ||
+    (!payload.notification && !payload.data?.title && !payload.data?.body)
+  )
+    return;
+  // A partially initialized SDK may already have attached a listener.
+  event.stopImmediatePropagation();
+  event.waitUntil(displayCrmPush(payload));
 });
 
 try {
   importScripts(
     `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-app-compat.js`,
-    `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-messaging-compat.js`
+    `https://www.gstatic.com/firebasejs/${FIREBASE_SDK_VERSION}/firebase-messaging-compat.js`,
   );
 } catch {
-  // Network/offline guard: SW registration retries automatically when online
+  console.warn("[CRM push] SDK unavailable. Using native push fallback.");
 }
 
 const extractFirebaseConfigFromUrl = () => {
   try {
     const params = new URL(self.location.href).searchParams;
-    const apiKey = params.get('apiKey') || '';
-    const authDomain = params.get('authDomain') || '';
-    const projectId = params.get('projectId') || '';
-    const storageBucket = params.get('storageBucket') || '';
-    const messagingSenderId = params.get('messagingSenderId') || '';
-    const appId = params.get('appId') || '';
+    const apiKey = params.get("apiKey") || "";
+    const authDomain = params.get("authDomain") || "";
+    const projectId = params.get("projectId") || "";
+    const storageBucket = params.get("storageBucket") || "";
+    const messagingSenderId = params.get("messagingSenderId") || "";
+    const appId = params.get("appId") || "";
 
     if (!apiKey || !authDomain || !projectId || !messagingSenderId || !appId) {
       return null;
@@ -151,7 +130,7 @@ const extractFirebaseConfigFromUrl = () => {
       projectId,
       messagingSenderId,
       appId,
-      ...(storageBucket ? { storageBucket } : {})
+      ...(storageBucket ? { storageBucket } : {}),
     };
   } catch {
     return null;
@@ -161,13 +140,13 @@ const extractFirebaseConfigFromUrl = () => {
 const notifyOpenTabsToRefresh = async (payload) => {
   try {
     const clientList = await self.clients.matchAll({
-      type: 'window',
-      includeUncontrolled: true
+      type: "window",
+      includeUncontrolled: true,
     });
     for (const client of clientList) {
       client.postMessage({
-        type: 'CRM_PUSH_RECEIVED',
-        payload
+        type: "CRM_PUSH_RECEIVED",
+        payload,
       });
     }
   } catch {
@@ -178,84 +157,153 @@ const notifyOpenTabsToRefresh = async (payload) => {
 const buildSystemNotificationOptions = (payload) => {
   const data = (payload && payload.data) || {};
   const notif = (payload && payload.notification) || {};
-  const priority = data.priority || 'NORMAL';
-  const isUrgentOrHigh = priority === 'HIGH' || priority === 'URGENT';
+  const priority = data.priority || "NORMAL";
+  const isUrgentOrHigh = priority === "HIGH" || priority === "URGENT";
   const targetLink = resolveSafeInternalLink(data);
   const parsedTimestamp = data.timestamp ? Date.parse(data.timestamp) : NaN;
 
   return {
-    title: notif.title || data.title || 'Neuways CRM',
+    title: notif.title || data.title || "Neuways CRM",
     options: {
-      body: notif.body || data.body || 'You have a new CRM notification.',
-      icon: data.icon || '/pwa-192x192.png',
-      badge: data.badge || '/notification-badge.png',
-      tag: data.tag || (data.notificationId ? `crm_${data.notificationId}` : 'crm_notification'),
+      body: notif.body || data.body || "You have a new CRM notification.",
+      icon: data.icon || "/pwa-192x192.png",
+      badge: data.badge || "/notification-badge.png",
+      tag:
+        data.tag ||
+        (data.notificationId
+          ? `crm_${data.notificationId}`
+          : "crm_notification"),
       renotify: true,
-      requireInteraction: priority === 'URGENT',
+      requireInteraction: priority === "URGENT",
       vibrate: isUrgentOrHigh ? [200, 100, 200] : [150],
-      timestamp: Number.isFinite(parsedTimestamp) ? parsedTimestamp : Date.now(),
+      timestamp: Number.isFinite(parsedTimestamp)
+        ? parsedTimestamp
+        : Date.now(),
       data: {
         link: targetLink,
-        notificationId: data.notificationId || '',
-        type: data.type || ''
+        notificationId: data.notificationId || "",
+        type: data.type || "",
       },
       actions: [
         {
-          action: 'open',
-          title: 'Open CRM'
-        }
-      ]
-    }
+          action: "open",
+          title: "Open CRM",
+        },
+      ],
+    },
   };
 };
 
-const initFirebaseMessaging = (config) => {
-  if (messagingInitialized || !config || typeof firebase === 'undefined') {
-    return;
-  }
-  try {
-    if (!firebase.apps || firebase.apps.length === 0) {
-      firebase.initializeApp(config);
+async function displayCrmPush(payload) {
+  const { title, options } = buildSystemNotificationOptions(payload);
+  const show = async () => {
+    try {
+      await self.registration.showNotification(title, options);
+    } catch (error) {
+      if (error?.name === "NotAllowedError") throw error;
+      // Some browsers reject optional notification features.
+      console.warn(
+        "[CRM push] Retrying with basic display options.",
+        error?.name,
+      );
+      await self.registration.showNotification(title, {
+        body: options.body,
+        tag: options.tag,
+        data: options.data,
+      });
     }
+  };
+  await Promise.all([show(), notifyOpenTabsToRefresh(payload)]);
+}
 
+const CONFIG_DB_NAME = "neuways_fcm_sw_db";
+const CONFIG_STORE_NAME = "settings";
+const CONFIG_KEY = "firebaseConfig";
+
+function openConfigDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(CONFIG_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(CONFIG_STORE_NAME))
+        db.createObjectStore(CONFIG_STORE_NAME);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function saveConfigToIndexedDb(config) {
+  if (
+    !config?.apiKey ||
+    !config.projectId ||
+    !config.appId ||
+    typeof indexedDB === "undefined"
+  )
+    return;
+  try {
+    const db = await openConfigDb();
+    const tx = db.transaction(CONFIG_STORE_NAME, "readwrite");
+    tx.objectStore(CONFIG_STORE_NAME).put(config, CONFIG_KEY);
+    db.close();
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = resolve;
+      tx.onabort = reject;
+    });
+  } catch {
+    console.warn("[CRM push] Configuration cache unavailable.");
+  }
+}
+
+async function loadConfigFromIndexedDb() {
+  if (typeof indexedDB === "undefined") return null;
+  try {
+    const db = await openConfigDb();
+    const request = db
+      .transaction(CONFIG_STORE_NAME, "readonly")
+      .objectStore(CONFIG_STORE_NAME)
+      .get(CONFIG_KEY);
+    db.close();
+    return await new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = reject;
+    });
+  } catch {
+    return null;
+  }
+}
+
+function initFirebaseMessaging(config) {
+  if (messagingInitialized || !config || typeof firebase === "undefined")
+    return;
+  try {
+    if (!firebase.apps?.length) firebase.initializeApp(config);
     const messaging = firebase.messaging();
     messaging.onBackgroundMessage((payload) => {
-      const refreshTask = notifyOpenTabsToRefresh(payload);
-
-      // If an external sender (e.g. Firebase Console) included top-level `notification`,
-      // Firebase SDK already displays it before calling onBackgroundMessage.
-      if (!payload || payload.notification) {
-        return refreshTask;
-      }
-
-      const { title, options } = buildSystemNotificationOptions(payload);
-      return Promise.all([
-        refreshTask,
-        self.registration.showNotification(title, options)
-      ]);
+      // Firebase already displays messages containing a notification block.
+      if (!payload || payload.notification)
+        return notifyOpenTabsToRefresh(payload);
+      return displayCrmPush(payload);
     });
     messagingInitialized = true;
-  } catch {
-    // Prevent worker startup failure if messaging is unsupported
+  } catch (error) {
+    console.warn("[CRM push] Using native push fallback.", error?.name);
   }
-};
+}
 
-self.addEventListener('message', (event) => {
-  const data = event && event.data;
-  if (data && data.type === 'CRM_SET_FIREBASE_CONFIG' && data.config) {
-    saveConfigToIndexedDb(data.config).then(() => initFirebaseMessaging(data.config));
-  }
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (data?.type === "CRM_PUSH_READY")
+    return event.ports?.[0]?.postMessage(messagingInitialized);
+  if (data?.type !== "CRM_SET_FIREBASE_CONFIG" || !data.config) return;
+  initFirebaseMessaging(data.config);
+  event.waitUntil(saveConfigToIndexedDb(data.config));
 });
 
 const urlFirebaseConfig = extractFirebaseConfigFromUrl();
-
 if (urlFirebaseConfig) {
-  saveConfigToIndexedDb(urlFirebaseConfig);
   initFirebaseMessaging(urlFirebaseConfig);
+  void saveConfigToIndexedDb(urlFirebaseConfig);
 } else {
-  loadConfigFromIndexedDb().then((cachedConfig) => {
-    if (cachedConfig) {
-      initFirebaseMessaging(cachedConfig);
-    }
-  });
+  void loadConfigFromIndexedDb().then(initFirebaseMessaging);
 }
