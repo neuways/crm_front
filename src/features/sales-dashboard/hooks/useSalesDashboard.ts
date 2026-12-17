@@ -120,6 +120,7 @@ export const mapEnquiryToNewLeadItem = (
       (e as any).siteVisitPlan?.projectName?.trim() ||
       (e as any).dealDone?.project?.trim() ||
       undefined,
+    source: typeof e.source === "string" && e.source.trim() ? e.source.trim() : undefined,
     isDoNotContact: e.isDoNotContact,
   };
 };

@@ -15,7 +15,8 @@ import {
   Phone,
   Building2,
   ExternalLink,
-  Copy
+  Copy,
+  ClipboardList
 } from 'lucide-react';
 import { AuthContext } from '../../context/AuthContext.js';
 import { isFirebaseWebConfigured } from '../../config/firebase.js';
@@ -67,9 +68,12 @@ function getEventIcon(type: string) {
     case 'TASK_DEADLINE_APPROACHING':
       return <Clock className="w-4 h-4 text-sky-600" />;
     case 'WORKFLOW_UPDATE':
+    case 'WORK_REPORT_SUBMITTED':
     case 'TASK_COMPLETED':
     case 'DEAL_COMPLETED':
       return <CheckCircle2 className="w-4 h-4 text-emerald-600" />;
+    case 'DAILY_WORK_REPORT_REMINDER':
+      return <ClipboardList className="w-4 h-4 text-amber-600" />;
     case 'NEW_ACTIVITY':
       return <MessageSquare className="w-4 h-4 text-slate-600" />;
     case 'SYSTEM_ALERT':

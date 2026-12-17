@@ -3,6 +3,20 @@
  * server/src/types/enquiry.types.ts & models
  */
 
+import type {
+  KnownLeadSource,
+  LeadSource,
+} from "../../../types/enquiry.types.js";
+export {
+  DATA_CALLING_LEAD_SOURCE,
+  DEFAULT_LEAD_SOURCE,
+  LEAD_SOURCE_OPTIONS,
+  KNOWN_LEAD_SOURCE_VALUES,
+  LEAD_SOURCE_LABELS,
+  formatLeadSourceLabel,
+} from "../../../types/enquiry.types.js";
+export type { KnownLeadSource, LeadSource };
+
 export type PreferredContactMethod = 'CALL' | 'WHATSAPP' | 'EMAIL';
 export type EnquiryStatus = 'ACTIVE' | 'CLOSED';
 export type WorkflowStage = 'FOLLOW_UP' | 'MEETING_PLAN' | 'SITE_VISIT_PLAN' | 'DEAL_DONE';
@@ -227,7 +241,7 @@ export interface IEnquiry {
   budgetMax?: number;
   description?: string;
   remark?: string;
-  source?: string;
+  source?: LeadSource;
   preferredContactMethod?: PreferredContactMethod;
   preferredContactTiming?: string;
   status: EnquiryStatus;
@@ -304,7 +318,7 @@ export interface CreateEnquiryInput {
   budgetMax?: number;
   description?: string;
   remark?: string;
-  source?: string;
+  source?: LeadSource;
   preferredContactMethod?: PreferredContactMethod;
   preferredContactTiming?: string;
   assignedToId?: string | null;
@@ -318,6 +332,7 @@ export interface UpdateEnquiryInput {
   projectName?: string | null;
   requirement?: string | null;
   preferredLocation?: string | null;
+  source?: LeadSource | null;
   preferredContactTiming?: string | null;
   budgetMin?: number | null;
   budgetMax?: number | null;

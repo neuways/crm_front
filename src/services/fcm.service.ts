@@ -16,6 +16,8 @@ import {
 const DEVICE_ID_STORAGE_KEY = "nueways_fcm_device_id";
 const REGISTERED_TOKEN_STORAGE_KEY = "nueways_fcm_token";
 const REGISTERED_USER_STORAGE_KEY = "nueways_fcm_user_id";
+const OPT_OUT_STORAGE_KEY = "nueways_fcm_opt_out_user";
+const OS_NOTIFY_DEDUP_STORAGE_KEY = "nueways_fcm_os_shown";
 const TOKEN_REFRESH_THROTTLE_MS = 5 * 60 * 1000;
 
 export interface PushEnvironmentInfo {
@@ -34,6 +36,7 @@ export interface PushEnvironmentInfo {
 
 export type FcmSyncStatus =
   | "registered"
+  | "opted_out"
   | "unconfigured"
   | "unsupported"
   | "permission_required"
@@ -170,6 +173,135 @@ class FcmClientService {
   private inflightSyncUserId: string | null = null;
   private registeredSessionKey: string | null = null;
   private recentToastIds = new Map<string, number>();
+
+  isDeviceOptedOut(userId?: string | null): boolean {
+    const storage = getSafeStorage();
+    const optedOutVal = storage?.getItem(OPT_OUT_STORAGE_KEY)?.trim() || "";
+    if (!optedOutVal) return false;
+    if (optedOutVal === "global") return true;
+    return userId ? optedOutVal === userId : true;
+  }
+
+  private setDeviceOptOut(userId?: string | null): void {
+    const storage = getSafeStorage();
+    try {
+      storage?.setItem(OPT_OUT_STORAGE_KEY, userId ? userId.trim() : "global");
+    } catch {
+      // Ignore storage error
+    }
+  }
+
+  clearDeviceOptOut(): void {
+    const storage = getSafeStorage();
+    try {
+      storage?.removeItem(OPT_OUT_STORAGE_KEY);
+    } catch {
+      // Ignore storage error
+    }
+  }
+
+  private acquireOsNotificationSlot(notificationId?: string | null): boolean {
+    if (!notificationId) return true;
+    const storage = getSafeStorage();
+    const now = Date.now();
+    try {
+      if (storage) {
+        const raw = storage.getItem(OS_NOTIFY_DEDUP_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { id?: string; ts?: number };
+          if (parsed?.id === notificationId && parsed.ts && now - parsed.ts < 20_000) {
+            return false;
+          }
+        }
+        storage.setItem(
+          OS_NOTIFY_DEDUP_STORAGE_KEY,
+          JSON.stringify({ id: notificationId, ts: now }),
+        );
+      }
+    } catch {
+      // Ignore storage failures
+    }
+    return true;
+  }
+
+  private async handleIncomingPush(
+    payload: {
+      notification?: { title?: string; body?: string };
+      data?: Record<string, string>;
+      fcmOptions?: { link?: string };
+    },
+    source: "foreground_sdk" | "service_worker",
+  ): Promise<void> {
+    if (typeof window === "undefined") return;
+
+    window.dispatchEvent(new CustomEvent("crm:notification-refresh"));
+
+    const data = payload?.data || {};
+    const title = payload?.notification?.title || data.title || "Neuways CRM";
+    const body = payload?.notification?.body || data.body || "";
+    const rawLink = data.link || payload?.fcmOptions?.link || "/notifications";
+    const link =
+      typeof rawLink === "string" && rawLink.startsWith("/") ? rawLink : "/notifications";
+    const notificationId = data.notificationId || null;
+
+    if (notificationId) {
+      const nowMs = Date.now();
+      const lastSeenMs = this.recentToastIds.get(notificationId) || 0;
+      if (nowMs - lastSeenMs < 15_000) {
+        return;
+      }
+      this.recentToastIds.set(notificationId, nowMs);
+      if (this.recentToastIds.size > 50) {
+        const cutoff = nowMs - 60_000;
+        for (const [k, ts] of this.recentToastIds.entries()) {
+          if (ts < cutoff) this.recentToastIds.delete(k);
+        }
+      }
+      void notificationService.acknowledgeDelivery(notificationId, "DEVICE_RECEIVED");
+    }
+
+    const isActivelyFocused =
+      typeof document !== "undefined" &&
+      document.visibilityState === "visible" &&
+      (typeof document.hasFocus !== "function" || document.hasFocus());
+
+    if (isActivelyFocused) {
+      window.dispatchEvent(
+        new CustomEvent("crm:push-toast", {
+          detail: { title, body, link, notificationId },
+        }),
+      );
+      return;
+    }
+
+    // Browser open behind another desktop app or minimized: trigger single OS notification
+    if (
+      source === "foreground_sdk" &&
+      this.getNotificationPermission() === "granted" &&
+      "serviceWorker" in navigator &&
+      this.acquireOsNotificationSlot(notificationId)
+    ) {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        if (reg && typeof reg.showNotification === "function") {
+          const osNotifyOptions: NotificationOptions & { renotify?: boolean } = {
+            body: body || "You have a new CRM notification.",
+            icon: data.icon || "/pwa-192x192.png",
+            badge: data.badge || "/notification-badge.png",
+            tag: (notificationId ? `crm_${notificationId}` : "") || data.tag || "crm_notification",
+            renotify: true,
+            data: { link, notificationId: notificationId || "", type: data.type || "" },
+          };
+          await reg.showNotification(title, osNotifyOptions);
+          if (notificationId) {
+            void notificationService.acknowledgeDelivery(notificationId, "DISPLAY_REQUESTED");
+          }
+        }
+      } catch {
+        // Fallback non-fatal if OS notification throttled
+      }
+    }
+  }
 
   isSecurePushOrigin(): boolean {
     if (typeof window === "undefined") return false;
@@ -310,7 +442,12 @@ class FcmClientService {
         }
 
         if (payload.type === "CRM_PUSH_RECEIVED") {
-          window.dispatchEvent(new CustomEvent("crm:notification-refresh"));
+          const swPayload = (payload as { payload?: { notification?: { title?: string; body?: string }; data?: Record<string, string>; fcmOptions?: { link?: string } } }).payload;
+          if (swPayload) {
+            void this.handleIncomingPush(swPayload, "service_worker");
+          } else {
+            window.dispatchEvent(new CustomEvent("crm:notification-refresh"));
+          }
         } else if (
           payload.type === "FCM_NAVIGATE" &&
           typeof payload.link === "string"
@@ -347,46 +484,11 @@ class FcmClientService {
       this.foregroundUnsubscribe = onMessage(
         messaging,
         (payload: MessagePayload) => {
-          if (typeof window === "undefined") return;
-
-          window.dispatchEvent(new CustomEvent("crm:notification-refresh"));
-
-          const title =
-            payload.notification?.title || payload.data?.title || "Neuways CRM";
-          const body = payload.notification?.body || payload.data?.body || "";
-          const rawLink =
-            payload.data?.link || payload.fcmOptions?.link || "/notifications";
-          const link =
-            typeof rawLink === "string" && rawLink.startsWith("/")
-              ? rawLink
-              : "/notifications";
-          const notificationId = payload.data?.notificationId || null;
-
-          if (notificationId) {
-            const nowMs = Date.now();
-            const lastSeenMs = this.recentToastIds.get(notificationId) || 0;
-            if (nowMs - lastSeenMs < 15_000) {
-              return;
-            }
-            this.recentToastIds.set(notificationId, nowMs);
-            if (this.recentToastIds.size > 50) {
-              const cutoff = nowMs - 60_000;
-              for (const [k, ts] of this.recentToastIds.entries()) {
-                if (ts < cutoff) this.recentToastIds.delete(k);
-              }
-            }
-          }
-
-          window.dispatchEvent(
-            new CustomEvent("crm:push-toast", {
-              detail: {
-                title,
-                body,
-                link,
-                notificationId,
-              },
-            }),
-          );
+          void this.handleIncomingPush(payload as {
+            notification?: { title?: string; body?: string };
+            data?: Record<string, string>;
+            fcmOptions?: { link?: string };
+          }, "foreground_sdk");
         },
       );
     } catch {
@@ -406,6 +508,15 @@ class FcmClientService {
       return {
         status: "unsupported",
         reason: "Demo or unauthenticated session",
+      };
+    }
+
+    if (options?.requestPermission) {
+      this.clearDeviceOptOut();
+    } else if (this.isDeviceOptedOut(userId)) {
+      return {
+        status: "opted_out",
+        reason: "Push notifications are disabled on this device. Enable anytime in Notifications settings.",
       };
     }
 
@@ -511,6 +622,7 @@ class FcmClientService {
             deviceId,
             deviceName,
             browser,
+            origin: typeof window !== "undefined" ? window.location.origin : undefined,
           });
 
           if (!ok) {
@@ -550,6 +662,7 @@ class FcmClientService {
    */
   async refreshTokenIfNeeded(userId: string): Promise<void> {
     if (!userId || userId === "demo-agent") return;
+    if (this.isDeviceOptedOut(userId)) return;
     if (this.getNotificationPermission() !== "granted") return;
     if (!isFirebaseWebConfigured()) return;
 
@@ -566,6 +679,7 @@ class FcmClientService {
    */
   async disableCurrentDevice(): Promise<boolean> {
     const stored = this.getStoredDeviceRegistration();
+    this.setDeviceOptOut(stored.userId);
     const ok = await notificationService.unregisterDeviceToken({
       token: stored.token || undefined,
       deviceId: stored.deviceId || getOrCreateBrowserDeviceId(),

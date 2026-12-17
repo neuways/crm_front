@@ -32,6 +32,7 @@ const NotificationsPage = lazyNamed(() => import('../features/notifications/Noti
 const PersonalRemindersPage = lazyNamed(() => import('../features/reminders/PersonalRemindersPage.js'), 'PersonalRemindersPage');
 const DuplicateDataPage = lazyNamed(() => import('../features/duplicate-data/DuplicateDataPage.js'), 'DuplicateDataPage');
 const BulkUploadPage = lazyNamed(() => import('../features/bulk-upload/BulkUploadPage.js'), 'BulkUploadPage');
+const DailyWorkReportPage = lazyNamed(() => import('../features/daily-work-report/DailyWorkReportPage.js'), 'DailyWorkReportPage');
 
 const RouteFallback: React.FC = () => (
   <div className="min-h-[45vh] flex items-center justify-center p-6">
@@ -142,6 +143,15 @@ export const AppRoutes: React.FC = () => {
         <Route path="activities" element={<ActivitiesTimelinePage />} />
         <Route path="reminders" element={<PersonalRemindersPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
+        <Route path="daily-work-report" element={<DailyWorkReportPage />} />
+        <Route
+          path="sales/daily-work-report"
+          element={
+            <ProtectedRoute allowedRoles={['SALES']}>
+              <DailyWorkReportPage />
+            </ProtectedRoute>
+          }
+        />
         <Route path="duplicate-data" element={<DuplicateDataPage />} />
         <Route path="duplicates" element={<DuplicateDataPage />} />
         <Route path="bulk-upload" element={<BulkUploadPage />} />
@@ -249,6 +259,14 @@ export const AppRoutes: React.FC = () => {
           element={
             <ProtectedRoute allowedRoles={['ADMIN']}>
               <ActivitiesTimelinePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="admin/daily-work-report"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <DailyWorkReportPage />
             </ProtectedRoute>
           }
         />
@@ -390,6 +408,14 @@ export const AppRoutes: React.FC = () => {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="manager/daily-work-report"
+          element={
+            <ProtectedRoute allowedRoles={['MANAGER']}>
+              <DailyWorkReportPage />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Team Leader Dashboard & Team Management Routes (TEAM_LEADER only — reuses Manager dashboard UI) */}
         <Route
@@ -517,6 +543,14 @@ export const AppRoutes: React.FC = () => {
           element={
             <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
               <ActivitiesTimelinePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="team-leader/daily-work-report"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+              <DailyWorkReportPage />
             </ProtectedRoute>
           }
         />

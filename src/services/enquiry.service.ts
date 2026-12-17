@@ -38,6 +38,23 @@ export interface GetEnquiriesResponseData {
   availableProjects?: string[];
 }
 
+export const DAILY_WORK_REPORT_SYNC_STORAGE_KEY = "nueways:daily-work-report-sync";
+
+function notifyDailyWorkReportRefresh(detail?: Record<string, unknown>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage?.setItem(
+      DAILY_WORK_REPORT_SYNC_STORAGE_KEY,
+      JSON.stringify({ ...(detail || {}), ts: Date.now() }),
+    );
+  } catch {
+    // Ignore storage quota or SSR errors
+  }
+  window.dispatchEvent(
+    new CustomEvent("nueways:daily-work-report-refresh", { detail }),
+  );
+}
+
 export class EnquiryService {
   /**
    * Registers a new lead enquiry on the backend: POST /api/v1/enquiries.
@@ -46,20 +63,38 @@ export class EnquiryService {
   async createEnquiry(
     input: CreateEnquiryInput,
   ): Promise<ApiResponse<CreateEnquiryData>> {
-    return api.post<CreateEnquiryData, CreateEnquiryInput>("/enquiries", input);
+    const res = await api.post<CreateEnquiryData, CreateEnquiryInput>(
+      "/enquiries",
+      input,
+    );
+    if (res.success) {
+      notifyDailyWorkReportRefresh({
+        action: "create",
+        source: res.data?.enquiry?.source || input.source,
+      });
+    }
+    return res;
   }
 
   /**
-   * Updates editable fields (e.g. remark) on an existing enquiry: PATCH /api/v1/enquiries/:id.
+   * Updates editable fields (e.g. remark, source) on an existing enquiry: PATCH /api/v1/enquiries/:id.
    */
   async updateEnquiry(
     enquiryId: string,
     input: UpdateEnquiryInput,
   ): Promise<ApiResponse<{ enquiry: IEnquiry }>> {
-    return api.patch<{ enquiry: IEnquiry }, UpdateEnquiryInput>(
+    const res = await api.patch<{ enquiry: IEnquiry }, UpdateEnquiryInput>(
       `/enquiries/${enquiryId}`,
       input,
     );
+    if (res.success) {
+      notifyDailyWorkReportRefresh({
+        action: "update",
+        enquiryId,
+        source: res.data?.enquiry?.source ?? input.source,
+      });
+    }
+    return res;
   }
 
   /**

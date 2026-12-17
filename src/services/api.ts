@@ -586,7 +586,7 @@ class ApiClient {
 
   async get<T>(
     endpoint: string,
-    options?: { cacheTtlMs?: number },
+    options?: { cacheTtlMs?: number; signal?: AbortSignal },
   ): Promise<ApiResponse<T>> {
     const authScope = this.resolveCurrentToken() || "cookie";
     const requestKey = `${authScope}::${endpoint}`;
@@ -598,15 +598,18 @@ class ApiClient {
       }
     }
 
-    const existing = this.inflightGets.get(requestKey);
-    if (existing) {
-      return existing as Promise<ApiResponse<T>>;
+    if (!options?.signal) {
+      const existing = this.inflightGets.get(requestKey);
+      if (existing) {
+        return existing as Promise<ApiResponse<T>>;
+      }
     }
 
     const requestPromise = this.performRequestWithRetry<T>(endpoint, () => ({
       method: "GET",
       headers: this.getHeaders(false),
       credentials: "include",
+      ...(options?.signal ? { signal: options.signal } : {}),
     })).then((result) => {
       if (result.success && options?.cacheTtlMs && options.cacheTtlMs > 0) {
         this.shortCache.set(requestKey, {
@@ -617,15 +620,17 @@ class ApiClient {
       return result;
     });
 
-    this.inflightGets.set(
-      requestKey,
-      requestPromise as Promise<ApiResponse<unknown>>,
-    );
-    requestPromise.finally(() => {
-      if (this.inflightGets.get(requestKey) === requestPromise) {
-        this.inflightGets.delete(requestKey);
-      }
-    });
+    if (!options?.signal) {
+      this.inflightGets.set(
+        requestKey,
+        requestPromise as Promise<ApiResponse<unknown>>,
+      );
+      requestPromise.finally(() => {
+        if (this.inflightGets.get(requestKey) === requestPromise) {
+          this.inflightGets.delete(requestKey);
+        }
+      });
+    }
 
     return requestPromise;
   }

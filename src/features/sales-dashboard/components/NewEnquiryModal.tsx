@@ -31,11 +31,14 @@ import { propertyMappingService } from "../../../services/property-mapping.servi
 import { useAuth } from "../../../context/AuthContext.js";
 import {
   CreateEnquiryInput,
+  DEFAULT_LEAD_SOURCE,
   IEnquiry,
   DuplicateType,
+  LEAD_SOURCE_OPTIONS,
   MatchedEnquirySummary,
   PreferredContactMethod,
   PreviousEnquirySummary,
+  formatLeadSourceLabel,
 } from "../../../types/enquiry.types.js";
 import { IPropertyMappingItem } from "../../../types/property-mapping.types.js";
 import { EmployeeProfile } from "../../../types/user.types.js";
@@ -99,7 +102,7 @@ const initialFormState: FormState = {
   requirement: "",
   budgetMin: "",
   budgetMax: "",
-  source: "Website Enquiry",
+  source: DEFAULT_LEAD_SOURCE,
   preferredContactMethod: "CALL",
   preferredContactTiming: "Morning (9 AM – 12 PM)",
   remark: "",
@@ -125,7 +128,7 @@ const buildFormStateFromInitialData = (
       initialData.budgetMax !== undefined && initialData.budgetMax !== null
         ? String(initialData.budgetMax)
         : "",
-    source: initialData.source || "Website Enquiry",
+    source: initialData.source || DEFAULT_LEAD_SOURCE,
     preferredContactMethod:
       (initialData.preferredContactMethod as any) || "CALL",
     preferredContactTiming:
@@ -1472,17 +1475,19 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                       }
                       className="w-full px-3 py-2 text-xs bg-surface-card border border-edge rounded-lg text-content-primary focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
                     >
-                      <option value="Website Enquiry">Website Enquiry</option>
-                      <option value="Phone Call">Phone Call / Inbound</option>
-                      <option value="Walk-in">Walk-in Customer</option>
-                      <option value="Referral">Client Referral</option>
-                      <option value="Channel Partner">
-                        Channel Partner / Broker
-                      </option>
-                      <option value="Digital Campaign">
-                        Digital Ad Campaign
-                      </option>
-                      <option value="Social Media">Social Media</option>
+                      {LEAD_SOURCE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                      {formData.source &&
+                        !LEAD_SOURCE_OPTIONS.some(
+                          (opt) => opt.value === formData.source,
+                        ) && (
+                          <option value={formData.source}>
+                            {formatLeadSourceLabel(formData.source)}
+                          </option>
+                        )}
                     </select>
                   </div>
 

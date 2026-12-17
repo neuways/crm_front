@@ -16,6 +16,7 @@ import {
   UploadCloud,
   BarChart3,
   AlarmClock,
+  ClipboardList,
 } from "lucide-react";
 import { UserProfile } from "../../types/auth.types.js";
 
@@ -45,6 +46,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       name: "My Performance",
       path: "/sales/my-performance",
       icon: BarChart3,
+      implemented: true,
+    },
+    {
+      name: "Daily Work Report",
+      path: "/sales/daily-work-report",
+      icon: ClipboardList,
       implemented: true,
     },
     {
@@ -123,6 +130,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       implemented: true,
     },
     {
+      name: "Daily Work Report",
+      path: "/admin/daily-work-report",
+      icon: ClipboardList,
+      implemented: true,
+    },
+    {
       name: "Leads / Enquiries",
       path: "/leads",
       icon: Filter,
@@ -189,6 +202,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       name: "Team Performance",
       path: "/manager/team-performance",
       icon: BarChart3,
+      implemented: true,
+    },
+    {
+      name: "Daily Work Report",
+      path: "/manager/daily-work-report",
+      icon: ClipboardList,
       implemented: true,
     },
     {
@@ -264,6 +283,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       name: "Team Performance",
       path: "/team-leader/team-performance",
       icon: BarChart3,
+      implemented: true,
+    },
+    {
+      name: "Daily Work Report",
+      path: "/team-leader/daily-work-report",
+      icon: ClipboardList,
       implemented: true,
     },
     {

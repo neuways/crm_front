@@ -41,7 +41,7 @@ export const PushOnboardingBanner: React.FC<PushOnboardingBannerProps> = ({ user
     return null;
   }
 
-  // Already granted and stored cleanly on this user/device
+  // Already granted and stored cleanly on this user/device, or manually opted out
   const stored = fcmService.getStoredDeviceRegistration();
   const isAlreadyRegistered =
     envInfo.permission === 'granted' &&
@@ -49,7 +49,7 @@ export const PushOnboardingBanner: React.FC<PushOnboardingBannerProps> = ({ user
     stored.userId === userId &&
     !errorMsg;
 
-  if (isAlreadyRegistered && !successMsg) {
+  if ((isAlreadyRegistered || fcmService.isDeviceOptedOut(userId)) && !successMsg) {
     return null;
   }
 

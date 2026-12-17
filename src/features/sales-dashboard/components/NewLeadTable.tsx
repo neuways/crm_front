@@ -17,6 +17,10 @@ import { EmptyState } from "../../../components/ui/EmptyState.js";
 import { ErrorState } from "../../../components/ui/ErrorState.js";
 import { NewLeadItem, DashboardPeriod } from "../types/dashboard.types.js";
 import {
+  LEAD_SOURCE_OPTIONS,
+  formatLeadSourceLabel,
+} from "../../../types/enquiry.types.js";
+import {
   matchesTableFilters,
   TableFilterState,
 } from "../utils/dashboardFilters.js";
@@ -127,6 +131,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
   const [projectFilter, setProjectFilter] = useState<string>(
     initialProjectFilter || "ALL",
   );
+  const [sourceFilter, setSourceFilter] = useState<string>("ALL");
   const [followUpFilter, setFollowUpFilter] = useState<string>("ALL");
   const [outcomeFilter, setOutcomeFilter] = useState<string>("ALL");
 
@@ -209,12 +214,30 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
     return leads.some((l) => !l.assignedTo);
   }, [leads]);
 
+  const distinctLeadSources = useMemo(() => {
+    const byValue = new Map<string, string>();
+    for (const opt of LEAD_SOURCE_OPTIONS) {
+      byValue.set(opt.value, opt.label);
+    }
+    for (const l of leads) {
+      const raw = typeof l.source === "string" ? l.source.trim() : "";
+      if (raw && !byValue.has(raw)) {
+        byValue.set(raw, formatLeadSourceLabel(raw));
+      }
+    }
+    return Array.from(byValue.entries()).map(([value, label]) => ({
+      value,
+      label,
+    }));
+  }, [leads]);
+
   // Active filters count
   const activeFiltersCount =
     (stageFilter !== "ALL" ? 1 : 0) +
     (statusFilter !== "ALL" ? 1 : 0) +
     (!isSalesUser && agentFilter !== "ALL" ? 1 : 0) +
     (showProjectFilter && projectFilter !== "ALL" ? 1 : 0) +
+    (sourceFilter !== "ALL" ? 1 : 0) +
     (followUpFilter !== "ALL" ? 1 : 0) +
     (outcomeFilter !== "ALL" ? 1 : 0);
   const hasActiveTableFilters = activeFiltersCount > 0;
@@ -225,6 +248,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
     setStatusFilter("ALL");
     setAgentFilter("ALL");
     setProjectFilter("ALL");
+    setSourceFilter("ALL");
     setFollowUpFilter("ALL");
     setOutcomeFilter("ALL");
     setCurrentPage(1);
@@ -241,6 +265,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
         status: statusFilter,
         agent: isSalesUser ? "ALL" : agentFilter,
         project: showProjectFilter ? projectFilter : "ALL",
+        source: sourceFilter,
         followUp: followUpFilter,
         outcome: outcomeFilter,
       }),
@@ -252,6 +277,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
     agentFilter,
     projectFilter,
     showProjectFilter,
+    sourceFilter,
     followUpFilter,
     outcomeFilter,
     isSalesUser,
@@ -265,6 +291,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
     statusFilter,
     agentFilter,
     projectFilter,
+    sourceFilter,
     followUpFilter,
     outcomeFilter,
     leads,
@@ -374,6 +401,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                   status: statusFilter,
                   agent: isSalesUser ? "ALL" : agentFilter,
                   project: showProjectFilter ? projectFilter : "ALL",
+                  source: sourceFilter,
                   followUp: followUpFilter,
                   outcome: outcomeFilter,
                 });
@@ -496,6 +524,29 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
               </select>
             </div>
           )}
+
+          {/* Lead Source */}
+          <div className="flex flex-col gap-1 min-w-[145px]">
+            <label
+              htmlFor="filter-lead-source"
+              className="text-[10px] font-bold uppercase tracking-wider text-content-muted"
+            >
+              Lead Source
+            </label>
+            <select
+              id="filter-lead-source"
+              value={sourceFilter}
+              onChange={(e) => setSourceFilter(e.target.value)}
+              className="w-full sm:w-auto min-h-[40px] sm:min-h-0 px-2.5 py-1.5 bg-surface-card border border-edge rounded-lg text-content-primary text-xs focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
+            >
+              <option value="ALL">All Sources</option>
+              {distinctLeadSources.map((src) => (
+                <option key={src.value} value={src.value}>
+                  {src.label}
+                </option>
+              ))}
+            </select>
+          </div>
 
           {/* Follow-up Date */}
           <div className="flex flex-col gap-1 min-w-[140px]">

@@ -80,11 +80,33 @@ self.addEventListener("notificationclick", (event) => {
   );
 });
 
-// Install a synchronous fallback before the SDK registers its own push listener.
-// A running SDK owns normal pushes, including foreground and console messages.
+// Deterministic push listener registered before Firebase compat import:
+// handles cold-start delivery, locked/minimized mobile PWAs, and backgrounded desktop browsers cleanly
+// while letting focused open CRM tabs show an in-app toast without redundant OS popups.
 let messagingInitialized = false;
+async function handleCrmBackgroundPush(payload) {
+  let hasFocusedVisibleClient = false;
+  try {
+    const clientList = await self.clients.matchAll({
+      type: "window",
+      includeUncontrolled: true,
+    });
+    hasFocusedVisibleClient = clientList.some(
+      (c) => Boolean(c.focused) && c.visibilityState === "visible",
+    );
+  } catch {
+    hasFocusedVisibleClient = false;
+  }
+
+  if (hasFocusedVisibleClient) {
+    await notifyOpenTabsToRefresh(payload);
+    return;
+  }
+  await displayCrmPush(payload);
+}
+
 self.addEventListener("push", (event) => {
-  if (messagingInitialized || !event.data) return;
+  if (!event.data) return;
   let payload;
   try {
     payload = event.data.json();
@@ -94,11 +116,20 @@ self.addEventListener("push", (event) => {
   if (
     !payload ||
     (!payload.notification && !payload.data?.title && !payload.data?.body)
-  )
+  ) {
     return;
-  // A partially initialized SDK may already have attached a listener.
+  }
+
+  const isDataDrivenCrmPush = Boolean(
+    !payload.notification &&
+      (payload.data?.notificationId || payload.data?.title || payload.data?.body),
+  );
+  if (messagingInitialized && !isDataDrivenCrmPush) {
+    return;
+  }
+
   event.stopImmediatePropagation();
-  event.waitUntil(displayCrmPush(payload));
+  event.waitUntil(handleCrmBackgroundPush(payload));
 });
 
 try {
@@ -169,10 +200,9 @@ const buildSystemNotificationOptions = (payload) => {
       icon: data.icon || "/pwa-192x192.png",
       badge: data.badge || "/notification-badge.png",
       tag:
+        (data.notificationId ? `crm_${data.notificationId}` : "") ||
         data.tag ||
-        (data.notificationId
-          ? `crm_${data.notificationId}`
-          : "crm_notification"),
+        "crm_notification",
       renotify: true,
       requireInteraction: priority === "URGENT",
       vibrate: isUrgentOrHigh ? [200, 100, 200] : [150],
@@ -208,6 +238,7 @@ async function displayCrmPush(payload) {
       );
       await self.registration.showNotification(title, {
         body: options.body,
+        icon: options.icon,
         tag: options.tag,
         data: options.data,
       });

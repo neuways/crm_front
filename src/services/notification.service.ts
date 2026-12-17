@@ -244,6 +244,25 @@ export class NotificationClientService {
   }
 
   /**
+   * Records genuine client/service-worker delivery or display-request acknowledgement without marking read.
+   */
+  async acknowledgeDelivery(
+    notificationId: string,
+    deliveryStage: 'DEVICE_RECEIVED' | 'DISPLAY_REQUESTED' = 'DEVICE_RECEIVED'
+  ): Promise<boolean> {
+    if (!notificationId) return false;
+    try {
+      const res = await api.post<MarkReadResponse['data'], { deliveryStage: string }>(
+        `/notifications/${notificationId}/ack`,
+        { deliveryStage }
+      );
+      return Boolean(res.success);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Dispatches a real test push notification strictly to the current user's active devices.
    */
   async sendTestPush(): Promise<{

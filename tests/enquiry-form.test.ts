@@ -23,7 +23,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isValidMobileNumber, maskPhoneNumber } from '../src/utils/phone.js';
 import { enquiryService } from '../src/services/enquiry.service.js';
-import { CreateEnquiryInput } from '../src/types/enquiry.types.js';
+import {
+  CreateEnquiryInput,
+  DATA_CALLING_LEAD_SOURCE,
+  DEFAULT_LEAD_SOURCE,
+  LEAD_SOURCE_OPTIONS,
+  formatLeadSourceLabel,
+} from '../src/types/enquiry.types.js';
 import {
   PREFERRED_TIMING_OPTIONS,
   OTHER_TIMING_OPTION,
@@ -483,4 +489,42 @@ test('Preferred Timing: Editing an enquiry correctly initializes and preserves s
   // 3. Custom timing in existing record
   const editCustom = matchPredefinedTiming('Tuesdays after 6:00 PM');
   assert.strictEqual(editCustom, null, 'Custom timing returns null to activate Other manual input');
+});
+
+test('Lead Source: Data Calling constant, dropdown option, and label formatting preserve existing defaults', () => {
+  assert.strictEqual(DATA_CALLING_LEAD_SOURCE, 'DATA_CALLING');
+  assert.strictEqual(DEFAULT_LEAD_SOURCE, 'Website Enquiry');
+  assert.strictEqual(formatLeadSourceLabel('DATA_CALLING'), 'Data Calling');
+
+  const expectedValues = [
+    'Website Enquiry',
+    'Phone Call',
+    'Walk-in',
+    'Referral',
+    'Channel Partner',
+    'Digital Campaign',
+    'Social Media',
+    'DATA_CALLING',
+  ];
+  assert.deepStrictEqual(
+    LEAD_SOURCE_OPTIONS.map((o) => o.value),
+    expectedValues,
+    'Preserves all existing lead source options and adds DATA_CALLING',
+  );
+  const dataCallingOpt = LEAD_SOURCE_OPTIONS.find((o) => o.value === 'DATA_CALLING');
+  assert.strictEqual(dataCallingOpt?.label, 'Data Calling');
+
+  const modalSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/sales-dashboard/components/NewEnquiryModal.tsx'),
+    'utf-8',
+  );
+  assert.ok(modalSrc.includes('LEAD_SOURCE_OPTIONS'), 'NewEnquiryModal uses centralized LEAD_SOURCE_OPTIONS');
+  assert.ok(modalSrc.includes('DEFAULT_LEAD_SOURCE'), 'NewEnquiryModal preserves DEFAULT_LEAD_SOURCE');
+
+  const workflowSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/sales-dashboard/LeadWorkflowPage.tsx'),
+    'utf-8',
+  );
+  assert.ok(workflowSrc.includes('LEAD_SOURCE_OPTIONS'), 'LeadWorkflowPage uses centralized LEAD_SOURCE_OPTIONS for editing');
+  assert.ok(workflowSrc.includes('formatLeadSourceLabel'), 'LeadWorkflowPage formats lead source labels');
 });

@@ -1,4 +1,5 @@
 import { DashboardPeriod, NewLeadItem } from '../types/dashboard.types.js';
+import { formatLeadSourceLabel } from '../../../types/enquiry.types.js';
 import {
   CRM_BUSINESS_TIMEZONE,
   formatCrmNextFollowUpLabel,
@@ -11,6 +12,7 @@ export interface TableFilterState {
   status: string;
   agent: string;
   project?: string;
+  source?: string;
   followUp: string;
   outcome?: string;
 }
@@ -155,8 +157,13 @@ export const matchesGlobalFilter = (lead: NewLeadItem, term: string): boolean =>
   const digitsOnlyQ = q.replace(/\D/g, '');
   if (digitsOnlyQ && digitsOnlyLead.includes(digitsOnlyQ)) return true;
 
-  // 8. Remark / Requirement
+  // 8. Remark / Requirement / Lead Source
   if (lead.remark?.toLowerCase().includes(q)) return true;
+  if (lead.source) {
+    if (lead.source.toLowerCase().includes(q)) return true;
+    const formattedSource = formatLeadSourceLabel(lead.source);
+    if (formattedSource && formattedSource.toLowerCase().includes(q)) return true;
+  }
 
   // 9. Period keywords in search input
   if (q === 'today' && isWithinPeriod(lead.createdAt || lead.nextFollowUpDate, 'today')) return true;
@@ -199,6 +206,12 @@ export const matchesTableFilters = (lead: NewLeadItem, filters: TableFilterState
     const targetProject = filters.project.trim().toLowerCase();
     const leadProject = (lead.projectName || '').trim().toLowerCase();
     if (!leadProject || leadProject !== targetProject) return false;
+  }
+
+  // 3c. Lead Source Filter
+  if (filters.source && filters.source !== 'ALL') {
+    const leadSource = (lead.source || '').trim();
+    if (leadSource !== filters.source) return false;
   }
 
   // 4. Follow-up Date Filter

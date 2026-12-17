@@ -71,6 +71,7 @@ export interface NewLeadItem {
   meetingPlan?: IMeetingPlan;
   siteVisitPlan?: ISiteVisitPlan;
   projectName?: string;
+  source?: string;
   preferredContactMethod?: PreferredContactMethod;
   isDoNotContact?: boolean;
 }

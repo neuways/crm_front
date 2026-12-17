@@ -15,7 +15,7 @@ import {
   Sparkles,
   Inbox
 } from 'lucide-react';
-import { IEnquiry } from '../../../types/enquiry.types.js';
+import { IEnquiry, formatLeadSourceLabel } from '../../../types/enquiry.types.js';
 import { Button } from '../../../components/ui/Button.js';
 import { LeadMobileContactActions } from '../../../components/ui/LeadMobileContactActions.js';
 import { formatCrmTimestampParts } from '../../../utils/followUpOutcome.js';
@@ -383,7 +383,7 @@ export const UnassignedLeadTable: React.FC<UnassignedLeadTableProps> = ({
                           Source &amp; Date
                         </span>
                         <span className="text-[11px] text-content-secondary block truncate">
-                          {lead.source || 'Bulk Upload'}
+                          {lead.source ? formatLeadSourceLabel(lead.source) : 'Bulk Upload'}
                           {lead.createdAt
                             ? ` • ${
                                 formatCrmTimestampParts(lead.createdAt)?.dateTimeLabel ||
@@ -531,7 +531,7 @@ export const UnassignedLeadTable: React.FC<UnassignedLeadTableProps> = ({
                       {/* Source & Date */}
                       <td className="py-3 px-4 whitespace-nowrap text-content-muted text-[11px]">
                         <div className="font-medium text-content-secondary">
-                          {lead.source || 'Bulk Upload'}
+                          {lead.source ? formatLeadSourceLabel(lead.source) : 'Bulk Upload'}
                         </div>
                         <div className="flex items-center gap-1 mt-0.5 text-content-subtle">
                           <Calendar className="w-3 h-3" />

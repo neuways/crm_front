@@ -45,6 +45,7 @@ import { resolveLeadContactLinks } from "../../utils/phone.js";
 import {
   IEnquiry,
   ActiveManagerSummary,
+  LEAD_SOURCE_OPTIONS,
   PREDEFINED_REJECTION_REASONS,
   DEAL_LOST_REASONS,
   DNC_ACTIVATION_REASONS,
@@ -53,6 +54,7 @@ import {
   DNC_REVOCATION_REASON_LABELS,
   DncActivationReason,
   DncDetails,
+  formatLeadSourceLabel,
 } from "../../types/enquiry.types.js";
 import {
   getFollowUpOutcomeMeta,
@@ -787,6 +789,31 @@ export const LeadWorkflowPage: React.FC = () => {
                     </label>
                   ))}
                 </div>
+              ) : field === "source" ? (
+                <select
+                  autoFocus
+                  aria-label={label}
+                  className={inputClass}
+                  value={detailDraft.value}
+                  onChange={(e) =>
+                    setDetailDraft({ ...detailDraft, value: e.target.value })
+                  }
+                >
+                  <option value="">Not provided</option>
+                  {LEAD_SOURCE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                  {detailDraft.value &&
+                    !LEAD_SOURCE_OPTIONS.some(
+                      (opt) => opt.value === detailDraft.value,
+                    ) && (
+                      <option value={detailDraft.value}>
+                        {formatLeadSourceLabel(detailDraft.value)}
+                      </option>
+                    )}
+                </select>
               ) : (
                 <textarea
                   autoFocus
@@ -1452,7 +1479,9 @@ export const LeadWorkflowPage: React.FC = () => {
               "source",
               <span className="flex items-center gap-1 break-words">
                 <Tag className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                <span className="min-w-0">{lead.source || "Not provided"}</span>
+                <span className="min-w-0">
+                  {lead.source ? formatLeadSourceLabel(lead.source) : "Not provided"}
+                </span>
               </span>,
             )}
 

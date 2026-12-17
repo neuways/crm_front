@@ -327,6 +327,26 @@ test('UI File Invariants: NewLeadTable implements interactive filter panel, coun
   // Role-aware Assigned Agent filter visibility: Hidden for Sales users, preserved for Admin/Manager
   assert.ok(content.includes('isSalesUser'), 'Determines isSalesUser to conditionally display Assigned Agent filter');
   assert.ok(content.includes('!isSalesUser &&'), 'Guards Assigned Agent filter dropdown with !isSalesUser check');
+  assert.ok(content.includes('filter-lead-source'), 'Provides Lead Source filter control');
+});
+
+test('Table Filter: Filters by Lead Source including DATA_CALLING', () => {
+  const leadsWithSources: NewLeadItem[] = [
+    { ...sampleLeads[0], source: 'DATA_CALLING' },
+    { ...sampleLeads[1], source: 'Website Enquiry' },
+  ];
+  const dcFiltered = leadsWithSources.filter((l) =>
+    matchesTableFilters(l, {
+      stage: 'ALL',
+      status: 'ALL',
+      agent: 'ALL',
+      source: 'DATA_CALLING',
+      followUp: 'ALL',
+    }),
+  );
+  assert.strictEqual(dcFiltered.length, 1);
+  assert.strictEqual(dcFiltered[0].source, 'DATA_CALLING');
+  assert.strictEqual(matchesGlobalFilter(leadsWithSources[0], 'Data Calling'), true);
 });
 
 test('UI Invariants: Assigned Agent filter removed from Sales Dashboard and Sales Leads page', () => {

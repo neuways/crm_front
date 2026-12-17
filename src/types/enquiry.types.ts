@@ -3,6 +3,59 @@
  * server/src/types/enquiry.types.ts & models
  */
 
+export const DATA_CALLING_LEAD_SOURCE = "DATA_CALLING" as const;
+export const DEFAULT_LEAD_SOURCE = "Website Enquiry" as const;
+
+export const LEAD_SOURCE_OPTIONS = [
+  { value: "Website Enquiry", label: "Website Enquiry" },
+  { value: "Phone Call", label: "Phone Call / Inbound" },
+  { value: "Walk-in", label: "Walk-in Customer" },
+  { value: "Referral", label: "Client Referral" },
+  { value: "Channel Partner", label: "Channel Partner / Broker" },
+  { value: "Digital Campaign", label: "Digital Ad Campaign" },
+  { value: "Social Media", label: "Social Media" },
+  { value: DATA_CALLING_LEAD_SOURCE, label: "Data Calling" },
+] as const;
+
+export const KNOWN_LEAD_SOURCE_VALUES = [
+  "Website Enquiry",
+  "Phone Call",
+  "Walk-in",
+  "Referral",
+  "Channel Partner",
+  "Digital Campaign",
+  "Social Media",
+  DATA_CALLING_LEAD_SOURCE,
+] as const;
+
+export type KnownLeadSource = (typeof KNOWN_LEAD_SOURCE_VALUES)[number];
+export type LeadSource = KnownLeadSource | (string & {});
+
+export const LEAD_SOURCE_LABELS: Record<KnownLeadSource, string> = {
+  "Website Enquiry": "Website Enquiry",
+  "Phone Call": "Phone Call / Inbound",
+  "Walk-in": "Walk-in Customer",
+  Referral: "Client Referral",
+  "Channel Partner": "Channel Partner / Broker",
+  "Digital Campaign": "Digital Ad Campaign",
+  "Social Media": "Social Media",
+  DATA_CALLING: "Data Calling",
+};
+
+/**
+ * Formats stored lead source values (e.g. DATA_CALLING -> "Data Calling")
+ * while preserving legacy/custom values unchanged.
+ */
+export function formatLeadSourceLabel(source?: string | null): string {
+  if (typeof source !== "string") return "";
+  const trimmed = source.trim();
+  if (!trimmed) return "";
+  if (trimmed === DATA_CALLING_LEAD_SOURCE) {
+    return LEAD_SOURCE_LABELS.DATA_CALLING;
+  }
+  return LEAD_SOURCE_LABELS[trimmed as KnownLeadSource] || trimmed;
+}
+
 export type PreferredContactMethod = "CALL" | "WHATSAPP" | "EMAIL";
 export type EnquiryStatus = "ACTIVE" | "CLOSED";
 export type WorkflowStage =
@@ -257,7 +310,7 @@ export interface IEnquiry {
   budgetMax?: number;
   description?: string;
   remark?: string;
-  source?: string;
+  source?: LeadSource;
   preferredContactMethod?: PreferredContactMethod;
   preferredContactTiming?: string;
   status: EnquiryStatus;
@@ -337,7 +390,7 @@ export interface CreateEnquiryInput {
   budgetMax?: number;
   description?: string;
   remark?: string;
-  source?: string;
+  source?: LeadSource;
   preferredContactMethod?: PreferredContactMethod;
   preferredContactTiming?: string;
   assignedToId?: string | null;
@@ -351,7 +404,7 @@ export interface UpdateEnquiryInput {
   projectName?: string | null;
   requirement?: string | null;
   preferredLocation?: string | null;
-  source?: string | null;
+  source?: LeadSource | null;
   preferredContactTiming?: string | null;
   budgetMin?: number | null;
   budgetMax?: number | null;

@@ -25,7 +25,8 @@ import {
   SlidersHorizontal,
   Send,
   Smartphone,
-  AlarmClock
+  AlarmClock,
+  ClipboardList
 } from 'lucide-react';
 import { UserProfile } from '../../types/auth.types.js';
 import { Button } from '../../components/ui/Button.js';
@@ -39,6 +40,7 @@ import {
   NotificationPreferenceData,
   UpdateNotificationPreferenceInput
 } from '../../types/notification.types.js';
+import { formatLeadSourceLabel } from '../../types/enquiry.types.js';
 
 interface OutletContextType {
   currentUser: UserProfile;
@@ -127,6 +129,18 @@ function getEventBadge(type: string) {
         label: 'Push Test',
         icon: <Send className="w-3.5 h-3.5" />,
         className: 'bg-teal-50 text-teal-700 border-teal-200'
+      };
+    case 'DAILY_WORK_REPORT_REMINDER':
+      return {
+        label: 'Work Report Reminder',
+        icon: <ClipboardList className="w-3.5 h-3.5" />,
+        className: 'bg-amber-50 text-amber-700 border-amber-200'
+      };
+    case 'WORK_REPORT_SUBMITTED':
+      return {
+        label: 'Work Report',
+        icon: <ClipboardList className="w-3.5 h-3.5" />,
+        className: 'bg-emerald-50 text-emerald-700 border-emerald-200'
       };
     case 'WORKFLOW_UPDATE':
     case 'TASK_COMPLETED':
@@ -1179,7 +1193,7 @@ export const NotificationsPage: React.FC = () => {
                           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 p-3 rounded-lg bg-surface-card border border-edge">
                             <div>
                               <span className="text-[10px] text-content-muted block">Source</span>
-                              <span className="text-content-secondary">{meta.enquirySource || 'Direct / System'}</span>
+                              <span className="text-content-secondary">{meta.enquirySource ? formatLeadSourceLabel(meta.enquirySource) : 'Direct / System'}</span>
                             </div>
                             <div>
                               <span className="text-[10px] text-content-muted block">Contact Method</span>

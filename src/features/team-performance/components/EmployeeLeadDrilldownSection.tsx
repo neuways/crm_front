@@ -14,6 +14,7 @@ import { ErrorState } from '../../../components/ui/ErrorState.js';
 import { EmptyState } from '../../../components/ui/EmptyState.js';
 import { LeadMobileContactActions } from '../../../components/ui/LeadMobileContactActions.js';
 import type { DrilldownLeadRow } from '../../../types/team-performance.types.js';
+import { formatLeadSourceLabel } from '../../../types/enquiry.types.js';
 
 export interface EmployeeLeadDrilldownSectionProps {
   sectionRef?: React.Ref<HTMLDivElement>;
@@ -241,7 +242,7 @@ export const EmployeeLeadDrilldownSection: React.FC<
                         {row.projectName || '—'}
                       </td>
                       <td className="py-3 px-3 text-content-secondary">
-                        {row.leadSource || '—'}
+                        {row.leadSource ? formatLeadSourceLabel(row.leadSource) : '—'}
                       </td>
                       <td className="py-3 px-3 text-content-secondary">
                         {row.createdByName}

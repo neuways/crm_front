@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { Button } from "../../components/ui/Button.js";
 import { enquiryService } from "../../services/enquiry.service.js";
-import { IEnquiry, IDealDone } from "../../types/enquiry.types.js";
+import { IEnquiry, IDealDone, formatLeadSourceLabel } from "../../types/enquiry.types.js";
 import { resolveLeadHierarchyDisplay } from "../../utils/leadHierarchy.js";
 
 export const CompletedDealDetailPage: React.FC = () => {
@@ -408,7 +408,7 @@ export const CompletedDealDetailPage: React.FC = () => {
             </span>
             <span className="font-semibold text-content-primary flex items-center gap-1">
               <Tag className="w-3.5 h-3.5 text-content-muted" />
-              {deal.source || "Direct Walk-in / Website"}
+              {deal.source ? formatLeadSourceLabel(deal.source) : "Direct Walk-in / Website"}
             </span>
           </div>
 

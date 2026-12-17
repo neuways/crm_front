@@ -20,6 +20,7 @@ const EXPLICIT_SUBPATH_BREADCRUMBS: Record<string, readonly string[]> = {
   activities: ["Activities"],
   "team-performance": ["Team Performance"],
   "my-performance": ["My Performance"],
+  "daily-work-report": ["Daily Work Report"],
   "assign-leads": ["Assign Leads"],
   "bulk-upload": ["Bulk Upload"],
   "follow-ups/pending": ["Pending Follow-ups"],

@@ -33,7 +33,22 @@ export type NotificationType =
   | 'LEAD_REJECTED'
   | 'SLA_BREACH'
   | 'MANAGER_ESCALATION'
+  | 'WORK_REPORT_SUBMITTED'
+  | 'DAILY_WORK_REPORT_REMINDER'
   | 'TEST_NOTIFICATION';
+
+export type NotificationDeliveryStage =
+  | 'CREATED'
+  | 'SCHEDULED'
+  | 'PROCESSING'
+  | 'FCM_ACCEPTED'
+  | 'DEVICE_RECEIVED'
+  | 'DISPLAY_REQUESTED'
+  | 'READ'
+  | 'SKIPPED'
+  | 'RETRY_PENDING'
+  | 'FAILED'
+  | 'CANCELLED';
 
 export type DevicePlatform = 'web' | 'android' | 'ios';
 export type NotificationPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
@@ -42,6 +57,7 @@ export type NotificationEntityType =
   | 'FOLLOW_UP_TASK'
   | 'PERSONAL_REMINDER'
   | 'BULK_IMPORT'
+  | 'DAILY_WORK_REPORT'
   | 'USER'
   | 'SYSTEM';
 
@@ -94,6 +110,7 @@ export interface NotificationItem {
   entityType?: NotificationEntityType | null;
   entityId?: string | null;
   priority?: NotificationPriority;
+  deliveryStage?: NotificationDeliveryStage;
   link?: string | null;
   isRead: boolean;
   readAt?: string | null;
@@ -144,6 +161,7 @@ export interface RegisterDeviceInput {
   deviceId?: string;
   deviceName?: string;
   browser?: string;
+  origin?: string;
 }
 
 export interface NotificationDeviceSummary {
@@ -152,6 +170,8 @@ export interface NotificationDeviceSummary {
   deviceId: string | null;
   deviceName: string | null;
   browser: string | null;
+  origin?: string | null;
+  environment?: 'production' | 'development' | 'unknown';
   isActive: boolean;
   lastSeenAt: string;
   lastSuccessfulDeliveryAt?: string | null;
