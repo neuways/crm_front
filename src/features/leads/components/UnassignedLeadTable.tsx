@@ -19,6 +19,7 @@ import { IEnquiry, formatLeadSourceLabel } from '../../../types/enquiry.types.js
 import { Button } from '../../../components/ui/Button.js';
 import { LeadMobileContactActions } from '../../../components/ui/LeadMobileContactActions.js';
 import { formatCrmTimestampParts } from '../../../utils/followUpOutcome.js';
+import { formatBudgetShort } from '../../../utils/budgetFormatter.js';
 
 export interface UnassignedLeadServerPagination {
   page: number;
@@ -160,15 +161,11 @@ export const UnassignedLeadTable: React.FC<UnassignedLeadTableProps> = ({
   }, [leads, selectedLeadIds]);
 
   const formatBudget = (min?: number, max?: number) => {
+    if (min == null && max == null) return 'Not Specified';
     if (!min && !max) return 'Not Specified';
-    const fmt = (n: number) => {
-      if (n >= 10000000) return `₹${(n / 10000000).toFixed(2)} Cr`;
-      if (n >= 100000) return `₹${(n / 100000).toFixed(2)} L`;
-      return `₹${n.toLocaleString('en-IN')}`;
-    };
-    if (min && max) return `${fmt(min)} - ${fmt(max)}`;
-    if (min) return `Min ${fmt(min)}`;
-    return `Max ${fmt(max!)}`;
+    if (min && max) return `${formatBudgetShort(min)} - ${formatBudgetShort(max)}`;
+    if (min) return `Min ${formatBudgetShort(min)}`;
+    return `Max ${formatBudgetShort(max!)}`;
   };
 
   const getReasonBadge = (reason?: string) => {

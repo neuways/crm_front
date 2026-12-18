@@ -18,6 +18,7 @@ import {
   Lock,
 } from "lucide-react";
 import { Button } from "../../components/ui/Button.js";
+import { formatBudgetRangeINR } from "../../utils/budgetFormatter.js";
 import { enquiryService } from "../../services/enquiry.service.js";
 import { IEnquiry, IDealDone, formatLeadSourceLabel } from "../../types/enquiry.types.js";
 import { resolveLeadHierarchyDisplay } from "../../utils/leadHierarchy.js";
@@ -392,13 +393,7 @@ export const CompletedDealDetailPage: React.FC = () => {
               Original Budget Range
             </span>
             <span className="font-bold text-emerald-700">
-              {deal.budgetMin && deal.budgetMax
-                ? `₹${deal.budgetMin.toLocaleString()} - ₹${deal.budgetMax.toLocaleString()}`
-                : deal.budgetMin
-                ? `From ₹${deal.budgetMin.toLocaleString()}`
-                : deal.budgetMax
-                ? `Up to ₹${deal.budgetMax.toLocaleString()}`
-                : "Not provided"}
+              {formatBudgetRangeINR(deal.budgetMin, deal.budgetMax, "Not provided")}
             </span>
           </div>
 

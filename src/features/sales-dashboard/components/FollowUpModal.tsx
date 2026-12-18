@@ -28,6 +28,8 @@ import {
   formatFollowUpScheduleLabel,
 } from '../../../utils/followUpOutcome.js';
 import { Button } from '../../../components/ui/Button.js';
+import { BudgetAmountInput } from '../../../components/ui/BudgetAmountInput.js';
+import { validateBudgetRange } from '../../../utils/budgetFormatter.js';
 import { NewLeadItem } from '../types/dashboard.types.js';
 import {
   enquiryService,
@@ -78,6 +80,10 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
   const [enquiryRequirement, setEnquiryRequirement] = useState<string>('');
   const [budgetMin, setBudgetMin] = useState<string>('');
   const [budgetMax, setBudgetMax] = useState<string>('');
+  const [budgetValidity, setBudgetValidity] = useState<{
+    minError?: string;
+    maxError?: string;
+  }>({});
   const [budgetStatus, setBudgetStatus] = useState<BudgetStatus>('UNCONFIRMED');
   const [timeline, setTimeline] = useState<PurchaseTimeline>('ABOVE_90_DAYS');
   const [decisionMaker, setDecisionMaker] = useState<DecisionMaker>('INFLUENCER_ONLY');
@@ -240,8 +246,9 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
         }
         setEnquiryProjectName(e.projectName || '');
         setEnquiryRequirement(e.requirement || '');
-        setBudgetMin(e.budgetMin ? String(e.budgetMin) : '');
-        setBudgetMax(e.budgetMax ? String(e.budgetMax) : '');
+        setBudgetMin(e.budgetMin !== undefined && e.budgetMin !== null ? String(e.budgetMin) : '');
+        setBudgetMax(e.budgetMax !== undefined && e.budgetMax !== null ? String(e.budgetMax) : '');
+        setBudgetValidity({});
 
         // Prefill Lead Qualification
         if (e.qualification) {
@@ -600,6 +607,25 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
       }
     }
 
+    // Validation for Step 1 budget fields
+    if (activeStep === 1) {
+      if (budgetValidity.minError) {
+        showWarningPopup(budgetValidity.minError, 'followup-budget-min');
+        return;
+      }
+      if (budgetValidity.maxError) {
+        showWarningPopup(budgetValidity.maxError, 'followup-budget-max');
+        return;
+      }
+      const parsedMin = budgetMin.trim() ? Number(budgetMin) : null;
+      const parsedMax = budgetMax.trim() ? Number(budgetMax) : null;
+      const rangeErr = validateBudgetRange(parsedMin, parsedMax);
+      if (rangeErr) {
+        showWarningPopup(rangeErr, 'followup-budget-max');
+        return;
+      }
+    }
+
     // Status validation
     if (leadStatus === 'CLOSED' && !closingReason.trim()) {
       showWarningPopup('A closing reason is mandatory when setting lead status to CLOSED.', 'modal-closing-reason');
@@ -632,8 +658,8 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
         payload.enquiryUpdate = {
           projectName: enquiryProjectName.trim() || undefined,
           requirement: enquiryRequirement.trim() || undefined,
-          budgetMin: budgetMin ? parseFloat(budgetMin) : undefined,
-          budgetMax: budgetMax ? parseFloat(budgetMax) : undefined,
+          budgetMin: budgetMin.trim() ? Number(budgetMin) : undefined,
+          budgetMax: budgetMax.trim() ? Number(budgetMax) : undefined,
         };
         if (
           hasQualificationUpdated ||
@@ -1148,31 +1174,46 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
                         />
                       </div>
                     </div>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <div>
-                        <label className="block text-[11px] font-semibold text-content-secondary mb-1">
-                          Budget Min (₹)
-                        </label>
-                        <input
-                          type="number"
-                          value={budgetMin}
-                          onChange={(e) => setBudgetMin(e.target.value)}
-                          placeholder="500000"
-                          className="w-full p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-content-secondary mb-1">
-                          Budget Max (₹)
-                        </label>
-                        <input
-                          type="number"
-                          value={budgetMax}
-                          onChange={(e) => setBudgetMax(e.target.value)}
-                          placeholder="1200000"
-                          className="w-full p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
-                        />
-                      </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <BudgetAmountInput
+                        id="followup-budget-min"
+                        label="Budget Min (₹)"
+                        compact
+                        resetKey={`${isOpen ? 'open' : 'closed'}_${leadDetail?.id || ''}_${leadDetail?.budgetMin ?? ''}`}
+                        value={budgetMin.trim() ? Number(budgetMin) : null}
+                        onChange={(rupees, meta) => {
+                          setBudgetMin(rupees !== null ? String(rupees) : '');
+                          setBudgetValidity((prev) => ({
+                            ...prev,
+                            minError: meta.isValid ? undefined : meta.error || 'Invalid budget value.',
+                          }));
+                        }}
+                        error={budgetValidity.minError}
+                        unitAriaLabel="Follow-up Budget Min unit"
+                      />
+                      <BudgetAmountInput
+                        id="followup-budget-max"
+                        label="Budget Max (₹)"
+                        compact
+                        resetKey={`${isOpen ? 'open' : 'closed'}_${leadDetail?.id || ''}_${leadDetail?.budgetMax ?? ''}`}
+                        value={budgetMax.trim() ? Number(budgetMax) : null}
+                        onChange={(rupees, meta) => {
+                          setBudgetMax(rupees !== null ? String(rupees) : '');
+                          setBudgetValidity((prev) => ({
+                            ...prev,
+                            maxError: meta.isValid ? undefined : meta.error || 'Invalid budget value.',
+                          }));
+                        }}
+                        error={
+                          budgetValidity.maxError ||
+                          validateBudgetRange(
+                            budgetMin.trim() ? Number(budgetMin) : null,
+                            budgetMax.trim() ? Number(budgetMax) : null,
+                          ) ||
+                          undefined
+                        }
+                        unitAriaLabel="Follow-up Budget Max unit"
+                      />
                     </div>
                   </div>
 

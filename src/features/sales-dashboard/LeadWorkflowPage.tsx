@@ -25,6 +25,11 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { Button } from "../../components/ui/Button.js";
+import { BudgetAmountInput } from "../../components/ui/BudgetAmountInput.js";
+import {
+  formatBudgetINR,
+  validateBudgetRange,
+} from "../../utils/budgetFormatter.js";
 import { enquiryService } from "../../services/enquiry.service.js";
 import { useAuth } from "../../context/AuthContext.js";
 import type { SweetAlertOptions, SweetAlertResult } from "sweetalert2";
@@ -73,14 +78,24 @@ const detailLabels = {
 };
 
 type DetailKey = keyof typeof detailLabels;
-type DetailDraft = { field: DetailKey; value: string; maximum: string };
+type DetailDraft = {
+  field: DetailKey;
+  value: string;
+  maximum: string;
+  valueError?: string;
+  maximumError?: string;
+};
 
 function buildDetailUpdate({
   field,
   value,
   maximum,
+  valueError,
+  maximumError,
 }: DetailDraft): Parameters<typeof enquiryService.updateEnquiry>[1] {
   if (field !== "budget") return { [field]: value.trim() || null };
+  if (valueError) throw new Error(valueError);
+  if (maximumError) throw new Error(maximumError);
   const budgetMin = value.trim() ? Number(value) : null;
   const budgetMax = maximum.trim() ? Number(maximum) : null;
   for (const amount of [budgetMin, budgetMax]) {
@@ -88,8 +103,9 @@ function buildDetailUpdate({
       throw new Error("Enter a valid non-negative budget.");
     }
   }
-  if (budgetMin !== null && budgetMax !== null && budgetMin > budgetMax) {
-    throw new Error("Minimum budget cannot exceed maximum budget.");
+  const rangeError = validateBudgetRange(budgetMin, budgetMax);
+  if (rangeError) {
+    throw new Error(rangeError);
   }
   return { budgetMin, budgetMax };
 }
@@ -765,29 +781,63 @@ export const LeadWorkflowPage: React.FC = () => {
           <form onSubmit={saveDetail} className="space-y-2" aria-label={label}>
             <fieldset disabled={savingDetail} className="min-w-0 space-y-2">
               {field === "budget" ? (
-                <div className="grid grid-cols-2 gap-2">
-                  {(["value", "maximum"] as const).map((key) => (
-                    <label
-                      key={key}
-                      className="min-w-0 text-xs text-content-muted"
-                    >
-                      {key === "value" ? "Min (₹)" : "Max (₹)"}
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
-                        className={inputClass}
-                        value={detailDraft[key]}
-                        autoFocus={key === "value"}
-                        onChange={(e) =>
-                          setDetailDraft({
-                            ...detailDraft,
-                            [key]: e.target.value,
-                          })
-                        }
-                      />
-                    </label>
-                  ))}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <BudgetAmountInput
+                    id="workflow-budget-min"
+                    label="Budget Min (₹)"
+                    compact
+                    autoFocus
+                    resetKey={`${lead.id}_min_${editing ? "edit" : "view"}`}
+                    value={detailDraft.value.trim() ? Number(detailDraft.value) : null}
+                    onChange={(rupees, meta) => {
+                      const nextVal = rupees !== null ? String(rupees) : "";
+                      setDetailError("");
+                      setDetailDraft((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              value: nextVal,
+                              valueError: meta.isValid
+                                ? undefined
+                                : meta.error || "Invalid budget value.",
+                            }
+                          : prev,
+                      );
+                    }}
+                    error={detailDraft.valueError}
+                    unitAriaLabel="Budget Min unit"
+                  />
+                  <BudgetAmountInput
+                    id="workflow-budget-max"
+                    label="Budget Max (₹)"
+                    compact
+                    resetKey={`${lead.id}_max_${editing ? "edit" : "view"}`}
+                    value={detailDraft.maximum.trim() ? Number(detailDraft.maximum) : null}
+                    onChange={(rupees, meta) => {
+                      const nextMax = rupees !== null ? String(rupees) : "";
+                      setDetailError("");
+                      setDetailDraft((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              maximum: nextMax,
+                              maximumError: meta.isValid
+                                ? undefined
+                                : meta.error || "Invalid budget value.",
+                            }
+                          : prev,
+                      );
+                    }}
+                    error={
+                      detailDraft.maximumError ||
+                      validateBudgetRange(
+                        detailDraft.value.trim() ? Number(detailDraft.value) : null,
+                        detailDraft.maximum.trim() ? Number(detailDraft.maximum) : null,
+                      ) ||
+                      undefined
+                    }
+                    unitAriaLabel="Budget Max unit"
+                  />
                 </div>
               ) : field === "source" ? (
                 <select
@@ -858,8 +908,7 @@ export const LeadWorkflowPage: React.FC = () => {
   };
 
   const formatCurrency = (val?: number) => {
-    if (val === undefined || val === null || isNaN(val)) return "Not provided";
-    return `₹${val.toLocaleString("en-IN")}`;
+    return formatBudgetINR(val) || "Not provided";
   };
 
   const assignedAgentName =

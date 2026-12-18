@@ -13,6 +13,7 @@ import {
   mockLeadQualification,
 } from "../data/mockDashboardData.js";
 import { enquiryService } from "../../../services/enquiry.service.js";
+import { formatBudgetRangeINR } from "../../../utils/budgetFormatter.js";
 import { subscribeToFollowUpSyncEvents } from "./useLeadQualificationOverview.js";
 import { useAuth } from "../../../context/AuthContext.js";
 import {
@@ -47,14 +48,7 @@ export const mapEnquiryToNewLeadItem = (
   const names = (e.name || "Anonymous Prospect").split(" ");
   const initials = (names[0]?.[0] || "N") + (names[1]?.[0] || "");
 
-  let priceStr = "Price on Request";
-  if (e.budgetMin && e.budgetMax) {
-    priceStr = `₹${e.budgetMin.toLocaleString()} - ₹${e.budgetMax.toLocaleString()}`;
-  } else if (e.budgetMin) {
-    priceStr = `From ₹${e.budgetMin.toLocaleString()}`;
-  } else if (e.budgetMax) {
-    priceStr = `Up to ₹${e.budgetMax.toLocaleString()}`;
-  }
+  const priceStr = formatBudgetRangeINR(e.budgetMin, e.budgetMax, "Price on Request");
 
   const cleanMobile = (e.mobile || "").replace(/\s+/g, "");
   const maskedMobile =

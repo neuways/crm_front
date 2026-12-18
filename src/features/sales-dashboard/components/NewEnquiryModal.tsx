@@ -17,7 +17,6 @@ import {
   User,
   Building,
   MapPin,
-  IndianRupee,
   Clock,
   FileText,
   ShieldAlert,
@@ -25,6 +24,11 @@ import {
   Flag,
 } from "lucide-react";
 import { Button } from "../../../components/ui/Button.js";
+import { BudgetAmountInput } from "../../../components/ui/BudgetAmountInput.js";
+import {
+  formatBudgetRangeINR,
+  validateBudgetRange,
+} from "../../../utils/budgetFormatter.js";
 import { enquiryService } from "../../../services/enquiry.service.js";
 import { userService } from "../../../services/user.service.js";
 import { propertyMappingService } from "../../../services/property-mapping.service.js";
@@ -156,6 +160,10 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
   });
   const [manualTimingValue, setManualTimingValue] = useState<string>("");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [budgetInvalidErrors, setBudgetInvalidErrors] = useState<{
+    budgetMin?: string;
+    budgetMax?: string;
+  }>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
 
   // Assignment states based on user role
@@ -314,6 +322,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
     setSelectedTimingOption(PREFERRED_TIMING_OPTIONS[0]);
     setManualTimingValue("");
     setErrors({});
+    setBudgetInvalidErrors({});
     setTouched({});
     setSubmitError(null);
     setSubmitSuccess(false);
@@ -452,6 +461,14 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
 
       case "budgetMin":
       case "budgetMax": {
+        if (field === "budgetMin" && budgetInvalidErrors.budgetMin) {
+          error = budgetInvalidErrors.budgetMin;
+          break;
+        }
+        if (field === "budgetMax" && budgetInvalidErrors.budgetMax) {
+          error = budgetInvalidErrors.budgetMax;
+          break;
+        }
         const minVal = formData.budgetMin ? Number(formData.budgetMin) : null;
         const maxVal = formData.budgetMax ? Number(formData.budgetMax) : null;
 
@@ -461,8 +478,11 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
         if (maxVal !== null && (isNaN(maxVal) || maxVal < 0)) {
           error = "Budget must be a non-negative number.";
         }
-        if (minVal !== null && maxVal !== null && minVal > maxVal) {
-          error = "Minimum budget cannot exceed maximum budget.";
+        const rangeError = validateBudgetRange(minVal, maxVal);
+        if (rangeError && field === "budgetMax") {
+          error = rangeError;
+        } else if (rangeError && !errors.budgetMax) {
+          error = rangeError;
         }
         break;
       }
@@ -512,14 +532,19 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
       ? Number(formData.budgetMax)
       : undefined;
 
-    if (min !== undefined && (isNaN(min) || min < 0)) {
+    if (budgetInvalidErrors.budgetMin) {
+      newErrors.budgetMin = budgetInvalidErrors.budgetMin;
+    } else if (min !== undefined && (isNaN(min) || min < 0)) {
       newErrors.budgetMin = "Minimum budget cannot be negative.";
     }
-    if (max !== undefined && (isNaN(max) || max < 0)) {
+    if (budgetInvalidErrors.budgetMax) {
+      newErrors.budgetMax = budgetInvalidErrors.budgetMax;
+    } else if (max !== undefined && (isNaN(max) || max < 0)) {
       newErrors.budgetMax = "Maximum budget cannot be negative.";
     }
-    if (min !== undefined && max !== undefined && min > max) {
-      newErrors.budgetMin = "Minimum budget cannot exceed maximum budget.";
+    const rangeErr = validateBudgetRange(min ?? null, max ?? null);
+    if (rangeErr && !newErrors.budgetMin && !newErrors.budgetMax) {
+      newErrors.budgetMax = rangeErr;
     }
 
     if (
@@ -568,14 +593,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
       : undefined;
 
     // Format indicated budget for UI cards
-    let priceDisplay = "Price on Request";
-    if (minNum && maxNum) {
-      priceDisplay = `₹${minNum.toLocaleString("en-IN")} - ₹${maxNum.toLocaleString("en-IN")}`;
-    } else if (minNum) {
-      priceDisplay = `From ₹${minNum.toLocaleString("en-IN")}`;
-    } else if (maxNum) {
-      priceDisplay = `Up to ₹${maxNum.toLocaleString("en-IN")}`;
-    }
+    const priceDisplay = formatBudgetRangeINR(minNum, maxNum, "Price on Request");
 
     const initials =
       formData.name
@@ -1386,78 +1404,66 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                   </div>
 
                   {/* Budget Min */}
-                  <div>
-                    <label
-                      htmlFor="enquiry-budget-min"
-                      className="block text-xs font-semibold text-content-primary mb-1"
-                    >
-                      Budget Min (₹)
-                    </label>
-                    <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-content-subtle">
-                        <IndianRupee className="h-3.5 w-3.5" />
-                      </div>
-                      <input
-                        id="enquiry-budget-min"
-                        type="number"
-                        min="0"
-                        step="50000"
-                        value={formData.budgetMin}
-                        onChange={(e) =>
-                          handleFieldChange("budgetMin", e.target.value)
-                        }
-                        onBlur={() => handleBlur("budgetMin")}
-                        placeholder="e.g. 5000000"
-                        className={`w-full pl-8 pr-3 py-2 text-xs bg-surface-card border rounded-lg text-content-primary placeholder:text-content-muted focus:outline-none transition-colors ${
-                          errors.budgetMin
-                            ? "border-status-danger ring-1 ring-status-danger"
-                            : "border-edge focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
-                        }`}
-                      />
-                    </div>
-                    {errors.budgetMin && (
-                      <p className="text-[11px] text-status-danger mt-1">
-                        {errors.budgetMin}
-                      </p>
-                    )}
-                  </div>
+                  <BudgetAmountInput
+                    id="enquiry-budget-min"
+                    label="Budget Min (₹)"
+                    resetKey={`${isOpen ? "open" : "closed"}_${initialData?.mobile || ""}_${initialData?.budgetMin ?? ""}`}
+                    value={formData.budgetMin.trim() ? Number(formData.budgetMin) : null}
+                    onChange={(rupees, meta) => {
+                      const nextStr = rupees !== null ? String(rupees) : "";
+                      setFormData((prev) => ({ ...prev, budgetMin: nextStr }));
+                      setBudgetInvalidErrors((prev) => ({
+                        ...prev,
+                        budgetMin: meta.isValid ? undefined : meta.error || "Invalid budget value.",
+                      }));
+                      const maxNum = formData.budgetMax.trim() ? Number(formData.budgetMax) : null;
+                      const rangeErr = meta.isValid ? validateBudgetRange(rupees, maxNum) : null;
+                      setErrors((prev) => {
+                        const next = { ...prev };
+                        if (!meta.isValid) next.budgetMin = meta.error || "Invalid budget value.";
+                        else delete next.budgetMin;
+                        if (rangeErr) next.budgetMax = rangeErr;
+                        else if (next.budgetMax?.includes("Maximum budget must be greater")) delete next.budgetMax;
+                        return next;
+                      });
+                      if (submitError) setSubmitError(null);
+                      if (duplicateConflict) setDuplicateConflict(null);
+                    }}
+                    onBlur={() => handleBlur("budgetMin")}
+                    error={errors.budgetMin}
+                    unitAriaLabel="Budget Min unit"
+                  />
 
                   {/* Budget Max */}
-                  <div>
-                    <label
-                      htmlFor="enquiry-budget-max"
-                      className="block text-xs font-semibold text-content-primary mb-1"
-                    >
-                      Budget Max (₹)
-                    </label>
-                    <div className="relative">
-                      <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-content-subtle">
-                        <IndianRupee className="h-3.5 w-3.5" />
-                      </div>
-                      <input
-                        id="enquiry-budget-max"
-                        type="number"
-                        min="0"
-                        step="50000"
-                        value={formData.budgetMax}
-                        onChange={(e) =>
-                          handleFieldChange("budgetMax", e.target.value)
-                        }
-                        onBlur={() => handleBlur("budgetMax")}
-                        placeholder="e.g. 8500000"
-                        className={`w-full pl-8 pr-3 py-2 text-xs bg-surface-card border rounded-lg text-content-primary placeholder:text-content-muted focus:outline-none transition-colors ${
-                          errors.budgetMax
-                            ? "border-status-danger ring-1 ring-status-danger"
-                            : "border-edge focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
-                        }`}
-                      />
-                    </div>
-                    {errors.budgetMax && (
-                      <p className="text-[11px] text-status-danger mt-1">
-                        {errors.budgetMax}
-                      </p>
-                    )}
-                  </div>
+                  <BudgetAmountInput
+                    id="enquiry-budget-max"
+                    label="Budget Max (₹)"
+                    resetKey={`${isOpen ? "open" : "closed"}_${initialData?.mobile || ""}_${initialData?.budgetMax ?? ""}`}
+                    value={formData.budgetMax.trim() ? Number(formData.budgetMax) : null}
+                    onChange={(rupees, meta) => {
+                      const nextStr = rupees !== null ? String(rupees) : "";
+                      setFormData((prev) => ({ ...prev, budgetMax: nextStr }));
+                      setBudgetInvalidErrors((prev) => ({
+                        ...prev,
+                        budgetMax: meta.isValid ? undefined : meta.error || "Invalid budget value.",
+                      }));
+                      const minNum = formData.budgetMin.trim() ? Number(formData.budgetMin) : null;
+                      const rangeErr = meta.isValid ? validateBudgetRange(minNum, rupees) : null;
+                      setErrors((prev) => {
+                        const next = { ...prev };
+                        if (!meta.isValid) next.budgetMax = meta.error || "Invalid budget value.";
+                        else if (rangeErr) next.budgetMax = rangeErr;
+                        else delete next.budgetMax;
+                        if (next.budgetMin?.includes("Maximum budget must be greater")) delete next.budgetMin;
+                        return next;
+                      });
+                      if (submitError) setSubmitError(null);
+                      if (duplicateConflict) setDuplicateConflict(null);
+                    }}
+                    onBlur={() => handleBlur("budgetMax")}
+                    error={errors.budgetMax}
+                    unitAriaLabel="Budget Max unit"
+                  />
 
                   {/* Lead Source */}
                   <div>
