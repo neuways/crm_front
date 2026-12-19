@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -68,48 +68,18 @@ import {
   deriveStageWiseOutcomeState,
 } from "../../utils/followUpOutcome.js";
 
-const detailLabels = {
-  source: "Lead Source",
-  projectName: "Interested Project",
-  requirement: "Requirement / Spec",
-  budget: "Indicated Budget",
-  preferredContactTiming: "Preferred Contact Timing",
-  preferredLocation: "Preferred Location",
-};
-
-type DetailKey = keyof typeof detailLabels;
-type DetailDraft = {
-  field: DetailKey;
-  value: string;
-  maximum: string;
-  valueError?: string;
-  maximumError?: string;
-};
-
-function buildDetailUpdate({
-  field,
-  value,
-  maximum,
-  valueError,
-  maximumError,
-}: DetailDraft): Parameters<typeof enquiryService.updateEnquiry>[1] {
-  if (field !== "budget") return { [field]: value.trim() || null };
-  if (valueError) throw new Error(valueError);
-  if (maximumError) throw new Error(maximumError);
-  const budgetMin = value.trim() ? Number(value) : null;
-  const budgetMax = maximum.trim() ? Number(maximum) : null;
-  for (const amount of [budgetMin, budgetMax]) {
-    if (amount !== null && (!Number.isFinite(amount) || amount < 0)) {
-      throw new Error("Enter a valid non-negative budget.");
-    }
-  }
-  const rangeError = validateBudgetRange(budgetMin, budgetMax);
-  if (rangeError) {
-    throw new Error(rangeError);
-  }
-  return { budgetMin, budgetMax };
-}
-
+import {
+  buildDetailUpdate,
+  detailLabels,
+  hasDetailChanges,
+  type DetailDraft,
+  type DetailKey,
+} from "./utils/leadDetailEdit";
+import {
+  sanitizeProfileErrorMessage,
+  showProfileUpdateError,
+  showProfileUpdateSuccess,
+} from "../../utils/profileAlerts.js";
 export const LeadWorkflowPage: React.FC = () => {
   const { leadId } = useParams<{ leadId: string }>();
   const navigate = useNavigate();
@@ -604,6 +574,8 @@ export const LeadWorkflowPage: React.FC = () => {
   const [detailDraft, setDetailDraft] = useState<DetailDraft | null>(null);
   const [detailError, setDetailError] = useState("");
   const [savingDetail, setSavingDetail] = useState(false);
+  const savingDetailRef = useRef<boolean>(false);
+  const savingRemarkRef = useRef<boolean>(false);
 
   useEffect(() => {
     setDetailDraft(null);
@@ -614,19 +586,42 @@ export const LeadWorkflowPage: React.FC = () => {
     event.preventDefault();
     if (
       !leadId ||
-      lead?.id !== leadId ||
+      !lead ||
+      lead.id !== leadId ||
       !detailDraft ||
+      savingDetailRef.current ||
       savingDetail ||
+      savingRemarkRef.current ||
       isSavingRemark
-    )
+    ) {
       return;
+    }
+
+    let changes: ReturnType<typeof buildDetailUpdate>;
+    try {
+      changes = buildDetailUpdate(detailDraft);
+    } catch (err) {
+      const friendlyError = sanitizeProfileErrorMessage(err);
+      setDetailError(friendlyError);
+      void showProfileUpdateError(friendlyError);
+      return;
+    }
+
+    if (!hasDetailChanges(lead, changes)) {
+      setDetailError("");
+      setDetailDraft(null);
+      return;
+    }
+
+    savingDetailRef.current = true;
     setDetailError("");
+    setSuccessMessage(null);
     setSavingDetail(true);
     try {
-      const changes = buildDetailUpdate(detailDraft);
       const res = await enquiryService.updateEnquiry(leadId, changes);
-      if (!res.success)
+      if (!res.success) {
         throw new Error(res.message || "Unable to save changes.");
+      }
       const matches = (record: IEnquiry | undefined | null) =>
         !!record &&
         record.id === leadId &&
@@ -636,8 +631,9 @@ export const LeadWorkflowPage: React.FC = () => {
       let saved = res.data?.enquiry;
       if (!matches(saved)) {
         const latest = await enquiryService.getEnquiryById(leadId);
-        if (!latest.success)
+        if (!latest.success) {
           throw new Error(latest.message || "Could not verify the saved lead.");
+        }
         saved = latest.data?.enquiry;
       }
       if (!saved || !matches(saved)) {
@@ -646,6 +642,7 @@ export const LeadWorkflowPage: React.FC = () => {
         );
       }
       const updated = saved;
+      const updatedFieldLabel = detailLabels[detailDraft.field];
       // Keep the follow-up form's reset key stable during a profile correction.
       setLead((current) => {
         if (!current || current.id !== leadId) return current;
@@ -656,40 +653,67 @@ export const LeadWorkflowPage: React.FC = () => {
         return next;
       });
       setDetailDraft(null);
-      setSuccessMessage(
-        detailLabels[detailDraft.field] + " updated successfully.",
-      );
+      void showProfileUpdateSuccess(updatedFieldLabel);
     } catch (err) {
-      setDetailError(
-        err instanceof Error ? err.message : "Failed to save changes.",
-      );
+      const friendlyError = sanitizeProfileErrorMessage(err);
+      setDetailError(friendlyError);
+      void showProfileUpdateError(friendlyError);
     } finally {
+      savingDetailRef.current = false;
       setSavingDetail(false);
     }
   };
 
   const handleSaveRemarkEdit = async () => {
-    if (!leadId || isSavingRemark) return;
+    if (
+      !leadId ||
+      !lead ||
+      lead.id !== leadId ||
+      savingRemarkRef.current ||
+      isSavingRemark ||
+      savingDetailRef.current ||
+      savingDetail
+    ) {
+      return;
+    }
+
+    const trimmedRemark = remarkDraft.trim();
+    if (trimmedRemark.length > 2000) {
+      const validationMsg = "Remark cannot exceed 2000 characters.";
+      setRemarkEditError(validationMsg);
+      void showProfileUpdateError(validationMsg);
+      return;
+    }
+
+    const nextRemark = trimmedRemark || null;
+    const currentRemark = (lead.remark || "").trim() || null;
+    if (nextRemark === currentRemark) {
+      setRemarkEditError(null);
+      setIsEditingRemark(false);
+      return;
+    }
+
+    savingRemarkRef.current = true;
     setRemarkEditError(null);
+    setSuccessMessage(null);
     setIsSavingRemark(true);
     try {
       const res = await enquiryService.updateEnquiry(leadId, {
-        remark: remarkDraft.trim() || null,
+        remark: nextRemark,
       });
       if (!res.success || !res.data?.enquiry) {
-        setRemarkEditError(res.message || "Failed to update remark.");
-        setIsSavingRemark(false);
-        return;
+        throw new Error(res.message || "Failed to update remark.");
       }
       setLead(res.data.enquiry);
       setRemarkDraft(res.data.enquiry.remark || "");
       setIsEditingRemark(false);
-      setSuccessMessage("Lead remark updated successfully.");
+      void showProfileUpdateSuccess("Remark");
     } catch (err: unknown) {
-      setRemarkEditError(
-        err instanceof Error ? err.message : "Failed to update remark.",
-      );
+      const friendlyError = sanitizeProfileErrorMessage(err);
+      setRemarkEditError(friendlyError);
+      void showProfileUpdateError(friendlyError);
     } finally {
+      savingRemarkRef.current = false;
       setIsSavingRemark(false);
     }
   };
@@ -864,6 +888,24 @@ export const LeadWorkflowPage: React.FC = () => {
                       </option>
                     )}
                 </select>
+              ) : field === "name" || field === "email" ? (
+                <input
+                  autoFocus
+                  type={field === "email" ? "email" : "text"}
+                  aria-label={label}
+                  maxLength={field === "email" ? 254 : 200}
+                  placeholder={
+                    field === "email"
+                      ? "Enter email address (leave blank to clear)"
+                      : "Enter customer name"
+                  }
+                  className={inputClass}
+                  value={detailDraft.value}
+                  onChange={(e) => {
+                    setDetailError("");
+                    setDetailDraft({ ...detailDraft, value: e.target.value });
+                  }}
+                />
               ) : (
                 <textarea
                   autoFocus
@@ -871,9 +913,10 @@ export const LeadWorkflowPage: React.FC = () => {
                   rows={field === "requirement" ? 3 : 1}
                   className={inputClass}
                   value={detailDraft.value}
-                  onChange={(e) =>
-                    setDetailDraft({ ...detailDraft, value: e.target.value })
-                  }
+                  onChange={(e) => {
+                    setDetailError("");
+                    setDetailDraft({ ...detailDraft, value: e.target.value });
+                  }}
                 />
               )}
               {detailError && (
@@ -893,7 +936,10 @@ export const LeadWorkflowPage: React.FC = () => {
                 <button
                   type="button"
                   className="text-xs font-semibold text-content-muted"
-                  onClick={() => setDetailDraft(null)}
+                  onClick={() => {
+                    setDetailDraft(null);
+                    setDetailError("");
+                  }}
                 >
                   Cancel
                 </button>
@@ -1353,15 +1399,13 @@ export const LeadWorkflowPage: React.FC = () => {
         <div className="p-4 sm:p-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 text-xs">
             {/* 1. Customer Name */}
-            <div className="space-y-1 min-w-0">
-              <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
-                Name
-              </span>
+            {renderDetail(
+              "name",
               <p className="font-bold text-content-primary text-sm flex items-start sm:items-center gap-1.5 min-w-0 break-words">
                 <User className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5 sm:mt-0" />
                 <span className="min-w-0 break-words">{lead.name}</span>
-              </p>
-            </div>
+              </p>,
+            )}
 
             {/* 2. Full Mobile Number (Unmasked for Authorized Employee) */}
 
@@ -1413,10 +1457,8 @@ export const LeadWorkflowPage: React.FC = () => {
             </div>
 
             {/* 3. Email Address */}
-            <div className="space-y-1 min-w-0">
-              <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
-                Email Address
-              </span>
+            {renderDetail(
+              "email",
               <p className="font-medium text-content-primary flex items-start sm:items-center gap-1.5 min-w-0">
                 <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5 sm:mt-0" />
                 {lead.email ? (
@@ -1431,8 +1473,8 @@ export const LeadWorkflowPage: React.FC = () => {
                     Not provided
                   </span>
                 )}
-              </p>
-            </div>
+              </p>,
+            )}
 
             {/* 4. Customer Preferred Contact Method (PROMINENT & LOCKED) */}
             <div className="space-y-1 min-w-0">
@@ -1561,14 +1603,21 @@ export const LeadWorkflowPage: React.FC = () => {
                 {!isEditingRemark && (
                   <button
                     type="button"
-                    disabled={!!detailDraft || savingDetail}
+                    disabled={
+                      !!detailDraft ||
+                      savingDetail ||
+                      isSavingRemark ||
+                      isSaving ||
+                      lead.id !== leadId
+                    }
                     data-testid="edit-lead-remark-btn"
                     onClick={() => {
                       setRemarkDraft(lead.remark || "");
                       setRemarkEditError(null);
+                      setSuccessMessage(null);
                       setIsEditingRemark(true);
                     }}
-                    className="inline-flex items-center gap-1 min-h-[36px] px-2 -my-1 sm:min-h-0 sm:px-0 sm:my-0 text-[11px] sm:text-[10px] font-semibold text-brand-primary hover:underline cursor-pointer shrink-0"
+                    className="inline-flex items-center gap-1 min-h-[36px] px-2 -my-1 sm:min-h-0 sm:px-0 sm:my-0 text-[11px] sm:text-[10px] font-semibold text-brand-primary hover:underline cursor-pointer shrink-0 disabled:opacity-40"
                   >
                     <Pencil className="w-3 h-3 shrink-0" />
                     <span>Edit</span>
@@ -1579,14 +1628,19 @@ export const LeadWorkflowPage: React.FC = () => {
                 <div className="space-y-2 pt-0.5">
                   <textarea
                     id="lead-profile-remark-input"
+                    aria-label="Remark"
                     rows={2}
+                    disabled={isSavingRemark}
                     value={remarkDraft}
-                    onChange={(e) => setRemarkDraft(e.target.value)}
+                    onChange={(e) => {
+                      setRemarkEditError(null);
+                      setRemarkDraft(e.target.value);
+                    }}
                     placeholder="Enter any additional remarks or important information about this lead..."
-                    className="w-full px-2.5 py-1.5 text-xs bg-surface-card border border-edge rounded-lg text-content-primary placeholder:text-content-muted focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary resize-y"
+                    className="w-full px-2.5 py-1.5 text-xs bg-surface-card border border-edge rounded-lg text-content-primary placeholder:text-content-muted focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary resize-y disabled:opacity-60"
                   />
                   {remarkEditError && (
-                    <p className="text-[11px] text-status-danger">
+                    <p role="alert" className="text-[11px] text-status-danger">
                       {remarkEditError}
                     </p>
                   )}

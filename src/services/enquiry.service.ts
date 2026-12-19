@@ -93,6 +93,19 @@ export class EnquiryService {
         enquiryId,
         source: res.data?.enquiry?.source ?? input.source,
       });
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage?.setItem(
+            "nueways:followup-qualification-sync",
+            JSON.stringify({ enquiryId, ts: Date.now() }),
+          );
+        } catch {
+          // Ignore storage errors
+        }
+        window.dispatchEvent(
+          new CustomEvent("nueways:followup-updated", { detail: { enquiryId } }),
+        );
+      }
     }
     return res;
   }
