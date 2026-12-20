@@ -30,6 +30,7 @@ export const AuthContext = createContext<AuthContextType | undefined>(
 const TOKEN_KEY = "nueways_auth_token";
 const USER_KEY = "nueways_user";
 const DEMO_MODE_KEY = "nueways_demo_mode";
+const SESSION_VERIFY_RETRY_DELAYS_MS = [1200, 2500] as const;
 
 const isTransientStatus = (statusCode?: number): boolean => {
   return (
@@ -53,6 +54,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const [isInitializing, setIsInitializing] = useState<boolean>(true);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
 
   const pendingReverifyRef = useRef<boolean>(false);
   const restoreInFlight = useRef<Promise<void> | null>(null);
@@ -61,6 +63,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const clearClientSession = useCallback(() => {
     sessionGeneration.current += 1;
     setIsInitializing(false);
+    setSessionError(null);
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     sessionStorage.removeItem(DEMO_MODE_KEY);
@@ -107,6 +110,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       // Never keep long-lived tokens in localStorage
       localStorage.removeItem(TOKEN_KEY);
       pendingReverifyRef.current = false;
+      setSessionError(null);
       setIsInitializing(false);
     },
     [],
@@ -115,48 +119,87 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const restoreSession = useCallback((): Promise<void> => {
     if (restoreInFlight.current) return restoreInFlight.current;
     if (sessionStorage.getItem(DEMO_MODE_KEY) === "true") {
+      setSessionError(null);
       setIsInitializing(false);
       return Promise.resolve();
     }
 
     const generation = sessionGeneration.current;
     const isCurrent = () => generation === sessionGeneration.current;
-    const deferVerification = () => {
+    setSessionError(null);
+    setIsInitializing(true);
+
+    const stopWithTemporaryError = (message?: string) => {
       if (!isCurrent()) return;
       pendingReverifyRef.current = true;
       // Do not expose protected routes using an unverified cached profile.
       setUser(null);
-      setIsInitializing(true);
+      setSessionError(
+        message ||
+          "Unable to verify your session because the server is unreachable or starting up. Please retry.",
+      );
+      setIsInitializing(false);
     };
 
     const work = (async () => {
-      try {
-        const res = await authService.getMe();
+      let lastErrorMessage: string | undefined;
+
+      for (
+        let attempt = 0;
+        attempt <= SESSION_VERIFY_RETRY_DELAYS_MS.length;
+        attempt++
+      ) {
         if (!isCurrent()) return;
-        if (res.success && res.data?.user) {
-          applyVerifiedUser(res.data.user, api.getToken());
-          return;
-        }
-        if (res.statusCode === 401) {
-          const refreshed = await authService.refresh();
+
+        try {
+          const res = await authService.getMe();
           if (!isCurrent()) return;
-          if (refreshed.success && refreshed.data?.user) {
-            applyVerifiedUser(refreshed.data.user, refreshed.data.token);
-          } else if (refreshed.statusCode === 401) {
-            clearClientSession();
-          } else {
-            deferVerification();
+
+          if (res.success && res.data?.user) {
+            applyVerifiedUser(res.data.user, api.getToken());
+            return;
           }
-          return;
+
+          if (res.statusCode === 401) {
+            const refreshed = await authService.refresh();
+            if (!isCurrent()) return;
+
+            if (refreshed.success && refreshed.data?.user) {
+              applyVerifiedUser(refreshed.data.user, refreshed.data.token);
+              return;
+            }
+            if (refreshed.statusCode === 401) {
+              clearClientSession();
+              return;
+            }
+            lastErrorMessage = refreshed.message || refreshed.error;
+          } else if (!isTransientStatus(res.statusCode) && !res.success) {
+            clearClientSession();
+            return;
+          } else {
+            lastErrorMessage = res.message || res.error;
+          }
+        } catch (err: unknown) {
+          if (!isCurrent()) return;
+          lastErrorMessage =
+            err instanceof Error ? err.message : "Network connection error.";
         }
-        if (isTransientStatus(res.statusCode) || res.success) {
-          deferVerification();
-        } else {
-          clearClientSession();
+
+        const isOffline =
+          typeof navigator !== "undefined" && navigator.onLine === false;
+        if (
+          isOffline ||
+          attempt >= SESSION_VERIFY_RETRY_DELAYS_MS.length
+        ) {
+          break;
         }
-      } catch {
-        deferVerification();
+
+        await new Promise((resolve) =>
+          setTimeout(resolve, SESSION_VERIFY_RETRY_DELAYS_MS[attempt]),
+        );
       }
+
+      stopWithTemporaryError(lastErrorMessage);
     })();
     restoreInFlight.current = work.finally(() => {
       restoreInFlight.current = null;
@@ -164,29 +207,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     return restoreInFlight.current;
   }, [applyVerifiedUser, clearClientSession]);
 
+  const retrySessionVerification = useCallback(async (): Promise<void> => {
+    await restoreSession();
+  }, [restoreSession]);
+
   useEffect(() => {
     void restoreSession();
   }, [restoreSession]);
 
-  // Retry pending verification even when no other CRM request is running.
+  // Retry pending verification only on explicit reconnection events (never infinite interval polling).
   useEffect(() => {
-    const retry = () => {
-      if (pendingReverifyRef.current && navigator.onLine !== false) {
+    const retryOnReconnect = () => {
+      if (
+        pendingReverifyRef.current &&
+        !restoreInFlight.current &&
+        (typeof navigator === "undefined" || navigator.onLine !== false)
+      ) {
         void restoreSession();
       }
     };
-    const onVisible = () => {
-      if (document.visibilityState === "visible") retry();
-    };
-    window.addEventListener("online", retry);
-    window.addEventListener("nueways:reconnected", retry);
-    document.addEventListener("visibilitychange", onVisible);
-    const timer = window.setInterval(retry, 15000);
+    window.addEventListener("online", retryOnReconnect);
+    window.addEventListener("nueways:reconnected", retryOnReconnect);
     return () => {
-      window.removeEventListener("online", retry);
-      window.removeEventListener("nueways:reconnected", retry);
-      document.removeEventListener("visibilitychange", onVisible);
-      window.clearInterval(timer);
+      window.removeEventListener("online", retryOnReconnect);
+      window.removeEventListener("nueways:reconnected", retryOnReconnect);
     };
   }, [restoreSession]);
 
@@ -240,18 +284,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       );
   }, []);
 
-  // Synchronize Firebase Web Push registration & token refresh for active non-demo sessions
+  // Synchronize Firebase Web Push registration & token refresh independently after critical auth rendering
   useEffect(() => {
     if (isInitializing || isDemoMode || !user?.id) {
       return;
     }
 
-    void fcmService.syncAuthenticatedDevice(user.id, {
-      requestPermission: false,
-    });
+    let cancelled = false;
+    const startSync = () => {
+      if (cancelled) return;
+      void fcmService.syncAuthenticatedDevice(user.id, {
+        requestPermission: false,
+      });
+    };
+
+    let idleHandle: number | undefined;
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    const win =
+      typeof window !== "undefined"
+        ? (window as Window & {
+            requestIdleCallback?: (
+              cb: () => void,
+              opts?: { timeout: number },
+            ) => number;
+            cancelIdleCallback?: (id: number) => void;
+          })
+        : undefined;
+
+    if (win?.requestIdleCallback) {
+      idleHandle = win.requestIdleCallback(startSync, { timeout: 1500 });
+    } else {
+      timeoutHandle = setTimeout(startSync, 150);
+    }
 
     if (typeof document === "undefined") {
-      return;
+      return () => {
+        cancelled = true;
+        if (idleHandle !== undefined && win?.cancelIdleCallback) {
+          win.cancelIdleCallback(idleHandle);
+        }
+        if (timeoutHandle !== undefined) {
+          clearTimeout(timeoutHandle);
+        }
+      };
     }
 
     const handleVisibilityChange = () => {
@@ -262,6 +337,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
+      cancelled = true;
+      if (idleHandle !== undefined && win?.cancelIdleCallback) {
+        win.cancelIdleCallback(idleHandle);
+      }
+      if (timeoutHandle !== undefined) {
+        clearTimeout(timeoutHandle);
+      }
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [user?.id, isDemoMode, isInitializing]);
@@ -328,6 +410,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const enterDemoMode = () => {
     sessionGeneration.current += 1;
     pendingReverifyRef.current = false;
+    setSessionError(null);
     setIsInitializing(false);
     sessionStorage.setItem(DEMO_MODE_KEY, "true");
     setIsDemoMode(true);
@@ -343,6 +426,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const exitDemoMode = () => {
     sessionGeneration.current += 1;
     pendingReverifyRef.current = false;
+    setSessionError(null);
     sessionStorage.removeItem(DEMO_MODE_KEY);
     setIsDemoMode(false);
     setUser(null);
@@ -361,6 +445,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         isDemoMode,
         isInitializing,
         isLoading,
+        sessionError,
+        retrySessionVerification,
         login,
         logout,
         clearMustChangePassword,

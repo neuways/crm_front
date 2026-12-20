@@ -6,7 +6,8 @@
  * handling (HTTP 409), and explicit demonstration mode isolation.
  */
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   X,
   Plus,
@@ -22,6 +23,7 @@ import {
   ShieldAlert,
   Users,
   Flag,
+  Loader2,
 } from "lucide-react";
 import { Button } from "../../../components/ui/Button.js";
 import { BudgetAmountInput } from "../../../components/ui/BudgetAmountInput.js";
@@ -34,16 +36,30 @@ import { userService } from "../../../services/user.service.js";
 import { propertyMappingService } from "../../../services/property-mapping.service.js";
 import { useAuth } from "../../../context/AuthContext.js";
 import {
+  ApiResponse,
+  CreateEnquiryData,
   CreateEnquiryInput,
   DEFAULT_LEAD_SOURCE,
+  DuplicateLeadSummary,
+  DuplicateResponseCode,
   IEnquiry,
   DuplicateType,
   LEAD_SOURCE_OPTIONS,
   MatchedEnquirySummary,
+  PendingDuplicateSummary,
   PreferredContactMethod,
   PreviousEnquirySummary,
   formatLeadSourceLabel,
 } from "../../../types/enquiry.types.js";
+import {
+  showActiveLeadSweetAlert,
+  showDealDoneSweetAlert,
+  showDncSweetAlert,
+  showDuplicateAddedSuccessToast,
+  showIdentityConflictSweetAlert,
+  showInactiveLeadSweetAlert,
+  showPendingDuplicateExistsSweetAlert,
+} from "../../../utils/duplicateSweetAlert.js";
 import { IPropertyMappingItem } from "../../../types/property-mapping.types.js";
 import { EmployeeProfile } from "../../../types/user.types.js";
 import { NewLeadItem } from "../types/dashboard.types.js";
@@ -148,6 +164,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
   onEnquiryCreated,
   initialData,
 }) => {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const role = user?.role || "SALES";
 
@@ -308,16 +325,35 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
     }
   }, [isOpen, initialData]);
 
-  // Duplicate conflict state
+  // Duplicate conflict state & debounced live pre-check guards
+  const [isCheckingDuplicate, setIsCheckingDuplicate] = useState<boolean>(false);
   const [duplicateConflict, setDuplicateConflict] = useState<{
     type: DuplicateType;
+    responseCode?: DuplicateResponseCode;
     message: string;
     matches: MatchedEnquirySummary[];
     isRedFlag?: boolean;
+    hasActiveLead?: boolean;
+    isDncRestricted?: boolean;
     previousEnquiry?: PreviousEnquirySummary;
+    leadSummary?: DuplicateLeadSummary;
+    pendingDuplicate?: PendingDuplicateSummary;
   } | null>(null);
 
+  const dupCheckSeqRef = useRef<number>(0);
+  const dupCheckAbortRef = useRef<AbortController | null>(null);
+  const lastCheckedContactKeyRef = useRef<string>("");
+  const lastPopupContactKeyRef = useRef<string>("");
+
   const handleResetAndClose = useCallback(() => {
+    if (dupCheckAbortRef.current) {
+      dupCheckAbortRef.current.abort();
+      dupCheckAbortRef.current = null;
+    }
+    dupCheckSeqRef.current += 1;
+    lastCheckedContactKeyRef.current = "";
+    lastPopupContactKeyRef.current = "";
+    setIsCheckingDuplicate(false);
     setFormData(initialFormState);
     setSelectedTimingOption(PREFERRED_TIMING_OPTIONS[0]);
     setManualTimingValue("");
@@ -346,8 +382,6 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, isSubmitting, handleResetAndClose]);
-
-  if (!isOpen) return null;
 
   const handleTimingSelectChange = (
     e: React.ChangeEvent<HTMLSelectElement>,
@@ -395,10 +429,381 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
       });
     }
 
-    // Clear global alerts on edit
+    // Clear global alerts on edit without losing form values
     if (submitError) setSubmitError(null);
     if (duplicateConflict) setDuplicateConflict(null);
+    if (field === "mobile" || field === "email") {
+      lastCheckedContactKeyRef.current = "";
+      lastPopupContactKeyRef.current = "";
+    }
   };
+
+  const buildCurrentConfirmPayload = useCallback((): CreateEnquiryInput => {
+    const minNum = formData.budgetMin.trim()
+      ? Number(formData.budgetMin)
+      : undefined;
+    const maxNum = formData.budgetMax.trim()
+      ? Number(formData.budgetMax)
+      : undefined;
+
+    let assignedToId: string | null | undefined = undefined;
+    let assignmentMethod: "ROUND_ROBIN" | "MANUAL" | undefined = undefined;
+    if (role === "SALES") {
+      assignedToId = user?.id;
+    } else if (role === "MANAGER" || role === "TEAM_LEADER") {
+      assignedToId =
+        managerAssignOption === "SELF"
+          ? user?.id
+          : managerSelectedAgentId || user?.id;
+    } else if (role === "ADMIN") {
+      if (adminAssignOption === "ROUND_ROBIN") {
+        assignmentMethod = "ROUND_ROBIN";
+      } else {
+        assignmentMethod = "MANUAL";
+        assignedToId = adminSelectedEmployeeId || undefined;
+      }
+    }
+
+    return {
+      name: formData.name.trim() || "Returning Customer",
+      mobile: formData.mobile.trim(),
+      email: formData.email.trim() ? formData.email.trim() : undefined,
+      projectName: formData.projectName.trim()
+        ? formData.projectName.trim()
+        : undefined,
+      preferredLocation: formData.preferredLocation.trim()
+        ? formData.preferredLocation.trim()
+        : undefined,
+      requirement: formData.requirement.trim()
+        ? formData.requirement.trim()
+        : undefined,
+      budgetMin: minNum,
+      budgetMax: maxNum,
+      source: formData.source.trim() ? formData.source.trim() : undefined,
+      preferredContactMethod: formData.preferredContactMethod || undefined,
+      preferredContactTiming: formData.preferredContactTiming.trim()
+        ? formData.preferredContactTiming.trim()
+        : undefined,
+      remark: formData.remark.trim() ? formData.remark.trim() : undefined,
+      description: formData.description.trim()
+        ? formData.description.trim()
+        : undefined,
+      assignedToId,
+      assignmentMethod,
+      confirmAddToDuplicateData: true,
+    };
+  }, [
+    formData,
+    role,
+    user?.id,
+    managerAssignOption,
+    managerSelectedAgentId,
+    adminAssignOption,
+    adminSelectedEmployeeId,
+  ]);
+
+  const presentDuplicateSweetAlert = useCallback(
+    async (res: ApiResponse<CreateEnquiryData>) => {
+      const responseCode =
+        res.responseCode || res.data?.responseCode || undefined;
+      const leadSummary = res.leadSummary || res.data?.leadSummary;
+      const pendingDuplicate =
+        res.pendingDuplicate || res.data?.pendingDuplicate;
+      const isDncRestricted = Boolean(
+        res.isDncRestricted || res.data?.isDncRestricted,
+      );
+      const requiresConfirmation = Boolean(
+        res.requiresConfirmation || res.data?.requiresConfirmation,
+      );
+      const crossFieldMatches =
+        res.crossFieldMatches || res.data?.crossFieldMatches;
+
+      let popupRes: {
+        action:
+          | "close"
+          | "cancel"
+          | "confirm_add"
+          | "view_lead"
+          | "view_duplicate";
+        destination?: string;
+      } = { action: "close" };
+
+      if (responseCode === "IDENTITY_CONFLICT") {
+        popupRes = await showIdentityConflictSweetAlert({
+          message:
+            res.message ||
+            "Submitted contact details conflict with existing records.",
+          mobileSummary: crossFieldMatches?.mobileSummary,
+          emailSummary: crossFieldMatches?.emailSummary,
+        });
+      } else if (responseCode === "PENDING_DUPLICATE_EXISTS" && pendingDuplicate) {
+        popupRes = await showPendingDuplicateExistsSweetAlert({
+          pendingDuplicate,
+        });
+      } else if (responseCode === "DNC_RESTRICTED" || isDncRestricted) {
+        popupRes = await showDncSweetAlert({
+          summary: leadSummary,
+          requiresConfirmation,
+          message: res.message,
+        });
+      } else if (responseCode === "ACTIVE_LEAD_EXISTS" && leadSummary) {
+        popupRes = await showActiveLeadSweetAlert({
+          summary: leadSummary,
+          message: res.message,
+        });
+      } else if (
+        responseCode === "PREVIOUS_DEAL_COMPLETED" &&
+        leadSummary
+      ) {
+        popupRes = await showDealDoneSweetAlert({
+          summary: leadSummary,
+        });
+      } else if (leadSummary) {
+        popupRes = await showInactiveLeadSweetAlert({
+          summary: leadSummary,
+          message: res.message,
+        });
+      }
+
+      if (
+        popupRes.action === "view_lead" &&
+        leadSummary?.canViewExistingLead === true &&
+        !leadSummary?.isRestrictedCrossTeam &&
+        popupRes.destination
+      ) {
+        handleResetAndClose();
+        navigate(popupRes.destination);
+        return;
+      }
+
+      if (
+        popupRes.action === "view_duplicate" &&
+        pendingDuplicate?.canViewDuplicateRecord === true &&
+        popupRes.destination
+      ) {
+        handleResetAndClose();
+        navigate(popupRes.destination);
+        return;
+      }
+
+      if (popupRes.action === "confirm_add") {
+        if (!isValidMobileNumber(formData.mobile)) {
+          setSubmitError(
+            "Enter a valid 10-digit mobile number before adding to Duplicate Data.",
+          );
+          return;
+        }
+        setIsSubmitting(true);
+        try {
+          const confirmPayload = buildCurrentConfirmPayload();
+          const confirmRes =
+            await enquiryService.confirmAddToDuplicateData(confirmPayload);
+
+          if (
+            confirmRes.success &&
+            confirmRes.data?.responseCode === "DUPLICATE_ADDED"
+          ) {
+            await showDuplicateAddedSuccessToast();
+            window.dispatchEvent(new CustomEvent("nueways:duplicate-updated"));
+            window.dispatchEvent(new CustomEvent("crm:notification-refresh"));
+          } else if (
+            confirmRes.responseCode === "PENDING_DUPLICATE_EXISTS" ||
+            confirmRes.data?.responseCode === "PENDING_DUPLICATE_EXISTS"
+          ) {
+            const pDup =
+              confirmRes.pendingDuplicate || confirmRes.data?.pendingDuplicate;
+            if (pDup) {
+              const dupChoice = await showPendingDuplicateExistsSweetAlert({
+                pendingDuplicate: pDup,
+              });
+              if (
+                pDup.canViewDuplicateRecord === true &&
+                dupChoice.action === "view_duplicate" &&
+                dupChoice.destination
+              ) {
+                handleResetAndClose();
+                navigate(dupChoice.destination);
+              }
+            }
+          } else if (
+            confirmRes.responseCode === "ACTIVE_LEAD_EXISTS" &&
+            (confirmRes.leadSummary || confirmRes.data?.leadSummary)
+          ) {
+            const activeSummary = (confirmRes.leadSummary ||
+              confirmRes.data?.leadSummary)!;
+            const actChoice = await showActiveLeadSweetAlert({
+              summary: activeSummary,
+              message: confirmRes.message,
+            });
+            if (
+              activeSummary.canViewExistingLead === true &&
+              !activeSummary.isRestrictedCrossTeam &&
+              actChoice.action === "view_lead" &&
+              actChoice.destination
+            ) {
+              handleResetAndClose();
+              navigate(actChoice.destination);
+            }
+          } else if (!confirmRes.success) {
+            setSubmitError(
+              confirmRes.message ||
+                "Unable to add duplicate record. Please try again.",
+            );
+          }
+        } finally {
+          setIsSubmitting(false);
+        }
+      }
+    },
+    [
+      buildCurrentConfirmPayload,
+      formData.mobile,
+      handleResetAndClose,
+      navigate,
+    ],
+  );
+
+  const runDuplicatePreCheck = useCallback(
+    async (
+      mobileValue: string,
+      emailValue: string,
+      opts?: { showPopup?: boolean },
+    ) => {
+      if (!isOpen) {
+        return;
+      }
+
+      const trimmedMob = mobileValue.trim();
+      const trimmedEmail = emailValue.trim();
+      const validMob = Boolean(trimmedMob && isValidMobileNumber(trimmedMob));
+      const validEmail = Boolean(
+        trimmedEmail && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedEmail),
+      );
+
+      if (!validMob && !validEmail) {
+        return;
+      }
+
+      const normDigits = validMob ? trimmedMob.replace(/\D/g, "").slice(-10) : "";
+      const normEm = validEmail ? trimmedEmail.toLowerCase() : "";
+      const contactKey = `${normDigits}::${normEm}`;
+
+      if (lastCheckedContactKeyRef.current === contactKey) {
+        return;
+      }
+
+      if (dupCheckAbortRef.current) {
+        dupCheckAbortRef.current.abort();
+      }
+      const abortController = new AbortController();
+      dupCheckAbortRef.current = abortController;
+      const reqSeq = ++dupCheckSeqRef.current;
+
+      setIsCheckingDuplicate(true);
+      try {
+        const res = await enquiryService.checkDuplicates(
+          {
+            ...(validMob ? { mobile: trimmedMob } : {}),
+            ...(validEmail ? { email: trimmedEmail } : {}),
+          },
+          { signal: abortController.signal },
+        );
+
+        // Ignore stale or aborted responses for older inputs
+        if (
+          abortController.signal.aborted ||
+          reqSeq !== dupCheckSeqRef.current
+        ) {
+          return;
+        }
+
+        lastCheckedContactKeyRef.current = contactKey;
+
+        if (res.isDuplicate) {
+          const matchesList: MatchedEnquirySummary[] =
+            res.data?.matchedEnquiries &&
+            Array.isArray(res.data.matchedEnquiries)
+              ? res.data.matchedEnquiries
+              : [];
+          setDuplicateConflict({
+            type: res.duplicateType || "MOBILE_MATCH",
+            responseCode: res.responseCode || res.data?.responseCode,
+            message:
+              res.message ||
+              "An existing enquiry matching these contact details was found.",
+            matches: matchesList,
+            isRedFlag: Boolean(res.isRedFlag || res.data?.isRedFlag),
+            hasActiveLead: Boolean(res.hasActiveLead || res.data?.hasActiveLead),
+            isDncRestricted: Boolean(
+              res.isDncRestricted || res.data?.isDncRestricted,
+            ),
+            previousEnquiry:
+              res.previousEnquiry || res.data?.previousEnquiry,
+            leadSummary: res.leadSummary || res.data?.leadSummary,
+            pendingDuplicate:
+              res.pendingDuplicate || res.data?.pendingDuplicate,
+          });
+
+          if (
+            opts?.showPopup !== false &&
+            lastPopupContactKeyRef.current !== contactKey
+          ) {
+            lastPopupContactKeyRef.current = contactKey;
+            await presentDuplicateSweetAlert(res);
+          }
+        } else if (res.isDncRestricted) {
+          lastPopupContactKeyRef.current = contactKey;
+          await showDncSweetAlert({
+            requiresConfirmation: false,
+            message: res.message,
+          });
+        } else {
+          setDuplicateConflict(null);
+        }
+      } catch {
+        // Ignore network aborts from rapid input changes
+      } finally {
+        if (reqSeq === dupCheckSeqRef.current) {
+          setIsCheckingDuplicate(false);
+        }
+      }
+    },
+    [isOpen, presentDuplicateSweetAlert],
+  );
+
+  // Debounced live duplicate check for complete valid mobile or email (never per keystroke)
+  useEffect(() => {
+    if (!isOpen || submitSuccess) {
+      if (!isOpen) {
+        if (dupCheckAbortRef.current) {
+          dupCheckAbortRef.current.abort();
+          dupCheckAbortRef.current = null;
+        }
+        dupCheckSeqRef.current += 1;
+        setIsCheckingDuplicate(false);
+      }
+      return;
+    }
+    const trimmedMob = formData.mobile.trim();
+    const trimmedEmail = formData.email.trim();
+    const validMob = Boolean(trimmedMob && isValidMobileNumber(trimmedMob));
+    const validEmail = Boolean(
+      trimmedEmail && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedEmail),
+    );
+    if (!validMob && !validEmail) return;
+
+    const timer = window.setTimeout(() => {
+      void runDuplicatePreCheck(trimmedMob, trimmedEmail, { showPopup: true });
+    }, 650);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    isOpen,
+    submitSuccess,
+    formData.mobile,
+    formData.email,
+    runDuplicatePreCheck,
+  ]);
 
   const handleBlur = (field: keyof FormState) => {
     setTouched((prev) => ({ ...prev, [field]: true }));
@@ -416,6 +821,12 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
 
       return next;
     });
+
+    if (!error && (field === "mobile" || field === "email")) {
+      void runDuplicatePreCheck(formData.mobile, formData.email, {
+        showPopup: true,
+      });
+    }
   };
   const isValidMobileNumber = (value: string): boolean => {
     const digits = value.replace(/\D/g, "");
@@ -568,8 +979,8 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
   };
 
   const executeSubmit = async (allowReEnquiry = false) => {
-    // Prevent accidental double clicks
-    if (isSubmitting) return;
+    // Prevent accidental double clicks and block while duplicate validation is pending
+    if (isSubmitting || isCheckingDuplicate) return;
 
     // Run client validation
     if (!validateAll()) {
@@ -661,7 +1072,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
 
       const res = await enquiryService.createEnquiry(payload);
 
-      // Handle Duplicate / Conflict (HTTP 409)
+      // Handle Duplicate / Conflict / Confirmation Required (HTTP 409)
       if (res.statusCode === 409 || res.isDuplicate) {
         const matchesList: MatchedEnquirySummary[] =
           res.data?.matchedEnquiries && Array.isArray(res.data.matchedEnquiries)
@@ -676,16 +1087,23 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
 
         setDuplicateConflict({
           type: res.duplicateType || "MOBILE_MATCH",
+          responseCode: res.responseCode || res.data?.responseCode,
           message:
             res.message ||
-            "An active enquiry matching these contact details already exists.",
+            "An existing enquiry matching these contact details already exists.",
           matches: matchesList,
           isRedFlag,
+          hasActiveLead: Boolean(res.hasActiveLead || res.data?.hasActiveLead),
+          isDncRestricted: Boolean(
+            res.isDncRestricted || res.data?.isDncRestricted,
+          ),
           previousEnquiry,
+          leadSummary: res.leadSummary || res.data?.leadSummary,
+          pendingDuplicate:
+            res.pendingDuplicate || res.data?.pendingDuplicate,
         });
-        // Notify notification bell and pages to immediately refresh unread indicators
-        window.dispatchEvent(new CustomEvent("crm:notification-refresh"));
         setIsSubmitting(false);
+        await presentDuplicateSweetAlert(res);
         return;
       }
 
@@ -782,10 +1200,6 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
     executeSubmit(false);
   };
 
-  const handleConfirmReEnquiry = () => {
-    executeSubmit(true);
-  };
-
   const formatDuplicateBadge = (type: DuplicateType) => {
     switch (type) {
       case "MOBILE_MATCH":
@@ -802,6 +1216,8 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
         return "Duplicate Record Detected";
     }
   };
+
+  if (!isOpen) return null;
 
   return (
     <div
@@ -1066,22 +1482,37 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                       )}
                     </div>
 
-                    {/* Action to proceed with Re-Enquiry */}
+                    {/* Action to proceed with Re-Enquiry or Confirm Duplicate Data */}
                     <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-red-200">
                       <span className="text-[11px] text-red-800 font-medium">
-                        Historical records remain preserved. The new lead will
-                        receive a fresh enquiry ID.
+                        Historical records remain preserved. Confirm below to
+                        review details or add to Duplicate Data.
                       </span>
                       <button
                         type="button"
-                        disabled={isSubmitting}
-                        onClick={handleConfirmReEnquiry}
+                        disabled={isSubmitting || isCheckingDuplicate}
+                        onClick={() =>
+                          void presentDuplicateSweetAlert({
+                            success: false,
+                            isDuplicate: true,
+                            responseCode:
+                              duplicateConflict.responseCode ||
+                              "INACTIVE_LEAD_FOUND",
+                            requiresConfirmation: true,
+                            isDncRestricted: duplicateConflict.isDncRestricted,
+                            hasActiveLead: duplicateConflict.hasActiveLead,
+                            isRedFlag: duplicateConflict.isRedFlag,
+                            duplicateType: duplicateConflict.type,
+                            message: duplicateConflict.message,
+                            leadSummary: duplicateConflict.leadSummary,
+                            pendingDuplicate: duplicateConflict.pendingDuplicate,
+                            previousEnquiry: duplicateConflict.previousEnquiry,
+                          })
+                        }
                         className="w-full sm:w-auto px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-lg transition-colors flex items-center justify-center gap-1.5 shadow-xs shrink-0 disabled:opacity-50"
                       >
                         <Plus className="h-4 w-4" />
-                        <span>
-                          Confirm & Create New Lead for Returning Customer
-                        </span>
+                        <span>Review & Add to Duplicate Data</span>
                       </button>
                     </div>
                   </div>
@@ -1227,6 +1658,11 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                     {touched.mobile && errors.mobile ? (
                       <p className="text-[11px] text-status-danger mt-1">
                         {errors.mobile}
+                      </p>
+                    ) : isCheckingDuplicate ? (
+                      <p className="text-[10px] text-brand-primary mt-1 flex items-center gap-1">
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        Checking for existing customer records...
                       </p>
                     ) : (
                       <p className="text-[10px] text-content-subtle mt-1">
@@ -1837,11 +2273,16 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                   type="submit"
                   variant="primary"
                   size="sm"
-                  isLoading={isSubmitting}
+                  isLoading={isSubmitting || isCheckingDuplicate}
+                  disabled={isSubmitting || isCheckingDuplicate}
                   icon={<Plus className="h-4 w-4" />}
                   className="w-full sm:w-auto min-h-[40px] shadow-sm shadow-blue-500/20"
                 >
-                  {isSubmitting ? "Registering Enquiry..." : "Register Enquiry"}
+                  {isCheckingDuplicate
+                    ? "Validating Contact..."
+                    : isSubmitting
+                      ? "Registering Enquiry..."
+                      : "Register Enquiry"}
                 </Button>
               </div>
             </form>

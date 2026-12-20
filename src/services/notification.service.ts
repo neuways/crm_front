@@ -248,14 +248,19 @@ export class NotificationClientService {
    */
   async acknowledgeDelivery(
     notificationId: string,
-    deliveryStage: 'DEVICE_RECEIVED' | 'DISPLAY_REQUESTED' = 'DEVICE_RECEIVED'
+    deliveryStage: 'DEVICE_RECEIVED' | 'DISPLAY_REQUESTED' = 'DEVICE_RECEIVED',
+    telemetry?: { deviceId?: string; platform?: string }
   ): Promise<boolean> {
     if (!notificationId) return false;
     try {
-      const res = await api.post<MarkReadResponse['data'], { deliveryStage: string }>(
-        `/notifications/${notificationId}/ack`,
-        { deliveryStage }
-      );
+      const res = await api.post<
+        MarkReadResponse['data'],
+        { deliveryStage: string; deviceId?: string; platform?: string }
+      >(`/notifications/${notificationId}/ack`, {
+        deliveryStage,
+        ...(telemetry?.deviceId ? { deviceId: telemetry.deviceId } : {}),
+        ...(telemetry?.platform ? { platform: telemetry.platform } : {})
+      });
       return Boolean(res.success);
     } catch {
       return false;
@@ -263,23 +268,32 @@ export class NotificationClientService {
   }
 
   /**
-   * Dispatches a real test push notification strictly to the current user's active devices.
+   * Dispatches a real test push notification strictly to the current user's active device (or all active devices if omitted).
    */
-  async sendTestPush(): Promise<{
+  async sendTestPush(deviceId?: string): Promise<{
     success: boolean;
     message: string;
     deliveryStatus?: string;
+    deliveryStage?: string;
+    targetedCurrentDevice?: boolean;
   }> {
     try {
-      const res = await api.post<{
-        notificationId?: string;
-        deliveryStatus?: string;
-      }, Record<string, never>>('/notifications/test-push', {});
+      const res = await api.post<
+        {
+          notificationId?: string;
+          deliveryStatus?: string;
+          deliveryStage?: string;
+          targetedCurrentDevice?: boolean;
+        },
+        { deviceId?: string }
+      >('/notifications/test-push', deviceId ? { deviceId } : {});
       const payload = (res.data as any)?.data ?? res.data;
       return {
         success: Boolean(res.success),
         message: res.message || 'Test push request completed.',
-        deliveryStatus: payload?.deliveryStatus
+        deliveryStatus: payload?.deliveryStatus,
+        deliveryStage: payload?.deliveryStage,
+        targetedCurrentDevice: Boolean(payload?.targetedCurrentDevice)
       };
     } catch (err: unknown) {
       return {

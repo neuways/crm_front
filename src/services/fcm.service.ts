@@ -16,6 +16,7 @@ import {
 const DEVICE_ID_STORAGE_KEY = "nueways_fcm_device_id";
 const REGISTERED_TOKEN_STORAGE_KEY = "nueways_fcm_token";
 const REGISTERED_USER_STORAGE_KEY = "nueways_fcm_user_id";
+const REGISTERED_ORIGIN_STORAGE_KEY = "nueways_fcm_origin";
 const OPT_OUT_STORAGE_KEY = "nueways_fcm_opt_out_user";
 const OS_NOTIFY_DEDUP_STORAGE_KEY = "nueways_fcm_os_shown";
 const TOKEN_REFRESH_THROTTLE_MS = 5 * 60 * 1000;
@@ -53,6 +54,7 @@ export interface StoredDeviceRegistration {
   token: string | null;
   deviceId: string | null;
   userId: string | null;
+  origin?: string | null;
 }
 
 const getSafeStorage = (): Storage | null => {
@@ -257,7 +259,10 @@ class FcmClientService {
           if (ts < cutoff) this.recentToastIds.delete(k);
         }
       }
-      void notificationService.acknowledgeDelivery(notificationId, "DEVICE_RECEIVED");
+      void notificationService.acknowledgeDelivery(notificationId, "DEVICE_RECEIVED", {
+        deviceId: getOrCreateBrowserDeviceId(),
+        platform: "web",
+      });
     }
 
     const isActivelyFocused =
@@ -294,7 +299,10 @@ class FcmClientService {
           };
           await reg.showNotification(title, osNotifyOptions);
           if (notificationId) {
-            void notificationService.acknowledgeDelivery(notificationId, "DISPLAY_REQUESTED");
+            void notificationService.acknowledgeDelivery(notificationId, "DISPLAY_REQUESTED", {
+              deviceId: getOrCreateBrowserDeviceId(),
+              platform: "web",
+            });
           }
         }
       } catch {
@@ -377,18 +385,26 @@ class FcmClientService {
       token: storage?.getItem(REGISTERED_TOKEN_STORAGE_KEY)?.trim() || null,
       deviceId: storage?.getItem(DEVICE_ID_STORAGE_KEY)?.trim() || null,
       userId: storage?.getItem(REGISTERED_USER_STORAGE_KEY)?.trim() || null,
+      origin: storage?.getItem(REGISTERED_ORIGIN_STORAGE_KEY)?.trim() || null,
     };
   }
 
-  private saveRegisteredDeviceState(userId: string, token: string): void {
+  private saveRegisteredDeviceState(
+    userId: string,
+    token: string,
+    origin?: string | null,
+  ): void {
     const storage = getSafeStorage();
     try {
       storage?.setItem(REGISTERED_TOKEN_STORAGE_KEY, token);
       storage?.setItem(REGISTERED_USER_STORAGE_KEY, userId);
+      if (origin) {
+        storage?.setItem(REGISTERED_ORIGIN_STORAGE_KEY, origin);
+      }
     } catch {
       // Ignore storage write failure
     }
-    this.registeredSessionKey = `${userId}:${token}`;
+    this.registeredSessionKey = `${userId}:${token}:${origin || ""}`;
   }
 
   private clearStoredTokenState(): void {
@@ -396,6 +412,7 @@ class FcmClientService {
     try {
       storage?.removeItem(REGISTERED_TOKEN_STORAGE_KEY);
       storage?.removeItem(REGISTERED_USER_STORAGE_KEY);
+      storage?.removeItem(REGISTERED_ORIGIN_STORAGE_KEY);
     } catch {
       // Ignore storage error
     }
@@ -502,7 +519,7 @@ class FcmClientService {
    */
   async syncAuthenticatedDevice(
     userId: string,
-    options?: { requestPermission?: boolean },
+    options?: { requestPermission?: boolean; forceRefresh?: boolean },
   ): Promise<FcmSyncResult> {
     if (!userId || userId === "demo-agent") {
       return {
@@ -544,7 +561,8 @@ class FcmClientService {
     if (
       this.inflightSync &&
       this.inflightSyncUserId === userId &&
-      !options?.requestPermission
+      !options?.requestPermission &&
+      !options?.forceRefresh
     ) {
       return this.inflightSync;
     }
@@ -606,10 +624,15 @@ class FcmClientService {
         }
 
         const stored = this.getStoredDeviceRegistration();
-        const sessionKey = `${userId}:${fcmToken}`;
+        const currentOrigin =
+          typeof window !== "undefined" ? window.location.origin : "";
+        const sessionKey = `${userId}:${fcmToken}:${currentOrigin}`;
         const alreadyRegisteredForUser =
+          !options?.forceRefresh &&
           stored.token === fcmToken &&
           stored.userId === userId &&
+          Boolean(stored.origin) &&
+          stored.origin === currentOrigin &&
           this.registeredSessionKey === sessionKey;
 
         if (!alreadyRegisteredForUser) {
@@ -622,7 +645,7 @@ class FcmClientService {
             deviceId,
             deviceName,
             browser,
-            origin: typeof window !== "undefined" ? window.location.origin : undefined,
+            origin: currentOrigin || undefined,
           });
 
           if (!ok) {
@@ -631,7 +654,7 @@ class FcmClientService {
               reason: "Backend device registration failed",
             };
           }
-          this.saveRegisteredDeviceState(userId, fcmToken);
+          this.saveRegisteredDeviceState(userId, fcmToken, currentOrigin);
         }
 
         this.lastRefreshCheckAt = Date.now();

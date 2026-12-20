@@ -20,9 +20,22 @@ import {
 } from 'lucide-react';
 import { UserProfile } from '../../types/auth.types.js';
 import { enquiryService } from '../../services/enquiry.service.js';
-import { DuplicateRecordItem } from '../../types/enquiry.types.js';
+import { DuplicateLeadSummary, DuplicateListingCategory, DuplicateRecordItem } from '../../types/enquiry.types.js';
 import { Button } from '../../components/ui/Button.js';
 import { LeadHierarchyDisplay } from '../../components/ui/LeadHierarchyDisplay.js';
+import {
+  escapeHtml,
+  showActiveLeadSweetAlert,
+  showDncSweetAlert,
+} from '../../utils/duplicateSweetAlert.js';
+import type { SweetAlertOptions, SweetAlertResult } from 'sweetalert2';
+
+const fireSwal = async (
+  options: SweetAlertOptions
+): Promise<SweetAlertResult<unknown>> => {
+  const { default: Swal } = await import('sweetalert2');
+  return Swal.fire(options);
+};
 
 interface OutletContextType {
   currentUser: UserProfile;
@@ -31,11 +44,13 @@ interface OutletContextType {
 export interface DuplicateDataPageProps {
   isEmbedded?: boolean;
   currentUser?: UserProfile;
+  onReopened?: (result: { duplicateId: string; leadId: string }) => void;
 }
 
 export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
   isEmbedded = false,
-  currentUser: propUser
+  currentUser: propUser,
+  onReopened
 }) => {
   const outlet = useOutletContext<OutletContextType | null>();
   const currentUser = propUser || outlet?.currentUser;
@@ -46,6 +61,14 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
 
   const [records, setRecords] = useState<DuplicateRecordItem[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
+  const [categoryCounts, setCategoryCounts] = useState<{
+    pending: number;
+    reopened: number;
+    dnc: number;
+    activeConflict: number;
+    total: number;
+  }>({ pending: 0, reopened: 0, dnc: 0, activeConflict: 0, total: 0 });
+  const [activeCategory, setActiveCategory] = useState<DuplicateListingCategory>('PENDING');
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,7 +77,7 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [debouncedSearch, setDebouncedSearch] = useState<string>('');
   const [matchReason, setMatchReason] = useState<string>('ALL');
-  const [sourceFilter, setSourceFilter] = useState<'ALL' | 'MANUAL' | 'BULK'>('ALL');
+  const [sourceFilter, setSourceFilter] = useState<'MANUAL' | 'BULK' | 'ALL'>('MANUAL');
 
   // Debounce search term
   useEffect(() => {
@@ -74,14 +97,18 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
         limit: 15,
         search: debouncedSearch.trim() || undefined,
         matchReason: matchReason !== 'ALL' ? matchReason : undefined,
-        includeBulk: true,
-        source: sourceFilter !== 'ALL' ? sourceFilter : undefined
+        includeBulk: sourceFilter === 'ALL' || sourceFilter === 'BULK',
+        source: sourceFilter,
+        category: activeCategory,
       });
 
       const payload = res.data || ((res as any)?.duplicateRecords ? (res as any) : null);
       if (res.success && payload) {
         setRecords(payload.duplicateRecords || []);
         setTotalCount(payload.totalCount || 0);
+        if (payload.counts) {
+          setCategoryCounts(payload.counts);
+        }
         setTotalPages(payload.pagination?.totalPages || 1);
         setPage(payload.pagination?.page || targetPage);
       } else {
@@ -96,56 +123,288 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [debouncedSearch, matchReason, sourceFilter]);
+  }, [debouncedSearch, matchReason, sourceFilter, activeCategory]);
 
   useEffect(() => {
     fetchDuplicates(page);
   }, [fetchDuplicates, page]);
 
-  // Requires the new enquiryService method and backend endpoint.
+  useEffect(() => {
+    const handleRefresh = () => {
+      void fetchDuplicates(page);
+    };
+    window.addEventListener('nueways:duplicate-updated', handleRefresh);
+    return () => window.removeEventListener('nueways:duplicate-updated', handleRefresh);
+  }, [fetchDuplicates, page]);
+
+  const getAuthorizedLeadDestination = useCallback(
+    (leadId?: string | null): string | undefined => {
+      if (!leadId) return undefined;
+      const role = currentUser?.role;
+      if (role === 'ADMIN') return `/admin/leads/${leadId}/workflow`;
+      if (role === 'MANAGER') return `/manager/leads/${leadId}/workflow`;
+      if (role === 'TEAM_LEADER') return `/team-leader/leads/${leadId}/workflow`;
+      if (role === 'SALES') return `/sales/leads/${leadId}/workflow`;
+      return undefined;
+    },
+    [currentUser?.role]
+  );
+
+  // Reopen duplicate enquiry as a new linked lead with SweetAlert2 confirmation & feedback.
   const handleReopenDuplicate = async (item: DuplicateRecordItem) => {
-    if (reopenLock.current) return;
-    if (!window.confirm(`Create a new lead for ${item.attemptedLead.name}?`)) return;
+    if (
+      reopenLock.current ||
+      item.reviewStatus === 'REOPENED' ||
+      item.hasActiveLeadConflict ||
+      item.isDoNotContact
+    ) {
+      return;
+    }
+
+    const confirmResult = await fireSwal({
+      icon: 'question',
+      title: 'Reopen as New Lead?',
+      text: 'Do you want to reopen this duplicate enquiry as a new lead?',
+      showCancelButton: true,
+      confirmButtonText: 'Yes, Reopen',
+      cancelButtonText: 'Cancel',
+      reverseButtons: true,
+      focusCancel: true,
+    });
+
+    if (!confirmResult.isConfirmed) return;
+
     reopenLock.current = true;
     setReopeningId(item.id);
     setError(null);
     try {
       const response = await enquiryService.reopenDuplicateAsNewLead({ duplicateId: item.id });
       if (!response.success || !response.data?.id) {
-        throw new Error(response.message || 'Failed to create new lead.');
+        const errorMessage =
+          response.message || 'Failed to reopen duplicate enquiry as a new lead.';
+        setError(errorMessage);
+
+        if (response.statusCode === 409 || response.statusCode === 403) {
+          void fetchDuplicates(page);
+        }
+
+        const respCode =
+          response.responseCode || (response.data as { responseCode?: string } | undefined)?.responseCode;
+        const leadSummary =
+          response.leadSummary ||
+          (response.data as { leadSummary?: DuplicateLeadSummary } | undefined)?.leadSummary;
+
+        if (respCode === 'ACTIVE_LEAD_EXISTS' && leadSummary) {
+          const actChoice = await showActiveLeadSweetAlert({
+            summary: leadSummary,
+            message: errorMessage,
+          });
+          if (
+            leadSummary.canViewExistingLead === true &&
+            !leadSummary.isRestrictedCrossTeam &&
+            actChoice.action === 'view_lead' &&
+            actChoice.destination
+          ) {
+            navigate(actChoice.destination);
+          }
+          return;
+        }
+
+        if (respCode === 'DNC_RESTRICTED') {
+          await showDncSweetAlert({
+            summary: leadSummary,
+            requiresConfirmation: false,
+            message: errorMessage,
+          });
+          return;
+        }
+
+        const existingLeadId =
+          (response.data as { existingLeadId?: string; reopenedEnquiryId?: string } | undefined)
+            ?.existingLeadId ||
+          (response.data as { reopenedEnquiryId?: string } | undefined)?.reopenedEnquiryId;
+        const conflictDestination = getAuthorizedLeadDestination(existingLeadId);
+
+        const errAlert = await fireSwal({
+          icon: response.statusCode === 409 ? 'warning' : 'error',
+          title:
+            response.statusCode === 409
+              ? 'Cannot Reopen Duplicate'
+              : 'Failed to Reopen Lead',
+          text: errorMessage,
+          showCancelButton: Boolean(conflictDestination),
+          confirmButtonText: conflictDestination ? 'View Existing Lead' : 'OK',
+          cancelButtonText: 'Close',
+        });
+
+        if (conflictDestination && errAlert.isConfirmed) {
+          navigate(conflictDestination);
+        }
+        return;
       }
-      navigate(`/sales/leads/${response.data.id}/workflow`);
+
+      const newLeadId = response.data.id;
+      await fetchDuplicates(page);
+      onReopened?.({ duplicateId: item.id, leadId: newLeadId });
+
+      const destination =
+        response.data.authorizedDestination || getAuthorizedLeadDestination(newLeadId);
+
+      const successAlert = await fireSwal({
+        icon: 'success',
+        title: 'Lead Reopened Successfully!',
+        text: 'The duplicate enquiry has been reopened successfully.',
+        showConfirmButton: true,
+        confirmButtonText: destination ? 'View Lead' : 'OK',
+        showCancelButton: Boolean(destination),
+        cancelButtonText: 'Close',
+      });
+
+      if (destination && successAlert.isConfirmed) {
+        navigate(destination);
+      }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to create new lead.');
+      const errorMessage =
+        err instanceof Error ? err.message : 'Failed to reopen duplicate enquiry as a new lead.';
+      setError(errorMessage);
+      await fireSwal({
+        icon: 'error',
+        title: 'Failed to Reopen Lead',
+        text: errorMessage,
+        confirmButtonText: 'OK',
+      });
     } finally {
       reopenLock.current = false;
       setReopeningId(null);
     }
   };
 
-  const renderActions = (item: DuplicateRecordItem) => (
-    <div className="flex flex-col items-stretch gap-1.5">
-      <button
-        type="button"
-        onClick={() => handleReopenDuplicate(item)}
-        disabled={reopeningId !== null}
-        className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
-      >
-        {reopeningId === item.id ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
-        {reopeningId === item.id ? 'Creating Lead...' : 'Reopen as New Lead'}
-      </button>
-      {item.previousEnquiry.id && (
-        <button
-          type="button"
-          onClick={() => navigate(`/sales/leads/${item.previousEnquiry.id}/workflow`)}
-          className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-brand-primary hover:bg-surface-subtle border border-edge rounded-lg transition-colors whitespace-nowrap"
-        >
-          <ExternalLink className="w-3 h-3" />
-          View Existing Lead
-        </button>
-      )}
-    </div>
-  );
+  const handleInspectHistoricalAttempts = async (item: DuplicateRecordItem) => {
+    const attempts = item.historicalAttempts || [];
+    const listHtml = attempts.length
+      ? attempts
+          .map(
+            (att, idx) => `
+              <div style="padding:8px 10px; border:1px solid #e2e8f0; border-radius:8px; background:#f8fafc; margin-bottom:6px; text-align:left; font-size:12px;">
+                <div style="display:flex; justify-content:space-between; font-weight:700; color:#0f172a;">
+                  <span>Attempt #${attempts.length - idx} — ${escapeHtml(att.attemptedName || item.attemptedLead.name)}</span>
+                  <span style="color:#64748b; font-weight:500;">${escapeHtml(
+                    new Date(att.attemptedAt).toLocaleString('en-IN', {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })
+                  )}</span>
+                </div>
+                <div style="color:#475569; margin-top:2px;">
+                  By: ${escapeHtml(att.attemptedByName || 'Submitting Employee')} • Source: ${escapeHtml(att.attemptedSource || 'Direct')}
+                  ${att.attemptedProjectName ? ` • Project: ${escapeHtml(att.attemptedProjectName)}` : ''}
+                </div>
+              </div>
+            `
+          )
+          .join('')
+      : '<p style="font-size:12px; color:#64748b;">Single submission event recorded.</p>';
+
+    await fireSwal({
+      title: 'Duplicate Submission Attempts',
+      html: `<div style="max-height:50vh; overflow-y:auto;">${listHtml}</div>`,
+      width: 560,
+      confirmButtonText: 'Close',
+      confirmButtonColor: '#475569',
+    });
+  };
+
+  const renderActions = (item: DuplicateRecordItem) => {
+    const isAlreadyReopened = item.reviewStatus === 'REOPENED';
+    const isBlockedByActive = Boolean(item.hasActiveLeadConflict);
+    const isDncRestricted = Boolean(item.isDoNotContact);
+    const canViewRecord = item.canViewDuplicateRecord !== false;
+    const existingLeadDestination = canViewRecord
+      ? getAuthorizedLeadDestination(item.previousEnquiry.id)
+      : undefined;
+    const reopenedLeadDestination = canViewRecord
+      ? getAuthorizedLeadDestination(item.reopenedEnquiryId)
+      : undefined;
+    const activeLeadDestination = item.activeLeadConflict?.authorizedDestination;
+
+    return (
+      <div className="flex flex-col items-stretch gap-1.5">
+        {isDncRestricted ? (
+          <div className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-red-700 bg-red-50 border border-red-200 rounded-lg whitespace-nowrap">
+            <ShieldAlert className="w-3.5 h-3.5" />
+            <span>DO NOT CONTACT</span>
+          </div>
+        ) : isBlockedByActive ? (
+          <div className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg whitespace-nowrap">
+            <UserCheck className="w-3.5 h-3.5" />
+            <span>Active Lead Exists</span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => handleReopenDuplicate(item)}
+            disabled={reopeningId !== null || isAlreadyReopened}
+            className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+          >
+            {reopeningId === item.id ? (
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+            ) : isAlreadyReopened ? (
+              <CheckCircle2 className="w-3.5 h-3.5" />
+            ) : (
+              <RotateCcw className="w-3.5 h-3.5" />
+            )}
+            {reopeningId === item.id
+              ? 'Creating Lead...'
+              : isAlreadyReopened
+              ? 'Already Reopened'
+              : 'Reopen as New Lead'}
+          </button>
+        )}
+        {isBlockedByActive && activeLeadDestination && (
+          <button
+            type="button"
+            onClick={() => navigate(activeLeadDestination)}
+            className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap"
+          >
+            <ExternalLink className="w-3 h-3" />
+            View Active Lead
+          </button>
+        )}
+        {isAlreadyReopened && reopenedLeadDestination && (
+          <button
+            type="button"
+            onClick={() => navigate(reopenedLeadDestination)}
+            className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap"
+          >
+            <ExternalLink className="w-3 h-3" />
+            View Reopened Lead
+          </button>
+        )}
+        {existingLeadDestination && (
+          <button
+            type="button"
+            onClick={() => navigate(existingLeadDestination)}
+            className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-brand-primary hover:bg-surface-subtle border border-edge rounded-lg transition-colors whitespace-nowrap"
+          >
+            <ExternalLink className="w-3 h-3" />
+            View Existing Lead
+          </button>
+        )}
+        {(item.attemptCount || 1) > 1 && (
+          <button
+            type="button"
+            onClick={() => void handleInspectHistoricalAttempts(item)}
+            className="min-h-[32px] inline-flex items-center justify-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-surface-subtle border border-edge rounded-lg transition-colors whitespace-nowrap"
+          >
+            <Clock className="w-3 h-3" />
+            <span>{item.attemptCount} Attempts</span>
+          </button>
+        )}
+      </div>
+    );
+  };
 
   const getScopeDescription = () => {
     if (currentUser?.role === 'ADMIN') {
@@ -171,6 +430,30 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
 
   // Helper to resolve review status badge
   const renderReviewStatusBadge = (item: DuplicateRecordItem) => {
+    if (item.isDoNotContact || item.reviewStatus === 'DNC_RESTRICTED') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-300">
+          <ShieldAlert className="w-3 h-3" />
+          <span>DNC Restricted</span>
+        </span>
+      );
+    }
+    if (item.hasActiveLeadConflict || item.reviewStatus === 'ACTIVE_LEAD_EXISTS') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300">
+          <UserCheck className="w-3 h-3" />
+          <span>Active Lead Exists</span>
+        </span>
+      );
+    }
+    if (item.reviewStatus === 'REOPENED') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <RotateCcw className="w-3 h-3" />
+          <span>Reopened</span>
+        </span>
+      );
+    }
     if (item.previousEnquiry.isDealDone) {
       return (
         <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -245,6 +528,44 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
         </div>
       )}
 
+      {/* Category Tabs: Pending Duplicates / Reopened History / DNC Restricted / Active Conflicts */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            { key: 'PENDING', label: 'Pending Duplicates', count: categoryCounts.pending },
+            { key: 'REOPENED', label: 'Reopened History', count: categoryCounts.reopened },
+            { key: 'DNC', label: 'DNC Restricted', count: categoryCounts.dnc },
+            { key: 'ACTIVE_CONFLICT', label: 'Active Lead Exists', count: categoryCounts.activeConflict },
+          ] as Array<{ key: DuplicateListingCategory; label: string; count: number }>
+        ).map((tab) => {
+          const isActive = activeCategory === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => {
+                setActiveCategory(tab.key);
+                setPage(1);
+              }}
+              className={`min-h-[38px] inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                isActive
+                  ? 'bg-brand-primary text-white border-brand-primary shadow-xs'
+                  : 'bg-surface-card text-content-secondary border-edge hover:bg-surface-subtle'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  isActive ? 'bg-white/20 text-white' : 'bg-surface-subtle text-content-primary'
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Filter and Search Bar */}
       <div className="bg-surface-card border border-edge rounded-xl p-3.5 shadow-xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         <div className="relative w-full sm:w-80">
@@ -270,9 +591,9 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
               }}
               className="min-h-[40px] w-full sm:w-auto text-xs bg-surface-subtle border border-edge rounded-lg px-2.5 py-2 text-content-primary focus:outline-none focus:border-brand-primary"
             >
-              <option value="ALL">All Sources</option>
               <option value="MANUAL">Manual Entry</option>
               <option value="BULK">Bulk Upload</option>
+              <option value="ALL">All Sources</option>
             </select>
           </div>
 

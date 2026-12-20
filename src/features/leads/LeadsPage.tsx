@@ -931,10 +931,12 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     mergeProjectOptions,
   ]);
 
-  // Fetch duplicate counts
+  // Fetch duplicate counts using identical backend actionable Pending Duplicates rule
   const fetchDuplicateSummary = useCallback(async () => {
     try {
-      const count = await enquiryService.getDuplicateCount({ includeBulk: true });
+      const count = await enquiryService.getDuplicateCount({
+        category: 'PENDING',
+      });
       setDuplicateCount(count);
     } catch {
       setDuplicateCount(0);
@@ -998,9 +1000,13 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     };
     window.addEventListener('nueways:reconnected', handleSync);
     window.addEventListener('crm:notification-refresh', handleSync);
+    window.addEventListener('nueways:duplicate-reopened', handleSync);
+    window.addEventListener('nueways:duplicate-updated', handleSync);
     return () => {
       window.removeEventListener('nueways:reconnected', handleSync);
       window.removeEventListener('crm:notification-refresh', handleSync);
+      window.removeEventListener('nueways:duplicate-reopened', handleSync);
+      window.removeEventListener('nueways:duplicate-updated', handleSync);
     };
   }, [
     activeTab,
@@ -2206,7 +2212,32 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
       )}
 
       {activeTab === 'DUPLICATES' && (
-        <DuplicateDataPage isEmbedded={true} currentUser={currentUser} />
+        <DuplicateDataPage
+          isEmbedded={true}
+          currentUser={currentUser}
+          onReopened={() => {
+            hasAssignedBadgeCountRef.current = false;
+            hasManagerLeadsBadgeCountRef.current = false;
+            fetchDuplicateSummary();
+            if (canAccessUnassigned) {
+              fetchTabBadgeCounts({
+                includeAssigned: true,
+                includeUnassigned: true,
+                includeManagerLeads: isManagerRole,
+              });
+              fetchAssignedLeads();
+              fetchUnassignedLeads();
+              if (isManagerRole) {
+                fetchManagerLeads();
+              }
+            } else {
+              if (useServerStageLeads) {
+                fetchAssignedLeads();
+              }
+              refreshLeads();
+            }
+          }}
+        />
       )}
 
       {activeTab === 'REJECTED' && (

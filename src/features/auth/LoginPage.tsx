@@ -44,7 +44,7 @@ export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const { login, isLoading, user } = useAuth();
+  const { login, isLoading, user, sessionError, retrySessionVerification } = useAuth();
 
   const [email, setEmail] = useState<string>("");
   const [password, setPassword] = useState<string>("");
@@ -221,6 +221,30 @@ export const LoginPage: React.FC = () => {
               and pipeline activities.
             </p>
           </div>
+
+          {/* Session Verification Transient Error Banner */}
+          {sessionError && (
+            <div
+              className="mb-5 p-3.5 bg-amber-50/90 border border-amber-200 rounded-lg flex items-start justify-between gap-2.5 text-xs text-amber-900"
+              role="status"
+            >
+              <div className="flex items-start gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
+                <span className="leading-relaxed font-medium">{sessionError}</span>
+              </div>
+              {retrySessionVerification && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void retrySessionVerification();
+                  }}
+                  className="shrink-0 px-2.5 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold text-[11px] cursor-pointer transition-colors"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Form Error Banner */}
           {formError && (

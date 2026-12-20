@@ -40,6 +40,8 @@ export interface AuthContextType {
   isDemoMode: boolean;
   isInitializing?: boolean;
   isLoading: boolean;
+  sessionError?: string | null;
+  retrySessionVerification?: () => Promise<void>;
   login: (
     credentials: LoginCredentials,
   ) => Promise<{ success: boolean; error?: string }>;

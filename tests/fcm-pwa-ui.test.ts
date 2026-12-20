@@ -90,4 +90,28 @@ test('Notifications Settings & Real Test Push UI: Includes status panel, test pu
   assert.ok(notifPage.includes('Disable This Device'), 'Includes device disable action');
   assert.ok(notifPage.includes('Retry Registration'), 'Includes registration retry action');
   assert.ok(notifPage.includes('defaultReminderOffsetMinutes'), 'Allows customizing reminder offset minutes');
+  assert.ok(notifPage.includes('sendTestPush(pushEnvInfo.deviceId)'), 'Send Test Notification targets current deviceId');
+  assert.ok(notifPage.includes('handleEnableBrowserPush(true)'), 'Retry Registration forces origin/token refresh');
+});
+
+test('Service Worker & Client FCM Regression: Background display, SW ack, origin refresh, and iOS/Desktop compatibility', () => {
+  const swContent = fs.readFileSync(
+    path.join(CLIENT_ROOT, 'public/firebase-messaging-sw.js'),
+    'utf-8'
+  );
+  assert.ok(swContent.includes('handleCrmBackgroundPush'), 'SW executes background push handler');
+  assert.ok(swContent.includes('displayCrmPush'), 'SW displays OS notification via showNotification');
+  assert.ok(swContent.includes('acknowledgeSwDisplay'), 'SW sends best-effort DISPLAY_REQUESTED telemetry ack');
+  assert.ok(swContent.includes('hasFocusedVisibleClient'), 'SW suppresses OS popup only when this device has a focused visible CRM tab');
+  assert.ok(swContent.includes('stopImmediatePropagation()'), 'SW prevents duplicate Firebase compat popup');
+  assert.ok(swContent.includes('crm_${data.notificationId}'), 'SW deduplicates by notification tag');
+
+  const fcmService = fs.readFileSync(
+    path.join(CLIENT_SRC, 'services/fcm.service.ts'),
+    'utf-8'
+  );
+  assert.ok(fcmService.includes('nueways_fcm_origin'), 'Client tracks registered origin in localStorage');
+  assert.ok(fcmService.includes('stored.origin === currentOrigin'), 'Client refreshes registration when origin metadata was missing or changed');
+  assert.ok(fcmService.includes('isIosDevice') && fcmService.includes('isStandalonePwa'), 'Preserves iPhone/iPad PWA detection');
+  assert.ok(fcmService.includes('host === "localhost" || host === "127.0.0.1"'), 'Preserves desktop localhost secure context detection');
 });

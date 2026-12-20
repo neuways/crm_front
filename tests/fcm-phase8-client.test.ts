@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import vm from 'node:vm';
 
 const clientRoot = path.resolve(import.meta.dirname, '..');
@@ -231,4 +231,9 @@ test('disableCurrentDevice sets persistent opt-out flag respected across refresh
       Object.defineProperty(globalThis, 'navigator', origNavDesc);
     }
   }
+});
+
+after(async () => {
+  const { api } = await import('../src/services/api.js');
+  (api as any).authChannel?.close?.();
 });

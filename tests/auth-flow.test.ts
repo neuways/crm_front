@@ -345,3 +345,137 @@ test('Login UX Guard: AuthContext separates isInitializing from isLoading so Log
   assert.ok(appRoutesSrc.includes('isCheckingSession ?'), 'AppRoutes uses isInitializing/isCheckingSession instead of unmounting LoginPage on form submit');
   assert.ok(loginPageSrc.includes('placeholder="agent@neuways.com"'), 'LoginPage uses correct neuways.com domain placeholder');
 });
+
+test('API Client: Single-flight deduplicates concurrent GET /auth/me requests', async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCount = 0;
+
+  globalThis.fetch = async (): Promise<Response> => {
+    fetchCount++;
+    await new Promise((r) => setTimeout(r, 20));
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          user: {
+            id: 'emp-sf-1',
+            name: 'Single Flight User',
+            email: 'sf@neuways.com',
+            role: 'SALES',
+          },
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  };
+
+  try {
+    api.setToken(null);
+    const [r1, r2, r3] = await Promise.all([
+      authService.getMe(),
+      authService.getMe(),
+      authService.getMe(),
+    ]);
+
+    assert.strictEqual(fetchCount, 1, 'Concurrent GET /auth/me calls share a single HTTP request');
+    assert.strictEqual(r1.success, true);
+    assert.strictEqual(r2.data?.user.id, 'emp-sf-1');
+    assert.strictEqual(r3.data?.user.email, 'sf@neuways.com');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('API Client: Single-flight deduplicates concurrent POST /auth/refresh requests', async () => {
+  const originalFetch = globalThis.fetch;
+  let refreshFetchCount = 0;
+
+  const headerObj = { alg: 'HS256', typ: 'JWT' };
+  const payloadObj = { sub: 'emp-rf-1', exp: Math.floor(Date.now() / 1000) + 900 };
+  const b64 = (obj: object) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+  const futureJwt = `${b64(headerObj)}.${b64(payloadObj)}.sig`;
+
+  globalThis.fetch = async (): Promise<Response> => {
+    refreshFetchCount++;
+    await new Promise((r) => setTimeout(r, 20));
+    return new Response(
+      JSON.stringify({
+        success: true,
+        data: {
+          token: futureJwt,
+          user: {
+            id: 'emp-rf-1',
+            name: 'Refreshed User',
+            email: 'rf@neuways.com',
+            role: 'MANAGER',
+          },
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  };
+
+  try {
+    api.setToken(null);
+    const [r1, r2] = await Promise.all([
+      authService.refresh(),
+      authService.refresh(),
+    ]);
+
+    assert.strictEqual(refreshFetchCount, 1, 'Concurrent refresh calls execute a single POST /auth/refresh');
+    assert.strictEqual(r1.success, true);
+    assert.strictEqual(r2.success, true);
+    assert.strictEqual(r1.data?.token, futureJwt);
+  } finally {
+    globalThis.fetch = originalFetch;
+    api.setToken(null);
+  }
+});
+
+test('API Client: Bounded request timeout aborts slow backend responses with HTTP 408 RequestTimeout', async () => {
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    return new Promise((_resolve, reject) => {
+      if (init?.signal?.aborted) {
+        reject(new DOMException('The operation was aborted', 'AbortError'));
+        return;
+      }
+      init?.signal?.addEventListener(
+        'abort',
+        () => reject(new DOMException('The operation was aborted', 'AbortError')),
+        { once: true },
+      );
+    });
+  };
+
+  try {
+    const res = await api.get('/auth/me', { timeoutMs: 30 });
+    assert.strictEqual(res.success, false, 'Timed out request fails cleanly');
+    assert.strictEqual(res.statusCode, 408, 'Timed out request returns statusCode 408');
+    assert.strictEqual(res.error, 'RequestTimeout', 'Error code is RequestTimeout');
+
+    const refreshRes = await api.refreshSessionSingleFlight(null, 30);
+    assert.strictEqual(refreshRes.status, 'transient_error', 'Timed out refresh reports transient_error');
+    if (refreshRes.status === 'transient_error') {
+      assert.strictEqual(refreshRes.statusCode, 408);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Session Verification Resilience: AuthContext & ProtectedRoute eliminate 15s infinite loop and provide Retry', () => {
+  const __filename = fileURLToPath(import.meta.url);
+  const __dirname = path.dirname(__filename);
+  const authContextSrc = fs.readFileSync(path.join(__dirname, '../src/context/AuthContext.tsx'), 'utf-8');
+  const protectedRouteSrc = fs.readFileSync(path.join(__dirname, '../src/components/auth/ProtectedRoute.tsx'), 'utf-8');
+  const mainSrc = fs.readFileSync(path.join(__dirname, '../src/main.tsx'), 'utf-8');
+
+  assert.ok(!authContextSrc.includes('setInterval(retry, 15000)'), 'Removed 15-second infinite retry interval');
+  assert.ok(authContextSrc.includes('SESSION_VERIFY_RETRY_DELAYS_MS'), 'Uses bounded retry delays');
+  assert.ok(authContextSrc.includes('retrySessionVerification'), 'Exposes retrySessionVerification');
+  assert.ok(authContextSrc.includes('sessionError'), 'Tracks sessionError state when bounded retries fail');
+  assert.ok(protectedRouteSrc.includes('Retry Verification'), 'ProtectedRoute renders Retry Verification button on temporary failure');
+  assert.ok(mainSrc.includes("addEventListener('load'") && mainSrc.includes('setTimeout(registerSw, 0)'), 'Service worker registration is deferred until load/idle');
+});

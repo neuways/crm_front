@@ -835,6 +835,7 @@ export class EnquiryService {
     matchReason?: string;
     includeBulk?: boolean;
     source?: string;
+    category?: string;
   }): Promise<ApiResponse<GetDuplicateRecordsResult>> {
     const searchParams = new URLSearchParams();
     if (params?.page) searchParams.set("page", params.page.toString());
@@ -845,19 +846,107 @@ export class EnquiryService {
     if (params?.includeBulk !== undefined)
       searchParams.set("includeBulk", params.includeBulk.toString());
     if (params?.source) searchParams.set("source", params.source);
+    if (params?.category) searchParams.set("category", params.category);
 
     return api.get<GetDuplicateRecordsResult>(
       `/enquiries/duplicates?${searchParams.toString()}`,
     );
   }
 
+  /**
+   * Read-only duplicate pre-check for blur / debounced validation in enquiry forms.
+   */
+  async checkDuplicates(
+    input: { mobile?: string; email?: string },
+    options?: { signal?: AbortSignal },
+  ): Promise<ApiResponse<CreateEnquiryData>> {
+    return api.post<CreateEnquiryData, { mobile?: string; email?: string }>(
+      "/enquiries/duplicates/check",
+      input,
+      options,
+    );
+  }
+
+  /**
+   * Explicitly confirms adding an eligible inactive / DNC lead attempt to Duplicate Data.
+   */
+  async confirmAddToDuplicateData(
+    input: CreateEnquiryInput,
+  ): Promise<ApiResponse<CreateEnquiryData>> {
+    const res = await api.post<CreateEnquiryData, CreateEnquiryInput>(
+      "/enquiries/duplicates/confirm",
+      {
+        ...input,
+        confirmAddToDuplicateData: true,
+      },
+    );
+    if (res.success && typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("nueways:duplicate-updated", {
+          detail: {
+            duplicateId: res.data?.duplicateId,
+            pendingCount: res.data?.pendingCount,
+          },
+        }),
+      );
+      window.dispatchEvent(new CustomEvent("crm:notification-refresh"));
+    }
+    return res;
+  }
+
   async reopenDuplicateAsNewLead(input: {
     duplicateId: string;
-  }): Promise<ApiResponse<{ id: string; status: "ACTIVE" }>> {
-    return api.post<{ id: string; status: "ACTIVE" }, { duplicateId: string }>(
-      "/enquiries/duplicates/reopen",
-      input,
-    );
+    assignedToId?: string | null;
+  }): Promise<
+    ApiResponse<{
+      id: string;
+      status: "ACTIVE";
+      enquiry?: IEnquiry;
+      duplicateId?: string;
+      previousEnquiryId?: string;
+      isReEnquiry?: boolean;
+      authorizedDestination?: string;
+      existingLeadId?: string;
+      reopenedEnquiryId?: string;
+      responseCode?: string;
+      leadSummary?: CreateEnquiryData["leadSummary"];
+    }>
+  > {
+    const res = await api.post<
+      {
+        id: string;
+        status: "ACTIVE";
+        enquiry?: IEnquiry;
+        duplicateId?: string;
+        previousEnquiryId?: string;
+        isReEnquiry?: boolean;
+        authorizedDestination?: string;
+        existingLeadId?: string;
+        reopenedEnquiryId?: string;
+        responseCode?: string;
+        leadSummary?: CreateEnquiryData["leadSummary"];
+      },
+      { duplicateId: string; assignedToId?: string | null }
+    >("/enquiries/duplicates/reopen", input);
+
+    if (res.success && typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("nueways:duplicate-reopened", {
+          detail: {
+            duplicateId: input.duplicateId,
+            leadId: res.data?.id,
+          },
+        }),
+      );
+      window.dispatchEvent(
+        new CustomEvent("nueways:duplicate-updated", {
+          detail: { duplicateId: input.duplicateId },
+        }),
+      );
+      window.dispatchEvent(new CustomEvent("crm:notification-refresh"));
+    }
+
+    return res;
   }
   /**
    * Retrieves quick total duplicate count scoped by role.
@@ -865,12 +954,14 @@ export class EnquiryService {
   async getDuplicateCount(params?: {
     includeBulk?: boolean;
     source?: string;
+    category?: string;
   }): Promise<number> {
     try {
       const searchParams = new URLSearchParams();
       if (params?.includeBulk !== undefined)
         searchParams.set("includeBulk", params.includeBulk.toString());
       if (params?.source) searchParams.set("source", params.source);
+      if (params?.category) searchParams.set("category", params.category);
       const queryStr = searchParams.toString()
         ? `?${searchParams.toString()}`
         : "";

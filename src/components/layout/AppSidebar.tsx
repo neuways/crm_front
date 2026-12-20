@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { NavLink, Link } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -19,6 +19,7 @@ import {
   ClipboardList,
 } from "lucide-react";
 import { UserProfile } from "../../types/auth.types.js";
+import { enquiryService } from "../../services/enquiry.service.js";
 
 export interface AppSidebarProps {
   currentUser: UserProfile;
@@ -35,6 +36,35 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   onShowPlaceholderNotice,
   onRequestLogout,
 }) => {
+  const [duplicateBadgeCount, setDuplicateBadgeCount] = useState<number>(0);
+
+  const refreshDuplicateBadge = useCallback(async () => {
+    try {
+      const count = await enquiryService.getDuplicateCount({
+        category: "PENDING",
+      });
+      setDuplicateBadgeCount(count);
+    } catch {
+      // Non-fatal sidebar badge refresh failure
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshDuplicateBadge();
+    const handleSync = () => {
+      void refreshDuplicateBadge();
+    };
+    window.addEventListener("nueways:duplicate-updated", handleSync);
+    window.addEventListener("nueways:duplicate-reopened", handleSync);
+    window.addEventListener("crm:notification-refresh", handleSync);
+    window.addEventListener("nueways:reconnected", handleSync);
+    return () => {
+      window.removeEventListener("nueways:duplicate-updated", handleSync);
+      window.removeEventListener("nueways:duplicate-reopened", handleSync);
+      window.removeEventListener("crm:notification-refresh", handleSync);
+      window.removeEventListener("nueways:reconnected", handleSync);
+    };
+  }, [refreshDuplicateBadge]);
   const salesNavItems = [
     {
       name: "Sales Dashboard",
@@ -471,6 +501,14 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                         <Icon className="h-4 w-4 shrink-0" />
                         <span className="truncate">{item.name}</span>
                       </div>
+                      {item.path === "/duplicate-data" && duplicateBadgeCount > 0 && (
+                        <span
+                          className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 shrink-0"
+                          aria-label={`${duplicateBadgeCount} pending duplicate records`}
+                        >
+                          {duplicateBadgeCount}
+                        </span>
+                      )}
                     </NavLink>
                   );
                 }

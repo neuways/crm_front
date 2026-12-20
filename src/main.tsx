@@ -11,9 +11,16 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>
 );
 
-// Register the shared PWA and Firebase service worker.
+// Register the shared PWA and Firebase service worker independently after initial render/load.
 if ('serviceWorker' in navigator) {
-  void registerCrmServiceWorker().catch((error) => {
-    console.warn('CRM service worker registration failed:', error);
-  });
+  const registerSw = () => {
+    void registerCrmServiceWorker().catch((error) => {
+      console.warn('CRM service worker registration failed:', error);
+    });
+  };
+  if (document.readyState === 'complete') {
+    setTimeout(registerSw, 0);
+  } else {
+    window.addEventListener('load', registerSw, { once: true });
+  }
 }

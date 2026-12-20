@@ -16,14 +16,33 @@ test('REQ-38 UI: enquiry.types.ts exports DNC reason constants, labels, and inte
   // Reasons & types
   assert.ok(content.includes('export type DncActivationReason ='), 'Exports DncActivationReason type');
   assert.ok(content.includes('export const DNC_ACTIVATION_REASONS ='), 'Exports DNC_ACTIVATION_REASONS array');
-  assert.ok(content.includes("'CUSTOMER_EXPLICITLY_REQUESTED'"), 'Includes CUSTOMER_EXPLICITLY_REQUESTED reason');
-  assert.ok(content.includes("'LEGAL_REGULATORY_OPT_OUT'"), 'Includes LEGAL_REGULATORY_OPT_OUT reason');
-  assert.ok(content.includes("'OTHER'"), 'Includes OTHER reason');
+  assert.ok(
+    content.includes("'CUSTOMER_EXPLICITLY_REQUESTED'") ||
+      content.includes('"CUSTOMER_EXPLICITLY_REQUESTED"'),
+    'Includes CUSTOMER_EXPLICITLY_REQUESTED reason',
+  );
+  assert.ok(
+    content.includes("'LEGAL_REGULATORY_OPT_OUT'") ||
+      content.includes('"LEGAL_REGULATORY_OPT_OUT"'),
+    'Includes LEGAL_REGULATORY_OPT_OUT reason',
+  );
+  assert.ok(
+    content.includes("'OTHER'") || content.includes('"OTHER"'),
+    'Includes OTHER reason',
+  );
 
   assert.ok(content.includes('export type DncRevocationReason ='), 'Exports DncRevocationReason type');
   assert.ok(content.includes('export const DNC_REVOCATION_REASONS ='), 'Exports DNC_REVOCATION_REASONS array');
-  assert.ok(content.includes("'CUSTOMER_RENEWED_CONSENT'"), 'Includes CUSTOMER_RENEWED_CONSENT reason');
-  assert.ok(content.includes("'MANAGER_OVERRIDE'"), 'Includes MANAGER_OVERRIDE reason');
+  assert.ok(
+    content.includes("'CUSTOMER_RENEWED_CONSENT'") ||
+      content.includes('"CUSTOMER_RENEWED_CONSENT"'),
+    'Includes CUSTOMER_RENEWED_CONSENT reason',
+  );
+  assert.ok(
+    content.includes("'MANAGER_OVERRIDE'") ||
+      content.includes('"MANAGER_OVERRIDE"'),
+    'Includes MANAGER_OVERRIDE reason',
+  );
 
   // Labels
   assert.ok(content.includes('export const DNC_ACTIVATION_REASON_LABELS'), 'Exports DNC_ACTIVATION_REASON_LABELS');
@@ -69,8 +88,21 @@ test('REQ-38 UI: LeadWorkflowPage implements DNC header badges, action buttons, 
   assert.ok(content.includes('data-testid="mark-dnc-btn"'), 'Renders Do Not Contact button when DNC is inactive');
   assert.ok(content.includes('data-testid="revoke-dnc-btn"'), 'Renders Revoke DNC button for Manager/Admin when DNC is active');
 
-  // Role gating on Revoke action
-  assert.ok(content.includes("user?.role === 'ADMIN' || user?.role === 'MANAGER'"), 'Revoke DNC button is strictly gated to Manager and Admin');
+  // Role gating on Revoke action (strictly ADMIN and MANAGER only)
+  assert.ok(
+    content.includes("user?.role === 'ADMIN' || user?.role === 'MANAGER'") ||
+      content.includes('user?.role === "ADMIN" || user?.role === "MANAGER"'),
+    'Revoke DNC button is strictly gated to Manager and Admin',
+  );
+  assert.ok(
+    /\(user\?\.role === ["']ADMIN["'] \|\| user\?\.role === ["']MANAGER["']\)\s*&&\s*\([\s\S]*?data-testid="revoke-dnc-btn"/.test(
+      content,
+    ) &&
+      /\(user\?\.role === ["']ADMIN["'] \|\| user\?\.role === ["']MANAGER["']\)\s*&&\s*\([\s\S]*?data-testid="revoke-dnc-banner-btn"/.test(
+        content,
+      ),
+    'Neither header nor banner Revoke DNC button permits roles outside Admin and Manager',
+  );
 
   // Active DNC Banner
   assert.ok(content.includes('data-testid="dnc-active-banner"'), 'Renders prominent active DNC banner');
@@ -91,8 +123,18 @@ test('REQ-38 UI: LeadWorkflowPage implements DNC header badges, action buttons, 
 
   // Communication blocking in inline Follow-up & Next Action section
   assert.ok(
-    content.includes('Customer is marked Do Not Contact. New follow-up updates are disabled.'),
-    'Disables follow-up updates cleanly when customer is marked Do Not Contact'
+    /Customer is marked Do Not Contact\.\s*New follow-up updates are\s+disabled\./.test(
+      content,
+    ),
+    'Disables follow-up updates cleanly when customer is marked Do Not Contact',
+  );
+  assert.ok(
+    /\{lead\.isDoNotContact\s*\?[\s\S]*?<FollowUpUpdateForm/.test(content),
+    'Suppresses inline FollowUpUpdateForm while DNC is active and restores it when revoked',
+  );
+  assert.ok(
+    content.includes('<PreviousFollowUpHistorySection'),
+    'Keeps existing lead history accessible even when DNC is active',
   );
   assert.ok(
     content.includes('Customer communication channels') || content.includes('DO NOT CONTACT (DNC) RESTRICTION ACTIVE'),

@@ -1076,9 +1076,7 @@ export const LeadWorkflowPage: React.FC = () => {
               Do Not Contact
             </Button>
           ) : (
-            (user?.role === "ADMIN" ||
-              user?.role === "MANAGER" ||
-              user?.role === "TEAM_LEADER") && (
+            (user?.role === "ADMIN" || user?.role === "MANAGER") && (
               <Button
                 size="sm"
                 variant="outline"
@@ -1200,9 +1198,7 @@ export const LeadWorkflowPage: React.FC = () => {
                 </p>
               </div>
             </div>
-            {(user?.role === "ADMIN" ||
-              user?.role === "MANAGER" ||
-              user?.role === "TEAM_LEADER") && (
+            {(user?.role === "ADMIN" || user?.role === "MANAGER") && (
               <Button
                 size="sm"
                 variant="outline"

@@ -224,8 +224,27 @@ const buildSystemNotificationOptions = (payload) => {
   };
 };
 
+async function acknowledgeSwDisplay(notificationId, stage) {
+  if (!notificationId || typeof fetch !== "function") return;
+  try {
+    await fetch(`/api/v1/notifications/${encodeURIComponent(notificationId)}/ack`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      keepalive: true,
+      body: JSON.stringify({
+        deliveryStage: stage || "DISPLAY_REQUESTED",
+        platform: "web",
+      }),
+    });
+  } catch {
+    // Best-effort telemetry; never block or fail OS notification display
+  }
+}
+
 async function displayCrmPush(payload) {
   const { title, options } = buildSystemNotificationOptions(payload);
+  const notificationId = options?.data?.notificationId || "";
   const show = async () => {
     try {
       await self.registration.showNotification(title, options);
@@ -242,6 +261,9 @@ async function displayCrmPush(payload) {
         tag: options.tag,
         data: options.data,
       });
+    }
+    if (notificationId) {
+      void acknowledgeSwDisplay(notificationId, "DISPLAY_REQUESTED");
     }
   };
   await Promise.all([show(), notifyOpenTabsToRefresh(payload)]);

@@ -392,12 +392,13 @@ export const NotificationsPage: React.FC = () => {
     }
   };
 
-  const handleEnableBrowserPush = async () => {
+  const handleEnableBrowserPush = async (forceRefresh = false) => {
     if (!currentUser?.id) return;
     setIsEnablingPush(true);
     setPushStatusHint(null);
     const result = await fcmService.syncAuthenticatedDevice(currentUser.id, {
-      requestPermission: true
+      requestPermission: true,
+      forceRefresh
     });
     await refreshPushDiagnostics();
     if (result.status === 'registered') {
@@ -415,9 +416,14 @@ export const NotificationsPage: React.FC = () => {
   const handleSendTestPush = async () => {
     setIsSendingTestPush(true);
     setPushStatusHint(null);
-    const res = await notificationService.sendTestPush();
-    setPushStatusHint(res.message);
+    const res = await notificationService.sendTestPush(pushEnvInfo.deviceId);
+    setPushStatusHint(
+      res.success
+        ? `${res.message} While this tab stays open, an in-app alert shows; use "Test Reminder in 1 Minute" and minimize/lock to test OS lock-screen popup.`
+        : res.message
+    );
     setIsSendingTestPush(false);
+    await refreshPushDiagnostics();
     await fetchNotifications(1, activeTab === 'UNREAD');
   };
 
@@ -557,7 +563,7 @@ export const NotificationsPage: React.FC = () => {
                 <Button
                   size="sm"
                   variant="primary"
-                  onClick={handleEnableBrowserPush}
+                  onClick={() => void handleEnableBrowserPush(false)}
                   disabled={isEnablingPush || pushPermission === 'denied'}
                 >
                   {isEnablingPush
@@ -577,7 +583,7 @@ export const NotificationsPage: React.FC = () => {
               <Button
                 size="sm"
                 variant="outline"
-                onClick={handleEnableBrowserPush}
+                onClick={() => void handleEnableBrowserPush(true)}
                 disabled={isEnablingPush || pushPermission === 'denied' || pushPermission === 'unsupported'}
               >
                 Retry Registration
@@ -733,9 +739,12 @@ export const NotificationsPage: React.FC = () => {
                     <div className="min-w-0">
                       <p className="font-semibold text-content-primary truncate">
                         {dev.deviceName || dev.browser || dev.platform}
+                        {dev.deviceId === pushEnvInfo.deviceId ? ' (This Device)' : ''}
                       </p>
-                      <p className="text-[11px] text-content-muted">
-                        Last seen: {formatDateTime(dev.lastSeenAt)}
+                      <p className="text-[11px] text-content-muted truncate">
+                        {dev.environment || 'unknown'}
+                        {dev.origin ? ` • ${dev.origin}` : ' • legacy origin'}
+                        {' • '}Last seen: {formatDateTime(dev.lastSeenAt)}
                         {dev.lastSuccessfulDeliveryAt
                           ? ` • Last delivered: ${formatDateTime(dev.lastSuccessfulDeliveryAt)}`
                           : ''}

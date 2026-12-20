@@ -528,3 +528,668 @@ test('Lead Source: Data Calling constant, dropdown option, and label formatting 
   assert.ok(workflowSrc.includes('LEAD_SOURCE_OPTIONS'), 'LeadWorkflowPage uses centralized LEAD_SOURCE_OPTIONS for editing');
   assert.ok(workflowSrc.includes('formatLeadSourceLabel'), 'LeadWorkflowPage formats lead source labels');
 });
+
+// -----------------------------------------------------------------------------
+// Suite 7: NewEnquiryModal Same-Instance Hook Order & Lifecycle Regression
+// -----------------------------------------------------------------------------
+test('NewEnquiryModal: Same modal instance safely rerenders across closed -> open -> closed -> open without React Hook errors', async () => {
+  type PropertyDescriptorEntry = {
+    key: string;
+    descriptor: PropertyDescriptor | undefined;
+  };
+
+  const g = globalThis as Record<string, unknown>;
+  const savedDescriptors: PropertyDescriptorEntry[] = [];
+  const patchGlobal = (key: string, value: unknown) => {
+    savedDescriptors.push({
+      key,
+      descriptor: Object.getOwnPropertyDescriptor(g, key),
+    });
+    Object.defineProperty(g, key, {
+      configurable: true,
+      writable: true,
+      enumerable: true,
+      value,
+    });
+  };
+
+  const createStorage = () => {
+    const store = new Map<string, string>();
+    return {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, String(v));
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      clear: () => {
+        store.clear();
+      },
+    };
+  };
+
+  class MockNode {
+    nodeType: number;
+    nodeName: string;
+    ownerDocument: unknown;
+    parentNode: MockNode | null = null;
+    childNodes: MockNode[] = [];
+    private _listeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
+
+    constructor(nodeType: number, nodeName: string, ownerDocument: unknown) {
+      this.nodeType = nodeType;
+      this.nodeName = nodeName;
+      this.ownerDocument = ownerDocument;
+    }
+
+    get parentElement(): MockNode | null {
+      return this.parentNode && this.parentNode.nodeType === 1 ? this.parentNode : null;
+    }
+
+    get firstChild(): MockNode | null {
+      return this.childNodes[0] ?? null;
+    }
+
+    get lastChild(): MockNode | null {
+      return this.childNodes[this.childNodes.length - 1] ?? null;
+    }
+
+    get nextSibling(): MockNode | null {
+      if (!this.parentNode) return null;
+      const idx = this.parentNode.childNodes.indexOf(this);
+      return idx >= 0 && idx + 1 < this.parentNode.childNodes.length
+        ? this.parentNode.childNodes[idx + 1]
+        : null;
+    }
+
+    get previousSibling(): MockNode | null {
+      if (!this.parentNode) return null;
+      const idx = this.parentNode.childNodes.indexOf(this);
+      return idx > 0 ? this.parentNode.childNodes[idx - 1] : null;
+    }
+
+    appendChild<T extends MockNode>(child: T): T {
+      if (child.parentNode) {
+        child.parentNode.removeChild(child);
+      }
+      child.parentNode = this;
+      this.childNodes.push(child);
+      return child;
+    }
+
+    insertBefore<T extends MockNode>(newChild: T, refChild: MockNode | null): T {
+      if (!refChild) {
+        return this.appendChild(newChild);
+      }
+      if (newChild.parentNode) {
+        newChild.parentNode.removeChild(newChild);
+      }
+      const idx = this.childNodes.indexOf(refChild);
+      newChild.parentNode = this;
+      if (idx === -1) {
+        this.childNodes.push(newChild);
+      } else {
+        this.childNodes.splice(idx, 0, newChild);
+      }
+      return newChild;
+    }
+
+    removeChild<T extends MockNode>(child: T): T {
+      const idx = this.childNodes.indexOf(child);
+      if (idx !== -1) {
+        this.childNodes.splice(idx, 1);
+      }
+      child.parentNode = null;
+      return child;
+    }
+
+    replaceChild<T extends MockNode>(newChild: MockNode, oldChild: T): T {
+      this.insertBefore(newChild, oldChild);
+      return this.removeChild(oldChild);
+    }
+
+    contains(other: MockNode | null): boolean {
+      let cur = other;
+      while (cur) {
+        if (cur === this) return true;
+        cur = cur.parentNode;
+      }
+      return false;
+    }
+
+    addEventListener(
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+    ): void {
+      if (!listener) return;
+      let set = this._listeners.get(type);
+      if (!set) {
+        set = new Set();
+        this._listeners.set(type, set);
+      }
+      set.add(listener);
+    }
+
+    removeEventListener(
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+    ): void {
+      if (!listener) return;
+      this._listeners.get(type)?.delete(listener);
+    }
+
+    dispatchEvent(): boolean {
+      return true;
+    }
+  }
+
+  class MockText extends MockNode {
+    nodeValue: string;
+
+    constructor(text: string, ownerDocument: unknown) {
+      super(3, '#text', ownerDocument);
+      this.nodeValue = String(text);
+    }
+
+    get data(): string {
+      return this.nodeValue;
+    }
+    set data(val: string) {
+      this.nodeValue = String(val);
+    }
+
+    get textContent(): string {
+      return this.nodeValue;
+    }
+    set textContent(val: string) {
+      this.nodeValue = val == null ? '' : String(val);
+    }
+  }
+
+  class MockComment extends MockNode {
+    nodeValue: string;
+
+    constructor(text: string, ownerDocument: unknown) {
+      super(8, '#comment', ownerDocument);
+      this.nodeValue = String(text);
+    }
+
+    get data(): string {
+      return this.nodeValue;
+    }
+    set data(val: string) {
+      this.nodeValue = String(val);
+    }
+  }
+
+  class MockElement extends MockNode {
+    tagName: string;
+    namespaceURI: string;
+    private _attrs = new Map<string, string>();
+    private _value = '';
+    private _defaultValue = '';
+    checked = false;
+    defaultChecked = false;
+    disabled = false;
+    selected = false;
+    defaultSelected = false;
+    multiple = false;
+    readOnly = false;
+    required = false;
+    hidden = false;
+    tabIndex = 0;
+    selectionStart = 0;
+    selectionEnd = 0;
+    dataset: Record<string, string> = {};
+    style: Record<string, unknown> = {
+      setProperty: () => {},
+      removeProperty: () => {},
+      getPropertyValue: () => '',
+    };
+
+    constructor(
+      tagName: string,
+      ownerDocument: unknown,
+      namespaceURI = 'http://www.w3.org/1999/xhtml',
+    ) {
+      super(1, tagName.toUpperCase(), ownerDocument);
+      this.tagName = tagName.toUpperCase();
+      this.namespaceURI = namespaceURI;
+    }
+
+    get children(): MockElement[] {
+      return this.childNodes.filter((n): n is MockElement => n.nodeType === 1);
+    }
+
+    get id(): string {
+      return this._attrs.get('id') ?? '';
+    }
+    set id(v: string) {
+      this._attrs.set('id', String(v));
+    }
+
+    get className(): string {
+      return this._attrs.get('class') ?? '';
+    }
+    set className(v: string) {
+      this._attrs.set('class', String(v));
+    }
+
+    get htmlFor(): string {
+      return this._attrs.get('for') ?? '';
+    }
+    set htmlFor(v: string) {
+      this._attrs.set('for', String(v));
+    }
+
+    get type(): string {
+      return this._attrs.get('type') ?? '';
+    }
+    set type(v: string) {
+      this._attrs.set('type', String(v));
+    }
+
+    get name(): string {
+      return this._attrs.get('name') ?? '';
+    }
+    set name(v: string) {
+      this._attrs.set('name', String(v));
+    }
+
+    get value(): string {
+      return this._value;
+    }
+    set value(v: unknown) {
+      this._value = v == null ? '' : String(v);
+    }
+
+    get defaultValue(): string {
+      return this._defaultValue;
+    }
+    set defaultValue(v: unknown) {
+      this._defaultValue = v == null ? '' : String(v);
+    }
+
+    get textContent(): string {
+      return this.childNodes
+        .map((child) => {
+          if (child instanceof MockText) return child.nodeValue;
+          if (child instanceof MockElement) return child.textContent;
+          return '';
+        })
+        .join('');
+    }
+    set textContent(val: string) {
+      while (this.childNodes.length > 0) {
+        this.removeChild(this.childNodes[0]);
+      }
+      const str = val == null ? '' : String(val);
+      if (str.length > 0) {
+        this.appendChild(new MockText(str, this.ownerDocument));
+      }
+    }
+
+    get options(): MockElement[] {
+      const collected: MockElement[] = [];
+      const walk = (node: MockNode) => {
+        for (const child of node.childNodes) {
+          if (child instanceof MockElement) {
+            if (child.tagName === 'OPTION') {
+              collected.push(child);
+            } else {
+              walk(child);
+            }
+          }
+        }
+      };
+      walk(this);
+      return collected;
+    }
+
+    setAttribute(name: string, value: string): void {
+      this._attrs.set(name, String(value));
+    }
+    setAttributeNS(_ns: string | null, name: string, value: string): void {
+      this._attrs.set(name, String(value));
+    }
+    getAttribute(name: string): string | null {
+      return this._attrs.get(name) ?? null;
+    }
+    removeAttribute(name: string): void {
+      this._attrs.delete(name);
+    }
+    removeAttributeNS(_ns: string | null, name: string): void {
+      this._attrs.delete(name);
+    }
+    hasAttribute(name: string): boolean {
+      return this._attrs.has(name);
+    }
+
+    focus(): void {}
+    blur(): void {}
+    click(): void {}
+    select(): void {}
+    setSelectionRange(): void {}
+    scrollIntoView(): void {}
+    getBoundingClientRect() {
+      return { top: 0, left: 0, width: 0, height: 0, right: 0, bottom: 0 };
+    }
+
+    querySelector(selector: string): MockElement | null {
+      const idTarget = selector.startsWith('#') ? selector.slice(1) : null;
+      const search = (node: MockNode): MockElement | null => {
+        for (const child of node.childNodes) {
+          if (child instanceof MockElement) {
+            if (idTarget && child.id === idTarget) {
+              return child;
+            }
+            const nested = search(child);
+            if (nested) return nested;
+          }
+        }
+        return null;
+      };
+      return search(this);
+    }
+  }
+
+  class MockHTMLElement extends MockElement {}
+  class MockHTMLInputElement extends MockHTMLElement {}
+  class MockHTMLSelectElement extends MockHTMLElement {}
+  class MockHTMLTextAreaElement extends MockHTMLElement {}
+  class MockHTMLOptionElement extends MockHTMLElement {}
+  class MockHTMLIFrameElement extends MockHTMLElement {}
+  class MockSVGElement extends MockElement {}
+
+  const windowListeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
+  const mockLocalStorage = createStorage();
+  const mockSessionStorage = createStorage();
+
+  const mockDocument: Record<string, unknown> = {
+    nodeType: 9,
+    nodeName: '#document',
+    defaultView: undefined as unknown,
+    documentElement: null as unknown,
+    head: null as unknown,
+    body: null as unknown,
+    activeElement: null as unknown,
+    createElement: (tag: string) => new MockHTMLElement(tag, mockDocument),
+    createElementNS: (ns: string, tag: string) =>
+      new MockElement(tag, mockDocument, ns),
+    createTextNode: (text: string) => new MockText(text, mockDocument),
+    createComment: (text: string) => new MockComment(text, mockDocument),
+    createDocumentFragment: () => new MockNode(11, '#document-fragment', mockDocument),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    dispatchEvent: () => true,
+    createEvent: () => ({ initEvent: () => {} }),
+  };
+
+  mockDocument.documentElement = new MockHTMLElement('html', mockDocument);
+  mockDocument.head = new MockHTMLElement('head', mockDocument);
+  mockDocument.body = new MockHTMLElement('body', mockDocument);
+  mockDocument.activeElement = mockDocument.body;
+
+  const mockWindow: Record<string, unknown> = {
+    document: mockDocument,
+    navigator: { userAgent: 'node-test' },
+    location: { pathname: '/sales/dashboard', search: '', hash: '', href: 'http://localhost/sales/dashboard' },
+    history: { pushState: () => {}, replaceState: () => {} },
+    localStorage: mockLocalStorage,
+    sessionStorage: mockSessionStorage,
+    Node: MockNode,
+    Element: MockElement,
+    HTMLElement: MockHTMLElement,
+    HTMLInputElement: MockHTMLInputElement,
+    HTMLSelectElement: MockHTMLSelectElement,
+    HTMLTextAreaElement: MockHTMLTextAreaElement,
+    HTMLOptionElement: MockHTMLOptionElement,
+    HTMLIFrameElement: MockHTMLIFrameElement,
+    SVGElement: MockSVGElement,
+    Text: MockText,
+    Comment: MockComment,
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    requestAnimationFrame: (cb: FrameRequestCallback) =>
+      globalThis.setTimeout(() => cb(Date.now()), 0),
+    cancelAnimationFrame: (id: number) => globalThis.clearTimeout(id),
+    getComputedStyle: () => ({}),
+    addEventListener: (type: string, listener: EventListenerOrEventListenerObject) => {
+      let set = windowListeners.get(type);
+      if (!set) {
+        set = new Set();
+        windowListeners.set(type, set);
+      }
+      set.add(listener);
+    },
+    removeEventListener: (type: string, listener: EventListenerOrEventListenerObject) => {
+      windowListeners.get(type)?.delete(listener);
+    },
+    dispatchEvent: () => true,
+  };
+  mockDocument.defaultView = mockWindow;
+
+  patchGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  patchGlobal('window', mockWindow);
+  patchGlobal('document', mockDocument);
+  patchGlobal('localStorage', mockLocalStorage);
+  patchGlobal('sessionStorage', mockSessionStorage);
+  patchGlobal('Node', MockNode);
+  patchGlobal('Element', MockElement);
+  patchGlobal('HTMLElement', MockHTMLElement);
+  patchGlobal('HTMLInputElement', MockHTMLInputElement);
+  patchGlobal('HTMLSelectElement', MockHTMLSelectElement);
+  patchGlobal('HTMLTextAreaElement', MockHTMLTextAreaElement);
+  patchGlobal('HTMLOptionElement', MockHTMLOptionElement);
+  patchGlobal('HTMLIFrameElement', MockHTMLIFrameElement);
+  patchGlobal('SVGElement', MockSVGElement);
+  patchGlobal('Text', MockText);
+  patchGlobal('Comment', MockComment);
+
+  const originalFetch = globalThis.fetch;
+  const originalConsoleError = console.error;
+  const originalConsoleWarn = console.warn;
+  const fetchUrls: string[] = [];
+  const consoleMessages: string[] = [];
+
+  globalThis.fetch = async (input: RequestInfo | URL): Promise<Response> => {
+    const url = String(input);
+    fetchUrls.push(url);
+
+    if (url.includes('/property-mappings')) {
+      return new Response(
+        JSON.stringify({ success: true, data: { mappings: [] } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (url.includes('/enquiries/team-roster')) {
+      return new Response(
+        JSON.stringify({ success: true, data: { agents: [], teamLeaders: [] } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (url.includes('/users')) {
+      return new Response(
+        JSON.stringify({ success: true, data: [] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response(
+      JSON.stringify({ success: true, isDuplicate: false, data: {} }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  };
+
+  console.error = (...args: unknown[]) => {
+    consoleMessages.push(args.map((a) => String(a)).join(' '));
+  };
+  console.warn = (...args: unknown[]) => {
+    consoleMessages.push(args.map((a) => String(a)).join(' '));
+  };
+
+  let root: { render: (el: React.ReactNode) => void; unmount: () => void } | null = null;
+
+  try {
+    const reactMod = await import('react');
+    const React = ((reactMod as unknown as { default?: typeof import('react') }).default ??
+      reactMod) as typeof import('react');
+    const reactDomClientMod = await import('react-dom/client');
+    const createRoot =
+      reactDomClientMod.createRoot ??
+      (reactDomClientMod as unknown as { default: typeof import('react-dom/client') }).default
+        .createRoot;
+    const { MemoryRouter } = await import('react-router-dom');
+    const { AuthContext } = await import('../src/context/AuthContext.js');
+    const { NewEnquiryModal } = await import(
+      '../src/features/sales-dashboard/components/NewEnquiryModal.js'
+    );
+
+    const container = new MockHTMLElement('div', mockDocument);
+    (mockDocument.body as MockHTMLElement).appendChild(container);
+    root = createRoot(container as unknown as Element);
+
+    const act = React.act;
+    const roles: Array<'SALES' | 'TEAM_LEADER' | 'MANAGER' | 'ADMIN'> = [
+      'SALES',
+      'TEAM_LEADER',
+      'MANAGER',
+      'ADMIN',
+    ];
+
+    for (const role of roles) {
+      const renderModal = (isOpen: boolean) => {
+        const authValue = {
+          user: {
+            id: `user-${role.toLowerCase()}`,
+            name: `Test ${role}`,
+            email: `${role.toLowerCase()}@nueways.local`,
+            role,
+            isActive: true,
+          },
+          token: 'test-token',
+          isAuthenticated: true,
+          isDemoMode: false,
+          isInitializing: false,
+          isLoading: false,
+          sessionError: null,
+          retrySessionVerification: async () => {},
+          login: async () => ({ success: true }),
+          logout: () => {},
+          clearMustChangePassword: () => {},
+          enterDemoMode: () => {},
+          exitDemoMode: () => {},
+        };
+
+        return React.createElement(
+          React.StrictMode,
+          null,
+          React.createElement(
+            MemoryRouter,
+            null,
+            React.createElement(
+              AuthContext.Provider,
+              { value: authValue },
+              React.createElement(NewEnquiryModal, {
+                isOpen,
+                onClose: () => {},
+                onEnquiryCreated: () => {},
+              }),
+            ),
+          ),
+        );
+      };
+
+      // 1. Initial closed mount (Dashboard default)
+      await act(async () => {
+        root!.render(renderModal(false));
+      });
+      assert.strictEqual(
+        container.childNodes.length,
+        0,
+        `[${role}] Closed initial render produces no modal DOM`,
+      );
+      assert.ok(
+        !fetchUrls.some((u) => u.includes('/duplicates/check')),
+        `[${role}] Duplicate check API does not execute while modal is closed`,
+      );
+
+      // 2. Open same modal instance (previously threw Hook #40 mismatch)
+      await act(async () => {
+        root!.render(renderModal(true));
+      });
+      const firstOpenTitle = container.querySelector('#new-enquiry-modal-title');
+      assert.ok(firstOpenTitle, `[${role}] Modal renders title after opening`);
+      assert.strictEqual(
+        firstOpenTitle.textContent,
+        'New Lead Enquiry',
+        `[${role}] Renders expected New Lead Enquiry heading`,
+      );
+
+      // 3. Close same modal instance
+      const fetchCountAtCloseStart = fetchUrls.length;
+      await act(async () => {
+        root!.render(renderModal(false));
+      });
+      assert.strictEqual(
+        container.childNodes.length,
+        0,
+        `[${role}] Rerendering to closed removes modal DOM without hook count error`,
+      );
+      assert.strictEqual(
+        fetchUrls.slice(fetchCountAtCloseStart).filter((u) => u.includes('/duplicates/check')).length,
+        0,
+        `[${role}] No duplicate API check triggered when closing`,
+      );
+
+      // 4. Reopen same modal instance again
+      await act(async () => {
+        root!.render(renderModal(true));
+      });
+      const secondOpenTitle = container.querySelector('#new-enquiry-modal-title');
+      assert.ok(secondOpenTitle, `[${role}] Modal renders cleanly on second open`);
+
+      // Reset back to closed before next role transition on same root instance
+      await act(async () => {
+        root!.render(renderModal(false));
+      });
+    }
+
+    const hookErrors = consoleMessages.filter(
+      (msg) =>
+        msg.includes('more hooks') ||
+        msg.includes('fewer hooks') ||
+        msg.includes('Rules of Hooks') ||
+        msg.includes('change in the order of Hooks'),
+    );
+    assert.deepStrictEqual(
+      hookErrors,
+      [],
+      `Expected zero React Hook warnings/errors, saw: ${hookErrors.join(' | ')}`,
+    );
+  } finally {
+    if (root) {
+      try {
+        const reactMod = await import('react');
+        const React = ((reactMod as unknown as { default?: typeof import('react') }).default ??
+          reactMod) as typeof import('react');
+        await React.act(async () => {
+          root!.unmount();
+        });
+      } catch {
+        // Best-effort unmount cleanup
+      }
+    }
+    globalThis.fetch = originalFetch;
+    console.error = originalConsoleError;
+    console.warn = originalConsoleWarn;
+    for (let i = savedDescriptors.length - 1; i >= 0; i--) {
+      const { key, descriptor } = savedDescriptors[i];
+      if (descriptor) {
+        Object.defineProperty(g, key, descriptor);
+      } else {
+        delete g[key];
+      }
+    }
+  }
+});

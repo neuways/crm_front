@@ -16,6 +16,66 @@ export const API_BASE_URL =
 
 const AUTH_SYNC_CHANNEL = "nueways_auth_sync";
 const REFRESH_LEAD_WINDOW_MS = 60_000;
+export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+export const AUTH_REQUEST_TIMEOUT_MS = 10_000;
+export const UPLOAD_REQUEST_TIMEOUT_MS = 60_000;
+
+interface RequestExecutionSignal {
+  signal: AbortSignal;
+  didTimeout: () => boolean;
+  wasExternallyAborted: () => boolean;
+  cleanup: () => void;
+}
+
+const createBoundedAbortSignal = (
+  timeoutMs: number,
+  externalSignal?: AbortSignal,
+): RequestExecutionSignal => {
+  const controller = new AbortController();
+  let timedOut = false;
+  let externallyAborted = Boolean(externalSignal?.aborted);
+
+  const onExternalAbort = () => {
+    externallyAborted = true;
+    controller.abort(externalSignal?.reason);
+  };
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason);
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
+  const effectiveTimeout =
+    Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_REQUEST_TIMEOUT_MS;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort(new Error("RequestTimeout"));
+  }, effectiveTimeout);
+
+  return {
+    signal: controller.signal,
+    didTimeout: () => timedOut,
+    wasExternallyAborted: () => externallyAborted && !timedOut,
+    cleanup: () => {
+      clearTimeout(timer);
+      if (externalSignal) {
+        externalSignal.removeEventListener("abort", onExternalAbort);
+      }
+    },
+  };
+};
+
+const isAbortError = (err: unknown): boolean => {
+  return (
+    Boolean(err) &&
+    typeof err === "object" &&
+    ((err as { name?: string }).name === "AbortError" ||
+      (err as { message?: string }).message === "RequestTimeout")
+  );
+};
 
 interface AuthSyncMessage {
   type: "TOKEN_REFRESHED" | "LOGOUT" | "LOGIN";
@@ -252,6 +312,7 @@ class ApiClient {
    */
   async refreshSessionSingleFlight(
     staleTokenSnapshot?: string | null,
+    timeoutMs: number = AUTH_REQUEST_TIMEOUT_MS,
   ): Promise<RefreshOutcome> {
     if (this.refreshPromise) {
       return this.refreshPromise;
@@ -273,12 +334,14 @@ class ApiClient {
           return { status: "refreshed", token: this.inMemoryToken };
         }
 
+        const bounded = createBoundedAbortSignal(timeoutMs);
         try {
           const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({}),
             credentials: "include",
+            signal: bounded.signal,
           });
 
           let body: ParsedResponseBody = {};
@@ -359,20 +422,24 @@ class ApiClient {
             user: nextUser,
           };
         } catch (err: unknown) {
+          const timedOut = bounded.didTimeout() || isAbortError(err);
           this.dispatchWindowEvent("nueways:network-offline", {
-            statusCode: 0,
+            statusCode: timedOut ? 408 : 0,
             error: err,
             endpoint: "/auth/refresh",
           });
           return {
             status: "transient_error",
-            statusCode: 0,
-            error: "Network Error",
-            message:
-              err instanceof Error
+            statusCode: timedOut ? 408 : 0,
+            error: timedOut ? "RequestTimeout" : "Network Error",
+            message: timedOut
+              ? "Session verification timed out waiting for server response. Please retry."
+              : err instanceof Error
                 ? err.message
                 : "Unable to connect to Nueways backend server.",
           };
+        } finally {
+          bounded.cleanup();
         }
       });
     };
@@ -447,6 +514,35 @@ class ApiClient {
       data: data?.data as T | undefined,
       isDuplicate: Boolean(data?.isDuplicate),
       duplicateType: data?.duplicateType,
+      responseCode:
+        (data?.responseCode as ApiResponse<T>["responseCode"]) ||
+        ((data?.data as Record<string, unknown> | undefined)
+          ?.responseCode as ApiResponse<T>["responseCode"]),
+      requiresConfirmation: Boolean(
+        data?.requiresConfirmation ||
+          (data?.data as Record<string, unknown> | undefined)
+            ?.requiresConfirmation,
+      ),
+      isDncRestricted: Boolean(
+        data?.isDncRestricted ||
+          (data?.data as Record<string, unknown> | undefined)?.isDncRestricted,
+      ),
+      hasActiveLead: Boolean(
+        data?.hasActiveLead ||
+          (data?.data as Record<string, unknown> | undefined)?.hasActiveLead,
+      ),
+      leadSummary:
+        (data?.leadSummary as ApiResponse<T>["leadSummary"]) ||
+        ((data?.data as Record<string, unknown> | undefined)
+          ?.leadSummary as ApiResponse<T>["leadSummary"]),
+      pendingDuplicate:
+        (data?.pendingDuplicate as ApiResponse<T>["pendingDuplicate"]) ||
+        ((data?.data as Record<string, unknown> | undefined)
+          ?.pendingDuplicate as ApiResponse<T>["pendingDuplicate"]),
+      crossFieldMatches:
+        (data?.crossFieldMatches as ApiResponse<T>["crossFieldMatches"]) ||
+        ((data?.data as Record<string, unknown> | undefined)
+          ?.crossFieldMatches as ApiResponse<T>["crossFieldMatches"]),
       isRedFlag: Boolean(
         data?.isRedFlag ||
         (data?.data as { isRedFlag?: boolean } | undefined)?.isRedFlag,
@@ -467,13 +563,27 @@ class ApiClient {
     options?: {
       notFoundLabel?: string;
       hasRetried?: boolean;
+      timeoutMs?: number;
+      signal?: AbortSignal;
     },
   ): Promise<ApiResponse<T>> {
     await this.ensureFreshTokenIfExpiring(endpoint);
     const tokenSnapshot = this.inMemoryToken;
+    const defaultTimeout = endpoint.includes("/auth/")
+      ? AUTH_REQUEST_TIMEOUT_MS
+      : DEFAULT_REQUEST_TIMEOUT_MS;
+    const timeoutMs = options?.timeoutMs ?? defaultTimeout;
+    const baseInit = buildInit();
+    const bounded = createBoundedAbortSignal(
+      timeoutMs,
+      options?.signal ?? (baseInit.signal as AbortSignal | undefined),
+    );
 
     try {
-      const response = await fetch(`${API_BASE_URL}${endpoint}`, buildInit());
+      const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+        ...baseInit,
+        signal: bounded.signal,
+      });
 
       let data: ParsedResponseBody = {};
       try {
@@ -539,20 +649,35 @@ class ApiClient {
         ...(data as Record<string, unknown>),
       } as ApiResponse<T>;
     } catch (err: unknown) {
-      this.dispatchWindowEvent("nueways:network-offline", {
-        statusCode: 0,
-        error: err,
-        endpoint,
-      });
+      const timedOut = bounded.didTimeout();
+      const externallyAborted = bounded.wasExternallyAborted();
+      if (!externallyAborted) {
+        this.dispatchWindowEvent("nueways:network-offline", {
+          statusCode: timedOut ? 408 : 0,
+          error: err,
+          endpoint,
+        });
+      }
+      if (timedOut) {
+        return {
+          success: false,
+          statusCode: 408,
+          error: "RequestTimeout",
+          message:
+            "Server response timed out. Please check your connection and retry.",
+        };
+      }
       return {
         success: false,
         statusCode: 0,
-        error: "Network Error",
+        error: externallyAborted ? "RequestAborted" : "Network Error",
         message:
           err instanceof Error
             ? err.message
             : "Unable to connect to Nueways backend server.",
       };
+    } finally {
+      bounded.cleanup();
     }
   }
 
@@ -586,7 +711,7 @@ class ApiClient {
 
   async get<T>(
     endpoint: string,
-    options?: { cacheTtlMs?: number; signal?: AbortSignal },
+    options?: { cacheTtlMs?: number; signal?: AbortSignal; timeoutMs?: number },
   ): Promise<ApiResponse<T>> {
     const authScope = this.resolveCurrentToken() || "cookie";
     const requestKey = `${authScope}::${endpoint}`;
@@ -605,12 +730,18 @@ class ApiClient {
       }
     }
 
-    const requestPromise = this.performRequestWithRetry<T>(endpoint, () => ({
-      method: "GET",
-      headers: this.getHeaders(false),
-      credentials: "include",
-      ...(options?.signal ? { signal: options.signal } : {}),
-    })).then((result) => {
+    const requestPromise = this.performRequestWithRetry<T>(
+      endpoint,
+      () => ({
+        method: "GET",
+        headers: this.getHeaders(false),
+        credentials: "include",
+      }),
+      {
+        signal: options?.signal,
+        timeoutMs: options?.timeoutMs,
+      },
+    ).then((result) => {
       if (result.success && options?.cacheTtlMs && options.cacheTtlMs > 0) {
         this.shortCache.set(requestKey, {
           expiresAt: Date.now() + options.cacheTtlMs,
@@ -638,13 +769,21 @@ class ApiClient {
   async post<T, B = unknown>(
     endpoint: string,
     body: B,
+    options?: { signal?: AbortSignal; timeoutMs?: number },
   ): Promise<ApiResponse<T>> {
-    const res = await this.performRequestWithRetry<T>(endpoint, () => ({
-      method: "POST",
-      headers: this.getHeaders(true),
-      body: JSON.stringify(body),
-      credentials: "include",
-    }));
+    const res = await this.performRequestWithRetry<T>(
+      endpoint,
+      () => ({
+        method: "POST",
+        headers: this.getHeaders(true),
+        body: JSON.stringify(body),
+        credentials: "include",
+      }),
+      {
+        signal: options?.signal,
+        timeoutMs: options?.timeoutMs,
+      },
+    );
     if (res.success && !endpoint.includes("/auth/")) {
       this.shortCache.clear();
       this.inflightGets.clear();
@@ -656,12 +795,16 @@ class ApiClient {
     endpoint: string,
     formData: FormData,
   ): Promise<ApiResponse<T>> {
-    const res = await this.performRequestWithRetry<T>(endpoint, () => ({
-      method: "POST",
-      headers: this.getHeaders(false),
-      body: formData,
-      credentials: "include",
-    }));
+    const res = await this.performRequestWithRetry<T>(
+      endpoint,
+      () => ({
+        method: "POST",
+        headers: this.getHeaders(false),
+        body: formData,
+        credentials: "include",
+      }),
+      { timeoutMs: UPLOAD_REQUEST_TIMEOUT_MS },
+    );
     if (res.success) {
       this.shortCache.clear();
       this.inflightGets.clear();
