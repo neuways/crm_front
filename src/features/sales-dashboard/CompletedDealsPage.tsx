@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import {
   CheckCircle2,
   Search,
@@ -15,6 +15,9 @@ import {
 } from "lucide-react";
 import { Card } from "../../components/ui/Card.js";
 import { Button } from "../../components/ui/Button.js";
+import { BackButton } from "../../components/ui/BackButton.js";
+import { useAuth } from "../../context/AuthContext.js";
+import { useSmartNavigation } from "../../context/NavigationHistoryContext.js";
 import { enquiryService } from "../../services/enquiry.service.js";
 import { IEnquiry, IDealDone, PaginationMeta } from "../../types/enquiry.types.js";
 import { LeadHierarchyDisplay } from "../../components/ui/LeadHierarchyDisplay.js";
@@ -43,16 +46,29 @@ function formatCompletedDealDate(deal: IEnquiry, dealInfo: Partial<IDealDone>): 
 
 export const CompletedDealsPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { user } = useAuth();
+  const { getViewState, saveViewState } = useSmartNavigation();
+  const viewStateKey = `completed-deals:${location.pathname}`;
+  const restoredState = getViewState<{ page?: number; searchQuery?: string }>(viewStateKey);
+  const dealDetailBasePath =
+    user?.role === "ADMIN"
+      ? "/admin/completed-deals"
+      : user?.role === "MANAGER"
+      ? "/manager/completed-deals"
+      : user?.role === "TEAM_LEADER"
+      ? "/team-leader/completed-deals"
+      : "/sales/completed-deals";
 
   const [deals, setDeals] = useState<IEnquiry[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
     total: 0,
-    page: 1,
+    page: Math.max(1, Number(restoredState?.page) || 1),
     limit: 10,
     totalPages: 1,
     hasMore: false,
   });
-  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState<string>(restoredState?.searchQuery || "");
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -93,8 +109,12 @@ export const CompletedDealsPage: React.FC = () => {
   }, [searchQuery]);
 
   useEffect(() => {
-    fetchDeals(1);
+    fetchDeals(Math.max(1, Number(restoredState?.page) || 1), restoredState?.searchQuery || "");
   }, []);
+
+  useEffect(() => {
+    saveViewState(viewStateKey, { page: pagination.page, searchQuery });
+  }, [saveViewState, viewStateKey, pagination.page, searchQuery]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,6 +128,7 @@ export const CompletedDealsPage: React.FC = () => {
        * ------------------------------------------------------------- */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2">
         <div>
+          <BackButton className="mb-2" />
           <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-brand-primary uppercase mb-1">
             <span>Neuways CRM</span>
             <span className="text-slate-300">/</span>
@@ -146,7 +167,7 @@ export const CompletedDealsPage: React.FC = () => {
             />
           </form>
 
-          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 w-full sm:w-auto">
+          <div className="flex items-center gap-2.5 w-full sm:w-auto">
             {/* Refresh Action */}
             <Button
               size="sm"
@@ -157,16 +178,6 @@ export const CompletedDealsPage: React.FC = () => {
               className="min-h-[40px] w-full sm:w-auto justify-center"
             >
               Refresh
-            </Button>
-
-            {/* Back to Dashboard */}
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => navigate('/sales/dashboard')}
-              className="min-h-[40px] w-full sm:w-auto justify-center"
-            >
-              Sales Dashboard
             </Button>
           </div>
         </div>
@@ -319,7 +330,7 @@ export const CompletedDealsPage: React.FC = () => {
                       size="sm"
                       variant="outline"
                       icon={<Eye className="w-3.5 h-3.5" />}
-                      onClick={() => navigate(`/sales/completed-deals/${dealRecordId}`)}
+                      onClick={() => navigate(`${dealDetailBasePath}/${dealRecordId}`)}
                       className="w-full min-h-[40px] justify-center hover:bg-blue-50 hover:border-brand-primary hover:text-brand-primary"
                     >
                       View Details
@@ -487,7 +498,7 @@ export const CompletedDealsPage: React.FC = () => {
                           size="sm"
                           variant="outline"
                           icon={<Eye className="w-3.5 h-3.5 text-brand-primary" />}
-                          onClick={() => navigate(`/sales/completed-deals/${deal._id || (deal as any).id}`)}
+                          onClick={() => navigate(`${dealDetailBasePath}/${deal._id || (deal as any).id}`)}
                           className="hover:bg-blue-50 hover:border-brand-primary hover:text-brand-primary"
                         >
                           View Details

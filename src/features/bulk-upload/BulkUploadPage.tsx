@@ -28,6 +28,7 @@ import {
   FileWarning
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.js';
+import { BackButton } from '../../components/ui/BackButton.js';
 import { bulkImportClientService } from '../../services/bulk-import.service.js';
 import { userService } from '../../services/user.service.js';
 import { enquiryService } from '../../services/enquiry.service.js';
@@ -556,6 +557,9 @@ export const BulkUploadPage: React.FC = () => {
 
   return (
     <div className="space-y-6 w-full max-w-7xl min-w-0 overflow-x-hidden mx-auto pb-16">
+      <div>
+        <BackButton />
+      </div>
       {/* ========================================================================= */}
       {/* 1. HEADER BANNER & ACTIONS                                                */}
       {/* ========================================================================= */}

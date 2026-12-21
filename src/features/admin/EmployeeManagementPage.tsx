@@ -17,6 +17,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button.js';
+import { BackButton } from '../../components/ui/BackButton.js';
 import { Card } from '../../components/ui/Card.js';
 import { MetricCard } from '../../components/ui/MetricCard.js';
 import { StatusBadge } from '../../components/ui/StatusBadge.js';
@@ -28,6 +29,7 @@ import { EditEmployeeModal } from './components/EditEmployeeModal.js';
 import { EmployeeProfile } from '../../types/user.types.js';
 import { userService } from '../../services/user.service.js';
 import { useAuth } from '../../context/AuthContext.js';
+import { useSmartNavigation } from '../../context/NavigationHistoryContext.js';
 
 const parseRoleFilterParam = (
   value: string | null,
@@ -52,12 +54,14 @@ export const EmployeeManagementPage: React.FC = () => {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user: currentUser } = useAuth();
+  const { getViewState, saveViewState } = useSmartNavigation();
+  const restoredEmpState = getViewState<{ searchQuery?: string }>('employee-management');
   const [employees, setEmployees] = useState<EmployeeProfile[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Filters & Search
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(restoredEmpState?.searchQuery || '');
   const [roleFilter, setRoleFilter] = useState<'ALL' | 'ADMIN' | 'MANAGER' | 'TEAM_LEADER' | 'SALES'>(() =>
     parseRoleFilterParam(searchParams.get('role'))
   );
@@ -69,6 +73,10 @@ export const EmployeeManagementPage: React.FC = () => {
     setRoleFilter(parseRoleFilterParam(searchParams.get('role')));
     setStatusFilter(parseStatusFilterParam(searchParams.get('status')));
   }, [searchParams]);
+
+  useEffect(() => {
+    saveViewState('employee-management', { searchQuery });
+  }, [saveViewState, searchQuery]);
 
   // Modals
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -258,6 +266,7 @@ export const EmployeeManagementPage: React.FC = () => {
       {/* Top Banner & Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-edge">
         <div>
+          <BackButton className="mb-2" />
           <div className="flex items-center gap-2 text-xs font-semibold text-content-muted mb-1">
             <span>Administration</span>
             <span className="text-edge">/</span>

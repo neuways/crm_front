@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useOutletContext, useNavigate } from 'react-router-dom';
+import { useOutletContext, useNavigate, useLocation } from 'react-router-dom';
 import {
   Copy,
   Search,
@@ -22,6 +22,8 @@ import { UserProfile } from '../../types/auth.types.js';
 import { enquiryService } from '../../services/enquiry.service.js';
 import { DuplicateLeadSummary, DuplicateListingCategory, DuplicateRecordItem } from '../../types/enquiry.types.js';
 import { Button } from '../../components/ui/Button.js';
+import { BackButton } from '../../components/ui/BackButton.js';
+import { useSmartNavigation } from '../../context/NavigationHistoryContext.js';
 import { LeadHierarchyDisplay } from '../../components/ui/LeadHierarchyDisplay.js';
 import {
   escapeHtml,
@@ -55,6 +57,16 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
   const outlet = useOutletContext<OutletContextType | null>();
   const currentUser = propUser || outlet?.currentUser;
   const navigate = useNavigate();
+  const location = useLocation();
+  const { getViewState, saveViewState } = useSmartNavigation();
+  const dupStateKey = `duplicate-data:${isEmbedded ? 'embedded' : location.pathname}`;
+  const restoredDup = getViewState<{
+    activeCategory?: DuplicateListingCategory;
+    page?: number;
+    searchTerm?: string;
+    matchReason?: string;
+    sourceFilter?: 'MANUAL' | 'BULK' | 'ALL';
+  }>(dupStateKey);
 
   const [reopeningId, setReopeningId] = useState<string | null>(null);
   const reopenLock = useRef(false);
@@ -68,25 +80,41 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
     activeConflict: number;
     total: number;
   }>({ pending: 0, reopened: 0, dnc: 0, activeConflict: 0, total: 0 });
-  const [activeCategory, setActiveCategory] = useState<DuplicateListingCategory>('PENDING');
+  const [activeCategory, setActiveCategory] = useState<DuplicateListingCategory>(
+    () => restoredDup?.activeCategory || 'PENDING'
+  );
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [page, setPage] = useState<number>(1);
+  const [page, setPage] = useState<number>(() => Math.max(1, Number(restoredDup?.page) || 1));
   const [totalPages, setTotalPages] = useState<number>(1);
-  const [searchTerm, setSearchTerm] = useState<string>('');
-  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
-  const [matchReason, setMatchReason] = useState<string>('ALL');
-  const [sourceFilter, setSourceFilter] = useState<'MANUAL' | 'BULK' | 'ALL'>('MANUAL');
+  const [searchTerm, setSearchTerm] = useState<string>(() => restoredDup?.searchTerm || '');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>(() => restoredDup?.searchTerm || '');
+  const [matchReason, setMatchReason] = useState<string>(() => restoredDup?.matchReason || 'ALL');
+  const [sourceFilter, setSourceFilter] = useState<'MANUAL' | 'BULK' | 'ALL'>(
+    () => restoredDup?.sourceFilter || 'MANUAL'
+  );
 
-  // Debounce search term
+  // Persist Duplicate Data tab, filters, search, and page for Back restoration
   useEffect(() => {
+    saveViewState(dupStateKey, {
+      activeCategory,
+      page,
+      searchTerm,
+      matchReason,
+      sourceFilter,
+    });
+  }, [saveViewState, dupStateKey, activeCategory, page, searchTerm, matchReason, sourceFilter]);
+
+  // Debounce search term (reset page only when search actually changes)
+  useEffect(() => {
+    if (searchTerm === debouncedSearch) return;
     const timer = setTimeout(() => {
       setDebouncedSearch(searchTerm);
       setPage(1);
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchTerm]);
+  }, [searchTerm, debouncedSearch]);
 
   const fetchDuplicates = useCallback(async (targetPage = 1) => {
     try {
@@ -492,6 +520,7 @@ export const DuplicateDataPage: React.FC<DuplicateDataPageProps> = ({
       {!isEmbedded && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
           <div>
+            <BackButton className="mb-2" />
             <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-brand-primary uppercase mb-1">
               <span>Neuways CRM</span>
               <span className="text-slate-300">/</span>

@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
-  ArrowLeft,
   PhoneCall,
   MessageSquare,
   Mail,
@@ -25,6 +24,7 @@ import {
   MessageCircle,
 } from "lucide-react";
 import { Button } from "../../components/ui/Button.js";
+import { BackButton } from "../../components/ui/BackButton.js";
 import { BudgetAmountInput } from "../../components/ui/BudgetAmountInput.js";
 import {
   formatBudgetINR,
@@ -742,14 +742,7 @@ export const LeadWorkflowPage: React.FC = () => {
               Access or Loading Error
             </h2>
             <p className="text-sm text-red-700 leading-relaxed mb-4">{error}</p>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => navigate("/sales/dashboard")}
-            >
-              <ArrowLeft className="w-4 h-4 mr-1.5" />
-              Back to Leads Dashboard
-            </Button>
+            <BackButton />
           </div>
         </div>
       </div>
@@ -963,22 +956,6 @@ export const LeadWorkflowPage: React.FC = () => {
       : lead.assignedToName ||
         (lead.assignedTo ? "Assigned Sales Agent" : "Unassigned");
 
-  const dashboardRoute =
-    user?.role === "TEAM_LEADER"
-      ? "/team-leader/dashboard"
-      : user?.role === "MANAGER"
-        ? "/manager/dashboard"
-        : user?.role === "ADMIN"
-          ? "/admin/dashboard"
-          : "/sales/dashboard";
-  const dashboardBackLabel =
-    user?.role === "TEAM_LEADER"
-      ? "Back to Team Leader Dashboard"
-      : user?.role === "MANAGER"
-        ? "Back to Manager Dashboard"
-        : user?.role === "ADMIN"
-          ? "Back to Admin Dashboard"
-          : "Back to Sales Dashboard";
   const inlineFollowUpLead = mapEnquiryToNewLeadItem(lead, 0);
 
   return (
@@ -988,14 +965,7 @@ export const LeadWorkflowPage: React.FC = () => {
        * --------------------------------------------------------------------- */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 pb-2 border-b border-edge">
         <div className="min-w-0">
-          <button
-            type="button"
-            onClick={() => navigate(dashboardRoute)}
-            className="inline-flex items-center gap-1.5 min-h-[40px] text-xs font-semibold text-brand-primary hover:text-brand-hover mb-1 transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-            <span>{dashboardBackLabel}</span>
-          </button>
+          <BackButton className="mb-2" />
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5 min-w-0">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-content-primary tracking-tight break-words min-w-0 max-w-full">
               {lead.name}

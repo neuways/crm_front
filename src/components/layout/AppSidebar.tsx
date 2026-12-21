@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { NavLink, Link } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
   Filter,
@@ -403,6 +404,11 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     return "/sales/dashboard";
   };
 
+  const location = useLocation();
+  const homeRoute = getHomeRoute();
+  const isOnHomeRoute =
+    location.pathname.replace(/\/+$/, "") === homeRoute.replace(/\/+$/, "");
+
   const roleSubtitle =
     currentUser.role === "ADMIN"
       ? "Administration"
@@ -433,8 +439,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           <div className="h-16 px-3.5 border-b border-edge flex items-center justify-between">
             <Link
               to={getHomeRoute()}
+              replace={isOnHomeRoute}
               onClick={onCloseMobile}
-              className="flex items-center gap-3 px-2 py-1.5 rounded-xl hover:bg-surface-subtle/80 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand-primary flex-1 min-w-0 select-none group cursor-pointer"
+              className="flex items-center gap-3 px-2 py-1.5 rounded-xl hover:bg-surface-subtle/80 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary flex-1 min-w-0 select-none group cursor-pointer"
               aria-label={`Neuways CRM - ${roleSubtitle} Home`}
             >
               <img

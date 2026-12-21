@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  ArrowLeft,
   UserPlus,
   Eye,
   EyeOff,
@@ -17,6 +16,7 @@ import {
 } from "lucide-react";
 import { Button } from "../../components/ui/Button.js";
 import { Card } from "../../components/ui/Card.js";
+import { BackButton } from "../../components/ui/BackButton.js";
 import {
   CreateEmployeeInput,
   EmployeeProfile,
@@ -225,16 +225,7 @@ export const AddEmployeePage: React.FC = () => {
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          icon={<ArrowLeft className="h-3.5 w-3.5" />}
-          onClick={handleFinishAndReturn}
-          className="min-h-[40px] w-full sm:w-auto justify-center"
-        >
-          Back to Employees
-        </Button>
+        <BackButton fallbackPath="/admin/employees" className="min-h-[40px]" />
       </div>
 
       {/* Main Content Area */}

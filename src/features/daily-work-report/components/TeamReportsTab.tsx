@@ -23,6 +23,7 @@ import { LoadingState } from '../../../components/ui/LoadingState.js';
 import { ErrorState } from '../../../components/ui/ErrorState.js';
 import { EmptyState } from '../../../components/ui/EmptyState.js';
 import { dailyWorkReportService } from '../../../services/daily-work-report.service.js';
+import { useSmartNavigation } from '../../../context/NavigationHistoryContext.js';
 import type {
   DailyWorkReportPreset,
   DailyWorkReportView,
@@ -77,19 +78,58 @@ export const TeamReportsTab: React.FC<TeamReportsTabProps> = ({
   refreshToken = 0,
 }) => {
   const todayIst = getTodayIstDateKey();
+  const { getViewState, saveViewState } = useSmartNavigation();
+  const dwrTeamStateKey = 'dwr-team-reports';
+  const restored = getViewState<{
+    preset?: DailyWorkReportPreset;
+    startDate?: string;
+    endDate?: string;
+    searchInput?: string;
+    roleFilter?: string;
+    managerFilter?: string;
+    teamLeaderFilter?: string;
+    statusFilter?: string;
+    page?: number;
+  }>(dwrTeamStateKey);
 
   const [preset, setPreset] = useState<DailyWorkReportPreset>(() =>
-    initialDate && initialDate !== todayIst ? 'custom' : 'today',
+    initialDate && initialDate !== todayIst ? 'custom' : restored?.preset || 'today',
   );
-  const [startDate, setStartDate] = useState<string>(initialDate || todayIst);
-  const [endDate, setEndDate] = useState<string>(initialDate || todayIst);
-  const [searchInput, setSearchInput] = useState<string>('');
-  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
-  const [roleFilter, setRoleFilter] = useState<string>('ALL');
-  const [managerFilter, setManagerFilter] = useState<string>('ALL');
-  const [teamLeaderFilter, setTeamLeaderFilter] = useState<string>('ALL');
-  const [statusFilter, setStatusFilter] = useState<string>('ALL');
-  const [page, setPage] = useState<number>(1);
+  const [startDate, setStartDate] = useState<string>(initialDate || restored?.startDate || todayIst);
+  const [endDate, setEndDate] = useState<string>(initialDate || restored?.endDate || todayIst);
+  const [searchInput, setSearchInput] = useState<string>(restored?.searchInput || '');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>((restored?.searchInput || '').trim());
+  const [roleFilter, setRoleFilter] = useState<string>(restored?.roleFilter || 'ALL');
+  const [managerFilter, setManagerFilter] = useState<string>(restored?.managerFilter || 'ALL');
+  const [teamLeaderFilter, setTeamLeaderFilter] = useState<string>(restored?.teamLeaderFilter || 'ALL');
+  const [statusFilter, setStatusFilter] = useState<string>(restored?.statusFilter || 'ALL');
+  const [page, setPage] = useState<number>(() => Math.max(1, Number(restored?.page) || 1));
+
+  useEffect(() => {
+    saveViewState(dwrTeamStateKey, {
+      preset,
+      startDate,
+      endDate,
+      searchInput,
+      roleFilter,
+      managerFilter,
+      teamLeaderFilter,
+      statusFilter,
+      page,
+    });
+  }, [
+    saveViewState,
+    dwrTeamStateKey,
+    preset,
+    startDate,
+    endDate,
+    searchInput,
+    roleFilter,
+    managerFilter,
+    teamLeaderFilter,
+    statusFilter,
+    page,
+  ]);
 
   const [data, setData] = useState<TeamReportsListResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);

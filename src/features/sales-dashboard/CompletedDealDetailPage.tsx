@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import {
-  ArrowLeft,
   CheckCircle2,
   Phone,
   Mail,
@@ -18,6 +17,7 @@ import {
   Lock,
 } from "lucide-react";
 import { Button } from "../../components/ui/Button.js";
+import { BackButton } from "../../components/ui/BackButton.js";
 import { formatBudgetRangeINR } from "../../utils/budgetFormatter.js";
 import { enquiryService } from "../../services/enquiry.service.js";
 import { IEnquiry, IDealDone, formatLeadSourceLabel } from "../../types/enquiry.types.js";
@@ -25,7 +25,6 @@ import { resolveLeadHierarchyDisplay } from "../../utils/leadHierarchy.js";
 
 export const CompletedDealDetailPage: React.FC = () => {
   const { dealId } = useParams<{ dealId: string }>();
-  const navigate = useNavigate();
 
   const [deal, setDeal] = useState<IEnquiry | null>(null);
   const [activities, setActivities] = useState<any[]>([]);
@@ -86,9 +85,7 @@ export const CompletedDealDetailPage: React.FC = () => {
           {error || "The requested deal record could not be found or you are not authorized to view it."}
         </p>
         <div className="pt-2 flex flex-wrap justify-center gap-3">
-          <Button variant="outline" size="sm" className="min-h-[40px]" onClick={() => navigate("/sales/completed-deals")}>
-            Back to Completed Deals
-          </Button>
+          <BackButton className="min-h-[40px]" />
           <Button variant="primary" size="sm" className="min-h-[40px]" onClick={loadDealDetails}>
             Try Again
           </Button>
@@ -119,14 +116,7 @@ export const CompletedDealDetailPage: React.FC = () => {
        * ------------------------------------------------------------- */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-edge">
         <div className="min-w-0">
-          <button
-            type="button"
-            onClick={() => navigate("/sales/completed-deals")}
-            className="inline-flex items-center gap-1.5 min-h-[40px] -ml-1 px-1 text-xs font-semibold text-content-muted hover:text-brand-primary mb-1 transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Completed Deals</span>
-          </button>
+          <BackButton className="mb-2" />
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-content-primary tracking-tight break-words">
               {deal.name}
@@ -141,7 +131,7 @@ export const CompletedDealDetailPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
+        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
           <Button
             size="sm"
             variant="outline"
@@ -150,14 +140,6 @@ export const CompletedDealDetailPage: React.FC = () => {
             className="min-h-[40px] w-full sm:w-auto justify-center"
           >
             Refresh
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => navigate("/sales/dashboard")}
-            className="min-h-[40px] w-full sm:w-auto justify-center"
-          >
-            Sales Dashboard
           </Button>
         </div>
       </div>

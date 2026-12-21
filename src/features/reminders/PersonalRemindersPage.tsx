@@ -13,6 +13,8 @@ import {
   XCircle
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button.js';
+import { BackButton } from '../../components/ui/BackButton.js';
+import { useSmartNavigation } from '../../context/NavigationHistoryContext.js';
 import { api } from '../../services/api.js';
 import {
   CreatePersonalReminderInput,
@@ -100,13 +102,26 @@ const STATUS_STYLES: Record<PersonalReminderStatus, string> = {
 
 export const PersonalRemindersPage: React.FC = () => {
   const { user } = useAuth();
+  const { getViewState, saveViewState } = useSmartNavigation();
+  const restored = getViewState<{
+    statusFilter?: PersonalReminderStatus | 'ALL';
+    search?: string;
+    page?: number;
+  }>('personal-reminders');
   const [reminders, setReminders] = useState<PersonalReminderItem[]>([]);
   const [pendingCount, setPendingCount] = useState(0);
-  const [statusFilter, setStatusFilter] = useState<PersonalReminderStatus | 'ALL'>('PENDING');
-  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<PersonalReminderStatus | 'ALL'>(
+    () => restored?.statusFilter || 'PENDING'
+  );
+  const [search, setSearch] = useState(() => restored?.search || '');
   const [isLoading, setIsLoading] = useState(true);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(() => Math.max(1, Number(restored?.page) || 1));
   const [totalPages, setTotalPages] = useState(1);
+  const prevStatusFilterRef = React.useRef(statusFilter);
+
+  useEffect(() => {
+    saveViewState('personal-reminders', { statusFilter, search, page });
+  }, [saveViewState, statusFilter, search, page]);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -146,7 +161,9 @@ export const PersonalRemindersPage: React.FC = () => {
   );
 
   useEffect(() => {
-    void fetchReminders(1);
+    const changed = prevStatusFilterRef.current !== statusFilter;
+    prevStatusFilterRef.current = statusFilter;
+    void fetchReminders(changed ? 1 : page);
   }, [statusFilter]);
 
   useEffect(() => {
@@ -268,6 +285,7 @@ export const PersonalRemindersPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
+          <BackButton className="mb-2" />
           <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-brand-primary uppercase mb-1">
             <span>Neuways CRM</span>
             <span className="text-slate-300">/</span>

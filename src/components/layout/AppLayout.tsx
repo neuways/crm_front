@@ -10,6 +10,7 @@ import { ChangePasswordModal } from "../auth/ChangePasswordModal.js";
 import { NetworkRecoveryBanner } from "./NetworkRecoveryBanner.js";
 import { PushOnboardingBanner } from "../notifications/PushOnboardingBanner.js";
 import { notificationService } from "../../services/notification.service.js";
+import { clearAllNavigationData } from "../../utils/navigationHistory.js";
 
 export const AppLayout: React.FC = () => {
   const { user, logout } = useAuth();
@@ -34,6 +35,7 @@ export const AppLayout: React.FC = () => {
 
   const handleConfirmLogout = () => {
     setIsLogoutModalOpen(false);
+    clearAllNavigationData(user?.id);
     logout();
     navigate("/login", { replace: true });
   };

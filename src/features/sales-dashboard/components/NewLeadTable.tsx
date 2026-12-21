@@ -25,6 +25,7 @@ import {
   TableFilterState,
 } from "../utils/dashboardFilters.js";
 import { AuthContext } from "../../../context/AuthContext.js";
+import { loadPageViewState, savePageViewState } from "../../../utils/navigationHistory.js";
 import { downloadNewLeadsCsv } from "../../../utils/leadCsvExport.js";
 import { isLeadAssignmentLockedForSupervisor } from "../../../utils/leadAssignment.js";
 import { LeadHierarchyDisplay } from "../../../components/ui/LeadHierarchyDisplay.js";
@@ -72,6 +73,7 @@ export interface NewLeadTableProps {
   onExport?: (filters: TableFilterState) => void | Promise<void>;
   isExporting?: boolean;
   serverPagination?: NewLeadServerPagination;
+  statePersistenceKey?: string;
 }
 
 export const NewLeadTable: React.FC<NewLeadTableProps> = ({
@@ -97,8 +99,23 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
   onExport,
   isExporting = false,
   serverPagination,
+  statePersistenceKey,
 }) => {
   const auth = useContext(AuthContext);
+  const currentUserId = auth?.user?.id ?? null;
+  const restoredTableState = statePersistenceKey
+    ? loadPageViewState<{
+        currentPage?: number;
+        isFilterPanelOpen?: boolean;
+        stageFilter?: string;
+        statusFilter?: string;
+        agentFilter?: string;
+        projectFilter?: string;
+        sourceFilter?: string;
+        followUpFilter?: string;
+        outcomeFilter?: string;
+      }>(currentUserId, statePersistenceKey)
+    : null;
   const isSalesUser = hideAgentFilter ?? auth?.user?.role === "SALES";
   const isTeamLeader = auth?.user?.role === "TEAM_LEADER";
   const isSupervisor = auth?.user?.role === "MANAGER" || isTeamLeader;
@@ -112,30 +129,51 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
   const hasRowActions = Boolean(onFollowUpClick || canAssignLeads);
   const handleLeadOpen = onLeadClick || onFollowUpClick;
 
-  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [currentPage, setCurrentPage] = useState<number>(() =>
+    Math.max(1, Number(restoredTableState?.currentPage) || 1),
+  );
   const [isFilterPanelOpen, setIsFilterPanelOpen] = useState<boolean>(
     Boolean(
-      (initialStageFilter && initialStageFilter !== "ALL") ||
-      (showProjectFilter &&
-        initialProjectFilter &&
-        initialProjectFilter !== "ALL"),
+      restoredTableState?.isFilterPanelOpen ||
+        (initialStageFilter && initialStageFilter !== "ALL") ||
+        (showProjectFilter &&
+          initialProjectFilter &&
+          initialProjectFilter !== "ALL"),
     ),
   );
 
   // Table filter criteria state
   const [stageFilter, setStageFilter] = useState<string>(
-    initialStageFilter || "ALL",
+    initialStageFilter && initialStageFilter !== "ALL"
+      ? initialStageFilter
+      : restoredTableState?.stageFilter || initialStageFilter || "ALL",
   );
-  const [statusFilter, setStatusFilter] = useState<string>("ALL");
-  const [agentFilter, setAgentFilter] = useState<string>("ALL");
+  const [statusFilter, setStatusFilter] = useState<string>(
+    restoredTableState?.statusFilter || "ALL",
+  );
+  const [agentFilter, setAgentFilter] = useState<string>(
+    restoredTableState?.agentFilter || "ALL",
+  );
   const [projectFilter, setProjectFilter] = useState<string>(
-    initialProjectFilter || "ALL",
+    initialProjectFilter && initialProjectFilter !== "ALL"
+      ? initialProjectFilter
+      : restoredTableState?.projectFilter || initialProjectFilter || "ALL",
   );
-  const [sourceFilter, setSourceFilter] = useState<string>("ALL");
-  const [followUpFilter, setFollowUpFilter] = useState<string>("ALL");
-  const [outcomeFilter, setOutcomeFilter] = useState<string>("ALL");
+  const [sourceFilter, setSourceFilter] = useState<string>(
+    restoredTableState?.sourceFilter || "ALL",
+  );
+  const [followUpFilter, setFollowUpFilter] = useState<string>(
+    restoredTableState?.followUpFilter || "ALL",
+  );
+  const [outcomeFilter, setOutcomeFilter] = useState<string>(
+    restoredTableState?.outcomeFilter || "ALL",
+  );
+  const prevInitialStageRef = React.useRef<string | undefined>(initialStageFilter);
+  const prevInitialProjectRef = React.useRef<string | undefined>(initialProjectFilter);
 
   useEffect(() => {
+    if (prevInitialStageRef.current === initialStageFilter) return;
+    prevInitialStageRef.current = initialStageFilter;
     if (initialStageFilter) {
       setStageFilter(initialStageFilter);
       setCurrentPage(1);
@@ -146,6 +184,8 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
   }, [initialStageFilter]);
 
   useEffect(() => {
+    if (prevInitialProjectRef.current === initialProjectFilter) return;
+    prevInitialProjectRef.current = initialProjectFilter;
     if (initialProjectFilter) {
       setProjectFilter(initialProjectFilter);
       setCurrentPage(1);
@@ -283,9 +323,33 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
     isSalesUser,
   ]);
 
-  // Reset page to 1 whenever filters or source leads change
+  const prevFilterSnapshotRef = React.useRef<string>(
+    JSON.stringify({
+      stageFilter,
+      statusFilter,
+      agentFilter,
+      projectFilter,
+      sourceFilter,
+      followUpFilter,
+      outcomeFilter,
+    }),
+  );
+
+  // Reset page to 1 only when active filter criteria actually change (preserves page on restore & refresh)
   useEffect(() => {
-    setCurrentPage(1);
+    const nextSnapshot = JSON.stringify({
+      stageFilter,
+      statusFilter,
+      agentFilter,
+      projectFilter,
+      sourceFilter,
+      followUpFilter,
+      outcomeFilter,
+    });
+    if (prevFilterSnapshotRef.current !== nextSnapshot) {
+      prevFilterSnapshotRef.current = nextSnapshot;
+      setCurrentPage(1);
+    }
   }, [
     stageFilter,
     statusFilter,
@@ -294,7 +358,34 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
     sourceFilter,
     followUpFilter,
     outcomeFilter,
-    leads,
+  ]);
+
+  // Persist table filter and pagination state when enabled
+  useEffect(() => {
+    if (!statePersistenceKey || !currentUserId) return;
+    savePageViewState(currentUserId, statePersistenceKey, {
+      currentPage,
+      isFilterPanelOpen,
+      stageFilter,
+      statusFilter,
+      agentFilter,
+      projectFilter,
+      sourceFilter,
+      followUpFilter,
+      outcomeFilter,
+    });
+  }, [
+    statePersistenceKey,
+    currentUserId,
+    currentPage,
+    isFilterPanelOpen,
+    stageFilter,
+    statusFilter,
+    agentFilter,
+    projectFilter,
+    sourceFilter,
+    followUpFilter,
+    outcomeFilter,
   ]);
 
   // Pagination parameters (server-driven when serverPagination is provided, else local displayedLeads)

@@ -12,7 +12,9 @@ import {
   Calendar,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext.js";
+import { useSmartNavigation } from "../../context/NavigationHistoryContext.js";
 import { Button } from "../../components/ui/Button.js";
+import { BackButton } from "../../components/ui/BackButton.js";
 import { enquiryService } from "../../services/enquiry.service.js";
 import {
   ManagerPendingFollowUpsData,
@@ -72,18 +74,31 @@ function mapOverdueItemToQuickLogLead(
 export const ManagerPendingFollowUpsPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { getViewState, saveViewState } = useSmartNavigation();
   const isTeamLeader = user?.role === "TEAM_LEADER";
+  const viewStateKey = `manager-pending-followups:${isTeamLeader ? "tl" : "mgr"}`;
+  const restored = getViewState<{
+    page?: number;
+    selectedStageKey?: ManagerPendingStageKey | "";
+    searchInput?: string;
+    appliedSearch?: string;
+  }>(viewStateKey);
 
   const [data, setData] = useState<ManagerPendingFollowUpsData | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [page, setPage] = useState<number>(1);
+  const [page, setPage] = useState<number>(() => Math.max(1, Number(restored?.page) || 1));
   const [selectedStageKey, setSelectedStageKey] = useState<
     ManagerPendingStageKey | ""
-  >("");
-  const [searchInput, setSearchInput] = useState<string>("");
-  const [appliedSearch, setAppliedSearch] = useState<string>("");
+  >(() => restored?.selectedStageKey || "");
+  const [searchInput, setSearchInput] = useState<string>(() => restored?.searchInput || "");
+  const [appliedSearch, setAppliedSearch] = useState<string>(() => restored?.appliedSearch || "");
+  const prevMgrPendingFiltersRef = React.useRef({ selectedStageKey, appliedSearch });
+
+  useEffect(() => {
+    saveViewState(viewStateKey, { page, selectedStageKey, searchInput, appliedSearch });
+  }, [saveViewState, viewStateKey, page, selectedStageKey, searchInput, appliedSearch]);
 
   const [selectedFilter, setSelectedFilter] =
     useState<PendingStageFilterSelection | null>(null);
@@ -130,7 +145,11 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
   );
 
   useEffect(() => {
-    void loadPendingData(1, selectedStageKey, appliedSearch);
+    const filtersChanged =
+      prevMgrPendingFiltersRef.current.selectedStageKey !== selectedStageKey ||
+      prevMgrPendingFiltersRef.current.appliedSearch !== appliedSearch;
+    prevMgrPendingFiltersRef.current = { selectedStageKey, appliedSearch };
+    void loadPendingData(filtersChanged ? 1 : page, selectedStageKey, appliedSearch);
   }, [selectedStageKey, appliedSearch]);
 
   const handleOpenUpdateFollowUp = (item: ManagerPendingOverdueLeadItem) => {
@@ -166,6 +185,7 @@ export const ManagerPendingFollowUpsPage: React.FC = () => {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
         <div>
+          <BackButton className="mb-2" />
           <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-brand-primary uppercase mb-1">
             <span>Neuways CRM</span>
             <span className="text-slate-300">/</span>

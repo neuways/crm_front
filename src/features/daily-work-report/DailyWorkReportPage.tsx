@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ClipboardList, FileText, Users, History } from 'lucide-react';
+import { BackButton } from '../../components/ui/BackButton.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { MyReportTab } from './components/MyReportTab.js';
 import { TeamReportsTab } from './components/TeamReportsTab.js';
@@ -13,21 +14,25 @@ export const DailyWorkReportPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [refreshToken, setRefreshToken] = useState(0);
 
+  const isAdmin = user?.role === 'ADMIN';
+  const canViewMyReport = !isAdmin;
   const canViewTeamReports =
     user?.role === 'ADMIN' || user?.role === 'MANAGER' || user?.role === 'TEAM_LEADER';
+  const defaultTab: DailyWorkReportTabKey = isAdmin ? 'team' : 'my-report';
 
   const tabs = useMemo(() => {
     const list: Array<{
       key: DailyWorkReportTabKey;
       label: string;
       icon: React.ReactNode;
-    }> = [
-      {
+    }> = [];
+    if (canViewMyReport) {
+      list.push({
         key: 'my-report',
         label: 'My Report',
         icon: <FileText className="w-4 h-4" />,
-      },
-    ];
+      });
+    }
     if (canViewTeamReports) {
       list.push({
         key: 'team',
@@ -41,22 +46,32 @@ export const DailyWorkReportPage: React.FC = () => {
       icon: <History className="w-4 h-4" />,
     });
     return list;
-  }, [canViewTeamReports]);
+  }, [canViewMyReport, canViewTeamReports]);
 
   const rawTab = searchParams.get('tab');
   const activeTab: DailyWorkReportTabKey = useMemo(() => {
     if (rawTab === 'team' && canViewTeamReports) return 'team';
     if (rawTab === 'history') return 'history';
-    return 'my-report';
-  }, [rawTab, canViewTeamReports]);
+    if (rawTab === 'my-report' && canViewMyReport) return 'my-report';
+    return defaultTab;
+  }, [rawTab, canViewMyReport, canViewTeamReports, defaultTab]);
+
+  useEffect(() => {
+    if (!isAdmin || rawTab !== 'my-report') return;
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', 'team');
+    setSearchParams(next, { replace: true });
+  }, [isAdmin, rawTab, searchParams, setSearchParams]);
 
   const queryDate = searchParams.get('date') || undefined;
   const queryEmployeeId = searchParams.get('employeeId') || undefined;
 
   const setActiveTab = (nextTab: DailyWorkReportTabKey, extra?: Record<string, string | null>) => {
+    const resolvedTab: DailyWorkReportTabKey =
+      !canViewMyReport && nextTab === 'my-report' ? 'team' : nextTab;
     const next = new URLSearchParams(searchParams);
-    next.set('tab', nextTab);
-    if (nextTab !== 'team') {
+    next.set('tab', resolvedTab);
+    if (resolvedTab !== 'team') {
       next.delete('employeeId');
     }
     if (extra) {
@@ -73,6 +88,7 @@ export const DailyWorkReportPage: React.FC = () => {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1 min-w-0">
+          <BackButton className="mb-1" />
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-lg bg-brand-primary/10 text-brand-primary shrink-0">
               <ClipboardList className="w-5 h-5" />
@@ -117,7 +133,7 @@ export const DailyWorkReportPage: React.FC = () => {
       </div>
 
       {/* Tab Content */}
-      {activeTab === 'my-report' && (
+      {canViewMyReport && activeTab === 'my-report' && (
         <MyReportTab
           selectedDate={queryDate}
           onDateChange={(d) => setActiveTab('my-report', { date: d })}
@@ -136,7 +152,9 @@ export const DailyWorkReportPage: React.FC = () => {
       {activeTab === 'history' && (
         <ReportHistoryTab
           refreshToken={refreshToken}
-          onEditToday={() => setActiveTab('my-report', { date: null })}
+          onEditToday={
+            canViewMyReport ? () => setActiveTab('my-report', { date: null }) : undefined
+          }
         />
       )}
     </div>

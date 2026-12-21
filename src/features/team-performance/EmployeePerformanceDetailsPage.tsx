@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   User,
   Users,
   Shield,
@@ -11,8 +10,10 @@ import {
 } from 'lucide-react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.js';
+import { useSmartNavigation } from '../../context/NavigationHistoryContext.js';
 import { Card } from '../../components/ui/Card.js';
 import { Button } from '../../components/ui/Button.js';
+import { BackButton } from '../../components/ui/BackButton.js';
 import { StatusBadge } from '../../components/ui/StatusBadge.js';
 import { LoadingState } from '../../components/ui/LoadingState.js';
 import { ErrorState } from '../../components/ui/ErrorState.js';
@@ -47,6 +48,7 @@ export const EmployeePerformanceDetailsPage: React.FC<
   EmployeePerformanceDetailsPageProps
 > = ({ isSelfView = false }) => {
   const { user } = useAuth();
+  const { getViewState, saveViewState } = useSmartNavigation();
   const { employeeId: routeEmployeeId } = useParams<{ employeeId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -71,9 +73,13 @@ export const EmployeePerformanceDetailsPage: React.FC<
     ? `/${rolePrefix}/team-performance?${listQuery}`
     : `/${rolePrefix}/team-performance`;
 
-  const [drillSearchInput, setDrillSearchInput] = useState('');
-  const [drillSearch, setDrillSearch] = useState('');
-  const [drillStage, setDrillStage] = useState('ALL');
+  const drillStateKey = `emp-perf-details:${targetEmployeeId || 'self'}`;
+  const restoredDrillState = getViewState<{ search?: string; stage?: string }>(drillStateKey);
+
+  const [drillSearchInput, setDrillSearchInput] = useState(restoredDrillState?.search || '');
+  const [drillSearch, setDrillSearch] = useState(restoredDrillState?.search || '');
+  const [drillStage, setDrillStage] = useState(restoredDrillState?.stage || 'ALL');
+  const prevTargetEmpRef = useRef<string>(targetEmployeeId);
 
   const [details, setDetails] = useState<EmployeeDetailsResponse | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(true);
@@ -104,12 +110,19 @@ export const EmployeePerformanceDetailsPage: React.FC<
     [searchParams, setSearchParams]
   );
 
-  // Reset Section F local search/stage filters whenever the selected employee changes
+  // Reset Section F local search/stage filters only when switching to a different employee
   useEffect(() => {
-    setDrillSearchInput('');
-    setDrillSearch('');
-    setDrillStage('ALL');
-  }, [targetEmployeeId]);
+    if (prevTargetEmpRef.current === targetEmployeeId) return;
+    prevTargetEmpRef.current = targetEmployeeId;
+    const saved = getViewState<{ search?: string; stage?: string }>(`emp-perf-details:${targetEmployeeId || 'self'}`);
+    setDrillSearchInput(saved?.search || '');
+    setDrillSearch(saved?.search || '');
+    setDrillStage(saved?.stage || 'ALL');
+  }, [targetEmployeeId, getViewState]);
+
+  useEffect(() => {
+    saveViewState(drillStateKey, { search: drillSearch, stage: drillStage });
+  }, [drillStateKey, drillSearch, drillStage, saveViewState]);
 
   // Debounce drilldown search & reset to page 1 whenever query changes
   useEffect(() => {
@@ -270,16 +283,7 @@ export const EmployeePerformanceDetailsPage: React.FC<
   if (detailsError && !details) {
     return (
       <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-4">
-        {!isSelfView && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => navigate(backToTeamListPath)}
-            icon={<ArrowLeft className="w-3.5 h-3.5" />}
-          >
-            Back to Team Performance
-          </Button>
-        )}
+        <BackButton fallbackPath={isSelfView ? `/${rolePrefix}/dashboard` : backToTeamListPath} />
         <ErrorState
           title="Unable to access employee performance"
           message={detailsError}
@@ -301,17 +305,9 @@ export const EmployeePerformanceDetailsPage: React.FC<
       {/* Top Action Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          {!isSelfView && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => navigate(backToTeamListPath)}
-              icon={<ArrowLeft className="w-3.5 h-3.5" />}
-              className="shrink-0"
-            >
-              Team List
-            </Button>
-          )}
+          <BackButton
+            fallbackPath={isSelfView ? `/${rolePrefix}/dashboard` : backToTeamListPath}
+          />
           <div className="min-w-0">
             <h1 className="text-lg sm:text-xl font-extrabold text-content-primary truncate">
               {isSelfView ? 'My Performance & Lead Attribution' : `${details.employee.name} — Performance Details`}

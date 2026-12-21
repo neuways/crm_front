@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useOutletContext, useNavigate, useSearchParams } from 'react-router-dom';
+import { useOutletContext, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { Plus, RefreshCw, XCircle, Filter, FileSpreadsheet, Inbox, Copy, Users, Search, X, Briefcase } from 'lucide-react';
 import { UserProfile } from '../../types/auth.types.js';
 import { Button } from '../../components/ui/Button.js';
+import { BackButton } from '../../components/ui/BackButton.js';
+import { useSmartNavigation } from '../../context/NavigationHistoryContext.js';
 import { NewLeadTable } from '../sales-dashboard/components/NewLeadTable.js';
 import {
   RejectedLeadTable,
@@ -127,8 +129,34 @@ const mapAssignedEnquiryRow = (
 
 export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { getViewState, saveViewState } = useSmartNavigation();
   const { currentUser, onShowPlaceholderNotice } = useOutletContext<OutletContextType>();
+  const leadsStateKey = `leads-page:${location.pathname}`;
+  const restoredLeadsState = getViewState<{
+    assignedPage?: number;
+    assignedLimit?: number;
+    assignedManagerFilter?: string;
+    assignedAgentFilter?: string;
+    sortMode?: 'UPLOAD_ORDER' | 'RECENTLY_UPDATED';
+    dateFieldFilter?: 'createdAt' | 'updatedAt';
+    startDateFilter?: string;
+    endDateFilter?: string;
+    unassignedPage?: number;
+    unassignedLimit?: number;
+    unassignedSearch?: string;
+    unassignedReason?: string;
+    managerLeadsPage?: number;
+    managerLeadsLimit?: number;
+    managerLeadsSearch?: string;
+    managerLeadsStageFilter?: string;
+    managerLeadsProjectFilter?: string;
+    managerLeadsSortMode?: 'UPLOAD_ORDER' | 'RECENTLY_UPDATED';
+    managerLeadsDateFieldFilter?: 'createdAt' | 'updatedAt';
+    managerLeadsStartDateFilter?: string;
+    managerLeadsEndDateFilter?: string;
+  }>(leadsStateKey);
   const [isNewEnquiryModalOpen, setIsNewEnquiryModalOpen] = useState<boolean>(false);
 
   const isTeamLeaderRole = currentUser.role === 'TEAM_LEADER';
@@ -213,11 +241,11 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
   const [unassignedTotalCount, setUnassignedTotalCount] = useState<number>(0);
   const [unassignedFilteredTotal, setUnassignedFilteredTotal] = useState<number>(0);
   const [unassignedTotalPages, setUnassignedTotalPages] = useState<number>(1);
-  const [unassignedPage, setUnassignedPage] = useState<number>(1);
-  const [unassignedLimit, setUnassignedLimit] = useState<number>(10);
-  const [unassignedSearch, setUnassignedSearch] = useState<string>('');
-  const [debouncedUnassignedSearch, setDebouncedUnassignedSearch] = useState<string>('');
-  const [unassignedReason, setUnassignedReason] = useState<string>('ALL');
+  const [unassignedPage, setUnassignedPage] = useState<number>(() => Math.max(1, Number(restoredLeadsState?.unassignedPage) || 1));
+  const [unassignedLimit, setUnassignedLimit] = useState<number>(() => PAGE_SIZE_OPTIONS.includes(Number(restoredLeadsState?.unassignedLimit)) ? Number(restoredLeadsState?.unassignedLimit) : 10);
+  const [unassignedSearch, setUnassignedSearch] = useState<string>(() => restoredLeadsState?.unassignedSearch || '');
+  const [debouncedUnassignedSearch, setDebouncedUnassignedSearch] = useState<string>(() => (restoredLeadsState?.unassignedSearch || '').trim());
+  const [unassignedReason, setUnassignedReason] = useState<string>(() => restoredLeadsState?.unassignedReason || 'ALL');
   const unassignedFetchSeqRef = useRef<number>(0);
 
   // Assigned leads server-paginated state (Admin & Manager only)
@@ -227,14 +255,14 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
   const [assignedTotalCount, setAssignedTotalCount] = useState<number>(0);
   const [assignedFilteredTotal, setAssignedFilteredTotal] = useState<number>(0);
   const [assignedTotalPages, setAssignedTotalPages] = useState<number>(1);
-  const [assignedPage, setAssignedPage] = useState<number>(1);
-  const [assignedLimit, setAssignedLimit] = useState<number>(10);
-  const [assignedManagerFilter, setAssignedManagerFilter] = useState<string>('ALL');
-  const [assignedAgentFilter, setAssignedAgentFilter] = useState<string>('ALL');
-  const [sortMode, setSortMode] = useState<'UPLOAD_ORDER' | 'RECENTLY_UPDATED'>('UPLOAD_ORDER');
-  const [dateFieldFilter, setDateFieldFilter] = useState<'createdAt' | 'updatedAt'>('createdAt');
-  const [startDateFilter, setStartDateFilter] = useState<string>('');
-  const [endDateFilter, setEndDateFilter] = useState<string>('');
+  const [assignedPage, setAssignedPage] = useState<number>(() => Math.max(1, Number(restoredLeadsState?.assignedPage) || 1));
+  const [assignedLimit, setAssignedLimit] = useState<number>(() => PAGE_SIZE_OPTIONS.includes(Number(restoredLeadsState?.assignedLimit)) ? Number(restoredLeadsState?.assignedLimit) : 10);
+  const [assignedManagerFilter, setAssignedManagerFilter] = useState<string>(() => restoredLeadsState?.assignedManagerFilter || 'ALL');
+  const [assignedAgentFilter, setAssignedAgentFilter] = useState<string>(() => restoredLeadsState?.assignedAgentFilter || 'ALL');
+  const [sortMode, setSortMode] = useState<'UPLOAD_ORDER' | 'RECENTLY_UPDATED'>(() => restoredLeadsState?.sortMode === 'RECENTLY_UPDATED' ? 'RECENTLY_UPDATED' : 'UPLOAD_ORDER');
+  const [dateFieldFilter, setDateFieldFilter] = useState<'createdAt' | 'updatedAt'>(() => restoredLeadsState?.dateFieldFilter === 'updatedAt' ? 'updatedAt' : 'createdAt');
+  const [startDateFilter, setStartDateFilter] = useState<string>(() => restoredLeadsState?.startDateFilter || '');
+  const [endDateFilter, setEndDateFilter] = useState<string>(() => restoredLeadsState?.endDateFilter || '');
   const [managers, setManagers] = useState<ActiveManagerSummary[]>([]);
   const [filterAgents, setFilterAgents] = useState<EligibleAgentSummary[]>([]);
   const [quickLogUnassignedLead, setQuickLogUnassignedLead] = useState<NewLeadItem | null>(null);
@@ -247,18 +275,69 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
   const [managerLeadsTotalCount, setManagerLeadsTotalCount] = useState<number>(0);
   const [managerLeadsFilteredTotal, setManagerLeadsFilteredTotal] = useState<number>(0);
   const [managerLeadsTotalPages, setManagerLeadsTotalPages] = useState<number>(1);
-  const [managerLeadsPage, setManagerLeadsPage] = useState<number>(1);
-  const [managerLeadsLimit, setManagerLeadsLimit] = useState<number>(10);
-  const [managerLeadsSearch, setManagerLeadsSearch] = useState<string>('');
-  const [debouncedManagerLeadsSearch, setDebouncedManagerLeadsSearch] = useState<string>('');
-  const [managerLeadsStageFilter, setManagerLeadsStageFilter] = useState<string>('ALL');
-  const [managerLeadsProjectFilter, setManagerLeadsProjectFilter] = useState<string>('ALL');
-  const [managerLeadsSortMode, setManagerLeadsSortMode] = useState<'UPLOAD_ORDER' | 'RECENTLY_UPDATED'>('UPLOAD_ORDER');
-  const [managerLeadsDateFieldFilter, setManagerLeadsDateFieldFilter] = useState<'createdAt' | 'updatedAt'>('createdAt');
-  const [managerLeadsStartDateFilter, setManagerLeadsStartDateFilter] = useState<string>('');
-  const [managerLeadsEndDateFilter, setManagerLeadsEndDateFilter] = useState<string>('');
+  const [managerLeadsPage, setManagerLeadsPage] = useState<number>(() => Math.max(1, Number(restoredLeadsState?.managerLeadsPage) || 1));
+  const [managerLeadsLimit, setManagerLeadsLimit] = useState<number>(() => PAGE_SIZE_OPTIONS.includes(Number(restoredLeadsState?.managerLeadsLimit)) ? Number(restoredLeadsState?.managerLeadsLimit) : 10);
+  const [managerLeadsSearch, setManagerLeadsSearch] = useState<string>(() => restoredLeadsState?.managerLeadsSearch || '');
+  const [debouncedManagerLeadsSearch, setDebouncedManagerLeadsSearch] = useState<string>(() => (restoredLeadsState?.managerLeadsSearch || '').trim());
+  const [managerLeadsStageFilter, setManagerLeadsStageFilter] = useState<string>(() => restoredLeadsState?.managerLeadsStageFilter || 'ALL');
+  const [managerLeadsProjectFilter, setManagerLeadsProjectFilter] = useState<string>(() => restoredLeadsState?.managerLeadsProjectFilter || 'ALL');
+  const [managerLeadsSortMode, setManagerLeadsSortMode] = useState<'UPLOAD_ORDER' | 'RECENTLY_UPDATED'>(() => restoredLeadsState?.managerLeadsSortMode === 'RECENTLY_UPDATED' ? 'RECENTLY_UPDATED' : 'UPLOAD_ORDER');
+  const [managerLeadsDateFieldFilter, setManagerLeadsDateFieldFilter] = useState<'createdAt' | 'updatedAt'>(() => restoredLeadsState?.managerLeadsDateFieldFilter === 'updatedAt' ? 'updatedAt' : 'createdAt');
+  const [managerLeadsStartDateFilter, setManagerLeadsStartDateFilter] = useState<string>(() => restoredLeadsState?.managerLeadsStartDateFilter || '');
+  const [managerLeadsEndDateFilter, setManagerLeadsEndDateFilter] = useState<string>(() => restoredLeadsState?.managerLeadsEndDateFilter || '');
   const [isExportingManagerLeads, setIsExportingManagerLeads] = useState<boolean>(false);
   const managerLeadsFetchSeqRef = useRef<number>(0);
+
+  // Persist Leads pagination, search, and filter state for step-by-step Back restoration
+  useEffect(() => {
+    saveViewState(leadsStateKey, {
+      assignedPage,
+      assignedLimit,
+      assignedManagerFilter,
+      assignedAgentFilter,
+      sortMode,
+      dateFieldFilter,
+      startDateFilter,
+      endDateFilter,
+      unassignedPage,
+      unassignedLimit,
+      unassignedSearch,
+      unassignedReason,
+      managerLeadsPage,
+      managerLeadsLimit,
+      managerLeadsSearch,
+      managerLeadsStageFilter,
+      managerLeadsProjectFilter,
+      managerLeadsSortMode,
+      managerLeadsDateFieldFilter,
+      managerLeadsStartDateFilter,
+      managerLeadsEndDateFilter,
+    });
+  }, [
+    saveViewState,
+    leadsStateKey,
+    assignedPage,
+    assignedLimit,
+    assignedManagerFilter,
+    assignedAgentFilter,
+    sortMode,
+    dateFieldFilter,
+    startDateFilter,
+    endDateFilter,
+    unassignedPage,
+    unassignedLimit,
+    unassignedSearch,
+    unassignedReason,
+    managerLeadsPage,
+    managerLeadsLimit,
+    managerLeadsSearch,
+    managerLeadsStageFilter,
+    managerLeadsProjectFilter,
+    managerLeadsSortMode,
+    managerLeadsDateFieldFilter,
+    managerLeadsStartDateFilter,
+    managerLeadsEndDateFilter,
+  ]);
 
   const prevServerFiltersRef = useRef<{ stage: string; project: string }>({
     stage: stageFilter,
@@ -1788,6 +1867,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 min-w-0">
         <div className="min-w-0">
+          <BackButton className="mb-2" />
           <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-brand-primary uppercase mb-1">
             <span>Neuways CRM</span>
             <span className="text-slate-300">/</span>
@@ -2059,6 +2139,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
             }}
             onExport={handleExportManagerLeads}
             isExporting={isExportingManagerLeads}
+            statePersistenceKey={`leads-table:${location.pathname}:MANAGER_LEADS`}
             serverPagination={{
               page: managerLeadsPage,
               limit: managerLeadsLimit,
@@ -2153,6 +2234,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
             onResetServerFilters={handleResetTableFilters}
             onExport={handleExportAssignedLeads}
             isExporting={isExportingAssigned}
+            statePersistenceKey={`leads-table:${location.pathname}:ACTIVE`}
             serverPagination={
               useServerStageLeads
                 ? {

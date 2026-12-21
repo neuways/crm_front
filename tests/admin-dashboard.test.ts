@@ -134,7 +134,7 @@ test("Dedicated Add Employee Page: AddEmployeePage component exists with all req
 
   const content = fs.readFileSync(pagePath, "utf-8");
   assert.ok(content.includes("export const AddEmployeePage"), "Exports AddEmployeePage component");
-  assert.ok(content.includes("Back to Employees"), "Has Back to Employees button");
+  assert.ok(content.includes("BackButton") && content.includes('fallbackPath="/admin/employees"'), "Has smart BackButton falling back to /admin/employees");
   assert.ok(content.includes("Full Name"), "Has Full Name field");
   assert.ok(content.includes("Email Address"), "Has Email Address field");
   assert.ok(content.includes("Role Selection"), "Has Role Selection cards");

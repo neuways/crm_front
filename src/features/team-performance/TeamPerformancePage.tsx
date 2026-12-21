@@ -16,6 +16,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.js';
 import { Card } from '../../components/ui/Card.js';
 import { Button } from '../../components/ui/Button.js';
+import { BackButton } from '../../components/ui/BackButton.js';
 import { StatusBadge } from '../../components/ui/StatusBadge.js';
 import { LoadingState } from '../../components/ui/LoadingState.js';
 import { ErrorState } from '../../components/ui/ErrorState.js';
@@ -185,6 +186,7 @@ export const TeamPerformancePage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="space-y-1 min-w-0">
+          <BackButton className="mb-1" />
           <div className="flex items-center gap-2">
             <div className="p-2 rounded-lg bg-brand-primary/10 text-brand-primary shrink-0">
               <BarChart3 className="w-5 h-5" />

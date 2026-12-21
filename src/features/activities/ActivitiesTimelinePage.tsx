@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom';
 import {
   ArrowRight,
   RefreshCw,
@@ -12,8 +12,10 @@ import {
   PhoneCall,
 } from 'lucide-react';
 import { Button } from '../../components/ui/Button.js';
+import { BackButton } from '../../components/ui/BackButton.js';
 import { enquiryService } from '../../services/enquiry.service.js';
 import { useAuth } from '../../context/AuthContext.js';
+import { useSmartNavigation } from '../../context/NavigationHistoryContext.js';
 import { IEnquiry, ReportPeriod } from '../../types/enquiry.types.js';
 import {
   FOLLOW_UP_OUTCOME_META,
@@ -45,31 +47,79 @@ const ACTIVITY_TYPE_CHOICES = [
 
 export const ActivitiesTimelinePage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { leadId: routeLeadId } = useParams<{ leadId?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
+  const { getViewState, saveViewState } = useSmartNavigation();
+  const viewStateKey = `activities-timeline:${location.pathname}`;
+  const restored = getViewState<{
+    period?: ReportPeriod;
+    startDate?: string;
+    endDate?: string;
+    employeeFilter?: string;
+    outcomeFilter?: string;
+    activityTypeFilter?: string;
+    selectedLeadId?: string;
+    searchText?: string;
+    page?: number;
+  }>(viewStateKey);
 
   const [leads, setLeads] = useState<IEnquiry[]>([]);
   const [employees, setEmployees] = useState<Array<{ id: string; name: string; role: string }>>([]);
   const [activities, setActivities] = useState<any[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
-  const [page, setPage] = useState<number>(1);
+  const [page, setPage] = useState<number>(() => Math.max(1, Number(restored?.page) || 1));
   const [totalPages, setTotalPages] = useState<number>(1);
 
   const [period, setPeriod] = useState<ReportPeriod>(
-    (searchParams.get('period') as ReportPeriod) || '7d'
+    (searchParams.get('period') as ReportPeriod) || restored?.period || '7d'
   );
-  const [startDate, setStartDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
-  const [endDate, setEndDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [startDate, setStartDate] = useState<string>(
+    () => restored?.startDate || new Date().toISOString().split('T')[0]
+  );
+  const [endDate, setEndDate] = useState<string>(
+    () => restored?.endDate || new Date().toISOString().split('T')[0]
+  );
   const [employeeFilter, setEmployeeFilter] = useState<string>(
-    searchParams.get('employeeId') || 'ALL'
+    searchParams.get('employeeId') || restored?.employeeFilter || 'ALL'
   );
   const [outcomeFilter, setOutcomeFilter] = useState<string>(
-    searchParams.get('outcome') || 'ALL'
+    searchParams.get('outcome') || restored?.outcomeFilter || 'ALL'
   );
-  const [activityTypeFilter, setActivityTypeFilter] = useState<string>('ALL');
-  const [selectedLeadId, setSelectedLeadId] = useState<string>(routeLeadId || 'ALL');
-  const [searchText, setSearchText] = useState<string>('');
+  const [activityTypeFilter, setActivityTypeFilter] = useState<string>(
+    restored?.activityTypeFilter || 'ALL'
+  );
+  const [selectedLeadId, setSelectedLeadId] = useState<string>(
+    routeLeadId || restored?.selectedLeadId || 'ALL'
+  );
+  const [searchText, setSearchText] = useState<string>(restored?.searchText || '');
+
+  useEffect(() => {
+    saveViewState(viewStateKey, {
+      period,
+      startDate,
+      endDate,
+      employeeFilter,
+      outcomeFilter,
+      activityTypeFilter,
+      selectedLeadId,
+      searchText,
+      page,
+    });
+  }, [
+    saveViewState,
+    viewStateKey,
+    period,
+    startDate,
+    endDate,
+    employeeFilter,
+    outcomeFilter,
+    activityTypeFilter,
+    selectedLeadId,
+    searchText,
+    page,
+  ]);
 
   const [isLoadingLeads, setIsLoadingLeads] = useState<boolean>(true);
   const [isLoadingActivities, setIsLoadingActivities] = useState<boolean>(false);
@@ -165,6 +215,7 @@ export const ActivitiesTimelinePage: React.FC = () => {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
         <div>
+          <BackButton className="mb-2" />
           <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-brand-primary uppercase mb-1">
             <span>Neuways CRM</span>
             <span className="text-slate-300">/</span>

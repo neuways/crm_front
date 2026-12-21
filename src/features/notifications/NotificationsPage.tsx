@@ -30,6 +30,8 @@ import {
 } from 'lucide-react';
 import { UserProfile } from '../../types/auth.types.js';
 import { Button } from '../../components/ui/Button.js';
+import { BackButton } from '../../components/ui/BackButton.js';
+import { useSmartNavigation } from '../../context/NavigationHistoryContext.js';
 import { api } from '../../services/api.js';
 import { isFirebaseWebConfigured } from '../../config/firebase.js';
 import { fcmService, PushEnvironmentInfo } from '../../services/fcm.service.js';
@@ -193,15 +195,27 @@ function getEventBadge(type: string) {
 export const NotificationsPage: React.FC = () => {
   const { currentUser } = useOutletContext<OutletContextType>();
   const navigate = useNavigate();
+  const { getViewState, saveViewState } = useSmartNavigation();
+  const restored = getViewState<{ activeTab?: TabType; page?: number }>('notifications-page');
 
-  const [activeTab, setActiveTab] = useState<TabType>('ALL');
+  const [activeTab, setActiveTab] = useState<TabType>(() =>
+    restored?.activeTab === 'UNREAD' ||
+    (restored?.activeTab === 'SECURITY_ALERTS' && currentUser.role === 'ADMIN')
+      ? restored.activeTab
+      : 'ALL'
+  );
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [totalCount, setTotalCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isMarkingAll, setIsMarkingAll] = useState<boolean>(false);
-  const [page, setPage] = useState<number>(1);
+  const [page, setPage] = useState<number>(() => Math.max(1, Number(restored?.page) || 1));
   const [totalPages, setTotalPages] = useState<number>(1);
+  const prevActiveTabRef = React.useRef<TabType>(activeTab);
+
+  useEffect(() => {
+    saveViewState('notifications-page', { activeTab, page });
+  }, [saveViewState, activeTab, page]);
 
   // Admin Security alerts state
   const [alerts, setAlerts] = useState<any[]>([]);
@@ -291,10 +305,13 @@ export const NotificationsPage: React.FC = () => {
   }, [currentUser.role]);
 
   useEffect(() => {
+    const tabChanged = prevActiveTabRef.current !== activeTab;
+    prevActiveTabRef.current = activeTab;
+    const targetPage = tabChanged ? 1 : page;
     if (activeTab === 'SECURITY_ALERTS') {
       fetchAlerts();
     } else {
-      fetchNotifications(1, activeTab === 'UNREAD');
+      fetchNotifications(targetPage, activeTab === 'UNREAD');
     }
   }, [activeTab, fetchNotifications, fetchAlerts]);
 
@@ -484,6 +501,7 @@ export const NotificationsPage: React.FC = () => {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
         <div>
+          <BackButton className="mb-2" />
           <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-brand-primary uppercase mb-1">
             <span>Neuways CRM</span>
             <span className="text-slate-300">/</span>
