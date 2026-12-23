@@ -58,7 +58,7 @@ export interface NewLeadItem {
   assignedAt?: string | null;
   createdById?: string | null;
   status?: 'ACTIVE' | 'CLOSED';
-  currentStage?: 'FOLLOW_UP' | 'MEETING_PLAN' | 'SITE_VISIT_PLAN' | 'DEAL_DONE';
+  currentStage?: 'FOLLOW_UP' | 'MEETING_PLAN' | 'SITE_VISIT_PLAN' | 'DEAL_DONE' | string;
   nextFollowUpDate?: string;
   nextFollowUpTime?: string;
   lastFollowUpOutcome?: FollowUpOutcome;

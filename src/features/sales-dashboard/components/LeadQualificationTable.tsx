@@ -155,7 +155,7 @@ export const LeadQualificationTable: React.FC<LeadQualificationTableProps> = ({
             customerName: lead.name,
             mobile: lead.mobile || '',
             projectName: lead.projectName,
-            currentStage: lead.currentStage || 'FOLLOW_UP',
+            currentStage: (lead.currentStage || 'FOLLOW_UP') as QualifiedJourneyProspectItem['currentStage'],
             currentStageLabel: getWorkflowStageMeta(lead.currentStage).label,
             assignedAgentName: lead.assignedTo?.name || 'Demo Sales Agent',
             currentInteractionOutcomeLabel: stageRow.stageLabel,

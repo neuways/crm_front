@@ -15,6 +15,7 @@ import { EmptyState } from '../../../components/ui/EmptyState.js';
 import { LeadMobileContactActions } from '../../../components/ui/LeadMobileContactActions.js';
 import type { DrilldownLeadRow } from '../../../types/team-performance.types.js';
 import { formatLeadSourceLabel } from '../../../types/enquiry.types.js';
+import { formatIstDateTimeDisplay } from '../../../utils/followUpValidation.js';
 
 export interface EmployeeLeadDrilldownSectionProps {
   sectionRef?: React.Ref<HTMLDivElement>;
@@ -267,6 +268,14 @@ export const EmployeeLeadDrilldownSection: React.FC<
                         <span className="inline-flex px-2 py-0.5 rounded bg-blue-50 text-brand-primary border border-blue-200 text-[10px] font-bold">
                           {row.currentStage.replace(/_/g, ' ')}
                         </span>
+                        {!row.isAccessRestricted && row.dealCompletionAt && (
+                          <span
+                            data-testid="drilldown-deal-completion-time"
+                            className="block text-[10px] font-semibold text-emerald-700 mt-0.5"
+                          >
+                            Completed: {formatIstDateTimeDisplay(row.dealCompletionAt)}
+                          </span>
+                        )}
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap">
                         <span
@@ -386,6 +395,14 @@ export const EmployeeLeadDrilldownSection: React.FC<
                           : '—'}
                       </span>
                     </div>
+                    {!row.isAccessRestricted && row.dealCompletionAt && (
+                      <div className="col-span-2">
+                        <span className="text-content-muted block">Deal Completed (IST)</span>
+                        <span className="font-semibold text-emerald-700">
+                          {formatIstDateTimeDisplay(row.dealCompletionAt)}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   {row.latestRemark && !row.isAccessRestricted && (

@@ -1,0 +1,1740 @@
+
+> Neuways-crm-client@1.0.0 test
+> node --import=../server/node_modules/tsx/dist/loader.mjs --test tests/dashboard-data.test.ts tests/auth-flow.test.ts tests/enquiry-form.test.ts tests/employee-management.test.ts tests/workflow-diagram.test.ts tests/dedicated-workflow-page.test.ts tests/completed-deals-and-summary.test.ts tests/sidebar-navigation.test.ts tests/admin-dashboard.test.ts tests/lead-qualification-ui.test.ts tests/global-search-ui.test.ts tests/notification-ui.test.ts tests/lead-rejection-ui.test.ts tests/manager-dashboard-ui.test.ts tests/sales-dashboard-filters.test.ts tests/property-round-robin-ui.test.ts tests/sales-agent-properties-ui.test.ts tests/duplicate-data-ui.test.ts tests/bulk-upload-ui.test.ts tests/unassigned-leads-and-bulk-assign-ui.test.ts tests/task-status-tracking-ui.test.ts tests/meeting-site-visit-cancellation-ui.test.ts tests/rejected-deal-lost-ui.test.ts tests/do-not-contact-ui.test.ts tests/sales-followup-phase1-ui.test.ts tests/manager-pending-followups-ui.test.ts tests/sales-admin-pending-followups-ui.test.ts tests/lead-qualification-journey-ui.test.ts tests/team-leader-ui.test.ts tests/team-performance-ui.test.ts tests/fcm-pwa-ui.test.ts tests/daily-work-report-ui.test.ts tests/navigation-back-and-branding.test.ts
+
+TAP version 13
+# Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+#     at MemoryRouter (D:\\DigiVation Company\\Neuways\\client\\node_modules\\react-router\\lib\\components.tsx:225:3)
+# Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+#     at SalesFollowUpManager (D:\\DigiVation Company\\Neuways\\client\\src\\features\\sales-dashboard\\components\\SalesFollowUpManager.tsx:367:3)
+#     at Router (D:\\DigiVation Company\\Neuways\\client\\node_modules\\react-router\\lib\\components.tsx:421:13)
+#     at MemoryRouter (D:\\DigiVation Company\\Neuways\\client\\node_modules\\react-router\\lib\\components.tsx:225:3)
+# Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+#     at MemoryRouter (D:\\DigiVation Company\\Neuways\\client\\node_modules\\react-router\\lib\\components.tsx:225:3)
+# Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+#     at TeamActivityAccountabilityPanel (D:\\DigiVation Company\\Neuways\\client\\src\\features\\reporting\\components\\TeamActivityAccountabilityPanel.tsx:52:3)
+#     at Router (D:\\DigiVation Company\\Neuways\\client\\node_modules\\react-router\\lib\\components.tsx:421:13)
+#     at MemoryRouter (D:\\DigiVation Company\\Neuways\\client\\node_modules\\react-router\\lib\\components.tsx:225:3)
+# Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+#     at MemoryRouter (D:\\DigiVation Company\\Neuways\\client\\node_modules\\react-router\\lib\\components.tsx:225:3)
+# Warning: useLayoutEffect does nothing on the server, because its effect cannot be encoded into the server renderer's output format. This will lead to a mismatch between the initial, non-hydrated UI and the intended UI. To avoid this, useLayoutEffect should only be used in components that render exclusively on the client. See https://reactjs.org/link/uselayouteffect-ssr for common fixes.
+#     at TeamActivityAccountabilityPanel (D:\\DigiVation Company\\Neuways\\client\\src\\features\\reporting\\components\\TeamActivityAccountabilityPanel.tsx:52:3)
+#     at Router (D:\\DigiVation Company\\Neuways\\client\\node_modules\\react-router\\lib\\components.tsx:421:13)
+#     at MemoryRouter (D:\\DigiVation Company\\Neuways\\client\\node_modules\\react-router\\lib\\components.tsx:225:3)
+# Subtest: Admin Dashboard Page: Component exists and exports AdminDashboardPage
+ok 1 - Admin Dashboard Page: Component exists and exports AdminDashboardPage
+  ---
+  duration_ms: 2.8483
+  type: 'test'
+  ...
+# Subtest: Admin Dashboard Page: Displays all 8 required organization-wide metrics
+not ok 2 - Admin Dashboard Page: Displays all 8 required organization-wide metrics
+  ---
+  duration_ms: 8.8446
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\admin-dashboard.test.ts:1:1077'
+  failureType: 'testCodeFailure'
+  error: 'Stage 1: 01. Follow-up is present'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\admin-dashboard.test.ts:70:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: Employee Management: EditEmployeeModal exists and supports editing details
+ok 3 - Employee Management: EditEmployeeModal exists and supports editing details
+  ---
+  duration_ms: 1.4655
+  type: 'test'
+  ...
+# Subtest: Employee Management: AddEmployeeModal supports manager assignment for Sales agents
+ok 4 - Employee Management: AddEmployeeModal supports manager assignment for Sales agents
+  ---
+  duration_ms: 1.4738
+  type: 'test'
+  ...
+# Subtest: Sidebar Navigation: AppSidebar defines the 5 Admin-specific sections
+ok 5 - Sidebar Navigation: AppSidebar defines the 5 Admin-specific sections
+  ---
+  duration_ms: 0.6917
+  type: 'test'
+  ...
+# Subtest: AppRoutes: Registers and protects Admin dashboard and sub-routes
+ok 6 - AppRoutes: Registers and protects Admin dashboard and sub-routes
+  ---
+  duration_ms: 1.2862
+  type: 'test'
+  ...
+# Subtest: Dedicated Add Employee Page: AddEmployeePage component exists with all required fields and actions
+ok 7 - Dedicated Add Employee Page: AddEmployeePage component exists with all required fields and actions
+  ---
+  duration_ms: 2.048
+  type: 'test'
+  ...
+# Subtest: Employee Management Page: Navigates to /admin/employees/new dedicated page
+ok 8 - Employee Management Page: Navigates to /admin/employees/new dedicated page
+  ---
+  duration_ms: 1.7364
+  type: 'test'
+  ...
+# Subtest: Clickable Dashboard KPI Cards & URL Query Filter Sync
+ok 9 - Clickable Dashboard KPI Cards & URL Query Filter Sync
+  ---
+  duration_ms: 14.2424
+  type: 'test'
+  ...
+# Subtest: Admin Dashboard Layout: Lead Qualification appears directly below Future Leads (SalesFollowUpManager) and above Team Work & Call Accountability
+not ok 10 - Admin Dashboard Layout: Lead Qualification appears directly below Future Leads (SalesFollowUpManager) and above Team Work & Call Accountability
+  ---
+  duration_ms: 3.2647
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\admin-dashboard.test.ts:1:12230'
+  failureType: 'testCodeFailure'
+  error: 'AdminDashboardPage renders LeadQualificationTable'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\admin-dashboard.test.ts:257:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Admin Dashboard Follow-up Sections: Displays all 7 lead journey stages across Pending, Today's, and Future Leads
+ok 11 - Admin Dashboard Follow-up Sections: Displays all 7 lead journey stages across Pending, Today's, and Future Leads
+  ---
+  duration_ms: 56.0033
+  type: 'test'
+  ...
+# Subtest: Admin Dashboard Team Work & Call Accountability: Initially displays max 5-6 employees with pagination while preserving ranking and summary metrics
+ok 12 - Admin Dashboard Team Work & Call Accountability: Initially displays max 5-6 employees with pagination while preserving ranking and summary metrics
+  ---
+  duration_ms: 80.0505
+  type: 'test'
+  ...
+# Subtest: Auth Service: Contract complies with backend login schema
+ok 13 - Auth Service: Contract complies with backend login schema
+  ---
+  duration_ms: 80.9611
+  type: 'test'
+  ...
+# Subtest: Auth Service: Handles HTTP 401 Invalid Credentials cleanly without throw
+ok 14 - Auth Service: Handles HTTP 401 Invalid Credentials cleanly without throw
+  ---
+  duration_ms: 1.6816
+  type: 'test'
+  ...
+# Subtest: Auth Service: Handles HTTP 400 Validation Error cleanly
+ok 15 - Auth Service: Handles HTTP 400 Validation Error cleanly
+  ---
+  duration_ms: 1.4329
+  type: 'test'
+  ...
+# Subtest: Role-based navigation targets logic
+ok 16 - Role-based navigation targets logic
+  ---
+  duration_ms: 0.4008
+  type: 'test'
+  ...
+# Subtest: API Interceptor: Invokes unauthorized callback on 401 response
+ok 17 - API Interceptor: Invokes unauthorized callback on 401 response
+  ---
+  duration_ms: 3.5283
+  type: 'test'
+  ...
+# Subtest: Storage Keys: Consistent token, user, and demo mode keys
+ok 18 - Storage Keys: Consistent token, user, and demo mode keys
+  ---
+  duration_ms: 0.3133
+  type: 'test'
+  ...
+# Subtest: Auth Service: getMe queries GET /api/v1/auth/me with credentials: include
+ok 19 - Auth Service: getMe queries GET /api/v1/auth/me with credentials: include
+  ---
+  duration_ms: 2.0047
+  type: 'test'
+  ...
+# Subtest: Auth Service: logout queries POST /api/v1/auth/logout with credentials: include
+ok 20 - Auth Service: logout queries POST /api/v1/auth/logout with credentials: include
+  ---
+  duration_ms: 19.2323
+  type: 'test'
+  ...
+# Subtest: API Client: In-memory token management and credentials include policy
+ok 21 - API Client: In-memory token management and credentials include policy
+  ---
+  duration_ms: 18.372
+  type: 'test'
+  ...
+# Subtest: API Interceptor: 401 on /auth/me or /auth/logout does NOT trigger unauthorized callback loop
+ok 22 - API Interceptor: 401 on /auth/me or /auth/logout does NOT trigger unauthorized callback loop
+  ---
+  duration_ms: 4.5228
+  type: 'test'
+  ...
+# Subtest: Login UX Guard: AuthContext separates isInitializing from isLoading so LoginPage stays mounted on 401
+ok 23 - Login UX Guard: AuthContext separates isInitializing from isLoading so LoginPage stays mounted on 401
+  ---
+  duration_ms: 16.8344
+  type: 'test'
+  ...
+# Subtest: API Client: Single-flight deduplicates concurrent GET /auth/me requests
+ok 24 - API Client: Single-flight deduplicates concurrent GET /auth/me requests
+  ---
+  duration_ms: 40.9155
+  type: 'test'
+  ...
+# Subtest: API Client: Single-flight deduplicates concurrent POST /auth/refresh requests
+ok 25 - API Client: Single-flight deduplicates concurrent POST /auth/refresh requests
+  ---
+  duration_ms: 29.7166
+  type: 'test'
+  ...
+# Subtest: API Client: Bounded request timeout aborts slow backend responses with HTTP 408 RequestTimeout
+ok 26 - API Client: Bounded request timeout aborts slow backend responses with HTTP 408 RequestTimeout
+  ---
+  duration_ms: 113.6944
+  type: 'test'
+  ...
+# Subtest: Session Verification Resilience: AuthContext & ProtectedRoute eliminate 15s infinite loop and provide Retry
+ok 27 - Session Verification Resilience: AuthContext & ProtectedRoute eliminate 15s infinite loop and provide Retry
+  ---
+  duration_ms: 25.0261
+  type: 'test'
+  ...
+# Subtest: Bulk Import Types: Definitions include BulkImportStatus, IImportRowError, ParseFileResult, and PreviewImportResult
+ok 28 - Bulk Import Types: Definitions include BulkImportStatus, IImportRowError, ParseFileResult, and PreviewImportResult
+  ---
+  duration_ms: 3.375
+  type: 'test'
+  ...
+# Subtest: Bulk Import Client Service: Defines all required API integration methods
+ok 29 - Bulk Import Client Service: Defines all required API integration methods
+  ---
+  duration_ms: 12.1368
+  type: 'test'
+  ...
+# Subtest: AppSidebar: Renders Bulk Data Upload link for Admin, Manager, and Sales roles
+ok 30 - AppSidebar: Renders Bulk Data Upload link for Admin, Manager, and Sales roles
+  ---
+  duration_ms: 0.9284
+  type: 'test'
+  ...
+# Subtest: AppRoutes: Registers /bulk-upload route
+ok 31 - AppRoutes: Registers /bulk-upload route
+  ---
+  duration_ms: 28.2086
+  type: 'test'
+  ...
+# Subtest: BulkUploadPage: Implements 5-step wizard, limits, duplicate exclusion, and report download
+ok 32 - BulkUploadPage: Implements 5-step wizard, limits, duplicate exclusion, and report download
+  ---
+  duration_ms: 38.4965
+  type: 'test'
+  ...
+# Subtest: Bulk Data Upload Navigation Buttons: Rendered beside New Lead Enquiry on all 4 dashboards and pages
+ok 33 - Bulk Data Upload Navigation Buttons: Rendered beside New Lead Enquiry on all 4 dashboards and pages
+  ---
+  duration_ms: 20.0425
+  type: 'test'
+  ...
+# Subtest: Completed Deals Page: Component exists and exports CompletedDealsPage
+ok 34 - Completed Deals Page: Component exists and exports CompletedDealsPage
+  ---
+  duration_ms: 3.7464
+  type: 'test'
+  ...
+# Subtest: Completed Deals Page: Table contains all 9 required columns
+ok 35 - Completed Deals Page: Table contains all 9 required columns
+  ---
+  duration_ms: 1.991
+  type: 'test'
+  ...
+# Subtest: Completed Deals Page: Integrates with backend enquiryService.getCompletedDeals and search
+ok 36 - Completed Deals Page: Integrates with backend enquiryService.getCompletedDeals and search
+  ---
+  duration_ms: 0.7933
+  type: 'test'
+  ...
+# Subtest: Completed Deal Detail Page: Component exists and exports CompletedDealDetailPage
+ok 37 - Completed Deal Detail Page: Component exists and exports CompletedDealDetailPage
+  ---
+  duration_ms: 0.791
+  type: 'test'
+  ...
+# Subtest: Completed Deal Detail Page: Renders original enquiry, confirmed deal terms, and 4 workflow stages
+ok 38 - Completed Deal Detail Page: Renders original enquiry, confirmed deal terms, and 4 workflow stages
+  ---
+  duration_ms: 1.1153
+  type: 'test'
+  ...
+# Subtest: Lead Workflow Page: Sequential Deal Done modal removed while Completed Deals route remains intact
+ok 39 - Lead Workflow Page: Sequential Deal Done modal removed while Completed Deals route remains intact
+  ---
+  duration_ms: 3.1036
+  type: 'test'
+  ...
+# Subtest: Sidebar Navigation: AppSidebar includes Completed Deals link
+ok 40 - Sidebar Navigation: AppSidebar includes Completed Deals link
+  ---
+  duration_ms: 0.9174
+  type: 'test'
+  ...
+# Subtest: App Routes: Registers /sales/completed-deals and /sales/completed-deals/:dealId
+ok 41 - App Routes: Registers /sales/completed-deals and /sales/completed-deals/:dealId
+  ---
+  duration_ms: 2.2287
+  type: 'test'
+  ...
+# Subtest: Follow-Up Summary Tables: Both Pending and Future have 4 activity columns across 3 stages
+ok 42 - Follow-Up Summary Tables: Both Pending and Future have 4 activity columns across 3 stages
+  ---
+  duration_ms: 2.3939
+  type: 'test'
+  ...
+# Subtest: Sidebar, Breadcrumbs & Protected Lazy Routes configured for all 4 roles
+ok 43 - Sidebar, Breadcrumbs & Protected Lazy Routes configured for all 4 roles
+  ---
+  duration_ms: 10.8317
+  type: 'test'
+  ...
+# Subtest: DailyWorkReportPage enforces role-scoped tabs and mobile-safe layout
+ok 44 - DailyWorkReportPage enforces role-scoped tabs and mobile-safe layout
+  ---
+  duration_ms: 1.5102
+  type: 'test'
+  ...
+# Subtest: MyReportTab includes all required fields, safe connection rate & action buttons
+ok 45 - MyReportTab includes all required fields, safe connection rate & action buttons
+  ---
+  duration_ms: 1.3363
+  type: 'test'
+  ...
+# Subtest: TeamReportsTab & ReportHistoryTab include summary cards, filters, pagination, Excel export & responsive mobile cards
+ok 46 - TeamReportsTab & ReportHistoryTab include summary cards, filters, pagination, Excel export & responsive mobile cards
+  ---
+  duration_ms: 4.3262
+  type: 'test'
+  ...
+# Subtest: Theme Tokens: Complete centralized token definitions
+ok 47 - Theme Tokens: Complete centralized token definitions
+  ---
+  duration_ms: 2.7724
+  type: 'test'
+  ...
+# Subtest: KPI Cards: 4 distinct metrics reflecting Stitch layout
+ok 48 - KPI Cards: 4 distinct metrics reflecting Stitch layout
+  ---
+  duration_ms: 0.4967
+  type: 'test'
+  ...
+# Subtest: Section 1: New Lead table structure & phone privacy
+ok 49 - Section 1: New Lead table structure & phone privacy
+  ---
+  duration_ms: 0.457
+  type: 'test'
+  ...
+# Subtest: Section 2: Pending Follow-up preserves exact columns without invented names
+ok 50 - Section 2: Pending Follow-up preserves exact columns without invented names
+  ---
+  duration_ms: 0.5018
+  type: 'test'
+  ...
+# Subtest: Section 3: Future Follow-up preserves exact columns without invented names
+ok 51 - Section 3: Future Follow-up preserves exact columns without invented names
+  ---
+  duration_ms: 0.4679
+  type: 'test'
+  ...
+# Subtest: Section 4: Lead Qualification Matrix exact percentages & Hot/Poss. labels
+ok 52 - Section 4: Lead Qualification Matrix exact percentages & Hot/Poss. labels
+  ---
+  duration_ms: 1.8328
+  type: 'test'
+  ...
+# Subtest: Dedicated Workflow Page: File existence and component export
+ok 53 - Dedicated Workflow Page: File existence and component export
+  ---
+  duration_ms: 4.699
+  type: 'test'
+  ...
+# Subtest: Dedicated Route: AppRoutes registers /sales/leads/:leadId/workflow
+ok 54 - Dedicated Route: AppRoutes registers /sales/leads/:leadId/workflow
+  ---
+  duration_ms: 1.6929
+  type: 'test'
+  ...
+# Subtest: Navigation: Dashboard redirects to dedicated workflow page on Follow-up click
+ok 55 - Navigation: Dashboard redirects to dedicated workflow page on Follow-up click
+  ---
+  duration_ms: 1.6232
+  type: 'test'
+  ...
+# Subtest: Enquiry Display: Complete original enquiry fields rendered from backend record
+not ok 56 - Enquiry Display: Complete original enquiry fields rendered from backend record
+  ---
+  duration_ms: 9.5613
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\dedicated-workflow-page.test.ts:1:1752'
+  failureType: 'testCodeFailure'
+  error: 'Renders unmasked primary mobile number for authorized view'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\dedicated-workflow-page.test.ts:70:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Contact Preference: Displayed as locked and initializes follow-up contact method
+ok 57 - Contact Preference: Displayed as locked and initializes follow-up contact method
+  ---
+  duration_ms: 2.5174
+  type: 'test'
+  ...
+# Subtest: Sequential Pipeline Removal: LeadWorkflowPage removes 4-step pipeline UI while preserving inline Follow-up & Next Action
+ok 58 - Sequential Pipeline Removal: LeadWorkflowPage removes 4-step pipeline UI while preserving inline Follow-up & Next Action
+  ---
+  duration_ms: 2.4994
+  type: 'test'
+  ...
+# Subtest: Header Closed Actions: Allows Rejecting or Marking Deal Lost directly from Lead Details header
+ok 59 - Header Closed Actions: Allows Rejecting or Marking Deal Lost directly from Lead Details header
+  ---
+  duration_ms: 2.4728
+  type: 'test'
+  ...
+# Subtest: Security & History: Displays follow-up/activity history and handles 403 Forbidden cleanly
+ok 60 - Security & History: Displays follow-up/activity history and handles 403 Forbidden cleanly
+  ---
+  duration_ms: 2.4862
+  type: 'test'
+  ...
+# Subtest: Workflow Invariant Logic: Rigorous verification of Step 1 & Step 2 status transitions
+ok 61 - Workflow Invariant Logic: Rigorous verification of Step 1 & Step 2 status transitions
+  ---
+  duration_ms: 1.9688
+  type: 'test'
+  ...
+# Subtest: Step 1 Outcome Gating & Visibility: LeadWorkflowPage, FollowUpModal, and NewLeadTable enforce Meeting Agreed gate
+ok 62 - Step 1 Outcome Gating & Visibility: LeadWorkflowPage, FollowUpModal, and NewLeadTable enforce Meeting Agreed gate
+  ---
+  duration_ms: 7.3137
+  type: 'test'
+  ...
+# Subtest: Follow-up Outcome Badge & Filter Helpers: Runtime formatting and filtering behavior
+ok 63 - Follow-up Outcome Badge & Filter Helpers: Runtime formatting and filtering behavior
+  ---
+  duration_ms: 51.091
+  type: 'test'
+  ...
+# Subtest: Hierarchical Activity & Accountability UI: Quick Call Log, Scorecard, Dashboard Accountability, and Timeline Filters
+ok 64 - Hierarchical Activity & Accountability UI: Quick Call Log, Scorecard, Dashboard Accountability, and Timeline Filters
+  ---
+  duration_ms: 7.3422
+  type: 'test'
+  ...
+# Subtest: REQ-38 UI: enquiry.types.ts exports DNC reason constants, labels, and interfaces
+ok 65 - REQ-38 UI: enquiry.types.ts exports DNC reason constants, labels, and interfaces
+  ---
+  duration_ms: 3.9738
+  type: 'test'
+  ...
+# Subtest: REQ-38 UI: enquiry.service.ts provides enableDoNotContact, revokeDoNotContact, and getDoNotContactStatus
+ok 66 - REQ-38 UI: enquiry.service.ts provides enableDoNotContact, revokeDoNotContact, and getDoNotContactStatus
+  ---
+  duration_ms: 1.783
+  type: 'test'
+  ...
+# Subtest: REQ-38 UI: LeadWorkflowPage implements DNC header badges, action buttons, banner, and dialogs
+ok 67 - REQ-38 UI: LeadWorkflowPage implements DNC header badges, action buttons, banner, and dialogs
+  ---
+  duration_ms: 4.2063
+  type: 'test'
+  ...
+# Subtest: REQ-38 UI: NewLeadTable and PendingFollowUpsPage display DNC badge next to customer name
+ok 68 - REQ-38 UI: NewLeadTable and PendingFollowUpsPage display DNC badge next to customer name
+  ---
+  duration_ms: 2.9494
+  type: 'test'
+  ...
+# Subtest: Duplicate Data Types: Definitions include DuplicateRecordItem, GetDuplicateRecordsResult, and PreviousEnquirySummary
+ok 69 - Duplicate Data Types: Definitions include DuplicateRecordItem, GetDuplicateRecordsResult, and PreviousEnquirySummary
+  ---
+  duration_ms: 12.7691
+  type: 'test'
+  ...
+# Subtest: Notification Types: Includes RETURNING_CUSTOMER_RE_ENQUIRY in NotificationType enum
+ok 70 - Notification Types: Includes RETURNING_CUSTOMER_RE_ENQUIRY in NotificationType enum
+  ---
+  duration_ms: 1.6285
+  type: 'test'
+  ...
+# Subtest: Enquiry Service: Client service defines getDuplicateRecords and getDuplicateCount
+ok 71 - Enquiry Service: Client service defines getDuplicateRecords and getDuplicateCount
+  ---
+  duration_ms: 2.7586
+  type: 'test'
+  ...
+# Subtest: AppSidebar: Renders Duplicate Data link for Admin, Manager, and Sales roles
+ok 72 - AppSidebar: Renders Duplicate Data link for Admin, Manager, and Sales roles
+  ---
+  duration_ms: 2.1715
+  type: 'test'
+  ...
+# Subtest: AppRoutes: Registers /duplicate-data and /duplicates route endpoints protected with Layout
+ok 73 - AppRoutes: Registers /duplicate-data and /duplicates route endpoints protected with Layout
+  ---
+  duration_ms: 5.8794
+  type: 'test'
+  ...
+# Subtest: DuplicateDataPage: Component exists with role subtitle, duplicate metrics, search, and table
+ok 74 - DuplicateDataPage: Component exists with role subtitle, duplicate metrics, search, and table
+  ---
+  duration_ms: 3.1883
+  type: 'test'
+  ...
+# Subtest: NewEnquiryModal & SweetAlert Utilities: Implements blur/debounced check and SweetAlert2 confirmation workflows
+ok 75 - NewEnquiryModal & SweetAlert Utilities: Implements blur/debounced check and SweetAlert2 confirmation workflows
+  ---
+  duration_ms: 5.7244
+  type: 'test'
+  ...
+# Subtest: DuplicateDataPage: Implements SweetAlert2 confirmation, category separation, DNC/active guards, and counters
+ok 76 - DuplicateDataPage: Implements SweetAlert2 confirmation, category separation, DNC/active guards, and counters
+  ---
+  duration_ms: 4.9035
+  type: 'test'
+  ...
+# Subtest: Duplicate SweetAlert Permissions: Enables View Duplicate Record only when authorized and disables with grey styling + explanatory message otherwise
+ok 77 - Duplicate SweetAlert Permissions: Enables View Duplicate Record only when authorized and disables with grey styling + explanatory message otherwise
+  ---
+  duration_ms: 57.9254
+  type: 'test'
+  ...
+# Subtest: User Service: listEmployees hits GET /api/v1/users with Bearer header
+ok 78 - User Service: listEmployees hits GET /api/v1/users with Bearer header
+  ---
+  duration_ms: 157.3187
+  type: 'test'
+  ...
+# Subtest: User Service: Handles HTTP 403 Forbidden when non-ADMIN attempts to list employees
+ok 79 - User Service: Handles HTTP 403 Forbidden when non-ADMIN attempts to list employees
+  ---
+  duration_ms: 2.0501
+  type: 'test'
+  ...
+# Subtest: User Service: createEmployee sends valid POST to /api/v1/users
+ok 80 - User Service: createEmployee sends valid POST to /api/v1/users
+  ---
+  duration_ms: 1.9258
+  type: 'test'
+  ...
+# Subtest: User Service: Intercepts duplicate email conflict (HTTP 409)
+ok 81 - User Service: Intercepts duplicate email conflict (HTTP 409)
+  ---
+  duration_ms: 3.4563
+  type: 'test'
+  ...
+# Subtest: User Service: updateEmployeeStatus sends PATCH to /api/v1/users/:id/status
+ok 82 - User Service: updateEmployeeStatus sends PATCH to /api/v1/users/:id/status
+  ---
+  duration_ms: 2.1815
+  type: 'test'
+  ...
+# Subtest: Auth Service: changePassword sends POST to /api/v1/auth/change-password
+ok 83 - Auth Service: changePassword sends POST to /api/v1/auth/change-password
+  ---
+  duration_ms: 1.5989
+  type: 'test'
+  ...
+# Subtest: Auth Service: skipPasswordChange posts to /api/v1/auth/skip-password-change and updates in-memory token
+ok 84 - Auth Service: skipPasswordChange posts to /api/v1/auth/skip-password-change and updates in-memory token
+  ---
+  duration_ms: 2.6251
+  type: 'test'
+  ...
+# Subtest: Set Permanent Password Modal: Renders Skip for Now on the left of Save New Password and preserves form controls
+ok 85 - Set Permanent Password Modal: Renders Skip for Now on the left of Save New Password and preserves form controls
+  ---
+  duration_ms: 43.8965
+  type: 'test'
+  ...
+# Subtest: Role Authorization: Route access rules differentiate ADMIN from SALES and MANAGER
+ok 86 - Role Authorization: Route access rules differentiate ADMIN from SALES and MANAGER
+  ---
+  duration_ms: 1.2811
+  type: 'test'
+  ...
+# Subtest: Phone Utilities: Validates Indian 10-digit mobile numbers
+ok 87 - Phone Utilities: Validates Indian 10-digit mobile numbers
+  ---
+  duration_ms: 3.3427
+  type: 'test'
+  ...
+# Subtest: Phone Utilities: Validates international E.164 numbers
+ok 88 - Phone Utilities: Validates international E.164 numbers
+  ---
+  duration_ms: 0.642
+  type: 'test'
+  ...
+# Subtest: Phone Utilities: Privacy masking protects customer mobile numbers
+ok 89 - Phone Utilities: Privacy masking protects customer mobile numbers
+  ---
+  duration_ms: 0.7232
+  type: 'test'
+  ...
+# Subtest: Enquiry Service: Sends valid POST request to /api/v1/enquiries
+ok 90 - Enquiry Service: Sends valid POST request to /api/v1/enquiries
+  ---
+  duration_ms: 58.8601
+  type: 'test'
+  ...
+# Subtest: Enquiry Service: Intercepts Mobile Duplicate Conflict (HTTP 409)
+ok 91 - Enquiry Service: Intercepts Mobile Duplicate Conflict (HTTP 409)
+  ---
+  duration_ms: 1.6301
+  type: 'test'
+  ...
+# Subtest: Enquiry Service: Intercepts Cross-Field Collision (HTTP 409)
+ok 92 - Enquiry Service: Intercepts Cross-Field Collision (HTTP 409)
+  ---
+  duration_ms: 2.276
+  type: 'test'
+  ...
+# Subtest: Enquiry Service: Handles HTTP 400 Validation Error
+ok 93 - Enquiry Service: Handles HTTP 400 Validation Error
+  ---
+  duration_ms: 1.6813
+  type: 'test'
+  ...
+# Subtest: Enquiry Service: Handles HTTP 401 Unauthorized Error
+ok 94 - Enquiry Service: Handles HTTP 401 Unauthorized Error
+  ---
+  duration_ms: 3.2386
+  type: 'test'
+  ...
+# Subtest: Budget Constraint: Minimum budget cannot exceed maximum budget
+ok 95 - Budget Constraint: Minimum budget cannot exceed maximum budget
+  ---
+  duration_ms: 1.1603
+  type: 'test'
+  ...
+# Subtest: Preferred Timing: Predefined options and Other fallback defined correctly
+ok 96 - Preferred Timing: Predefined options and Other fallback defined correctly
+  ---
+  duration_ms: 2.1307
+  type: 'test'
+  ...
+# Subtest: Preferred Timing: Matches predefined options with hyphen or en-dash
+ok 97 - Preferred Timing: Matches predefined options with hyphen or en-dash
+  ---
+  duration_ms: 0.7439
+  type: 'test'
+  ...
+# Subtest: Preferred Timing: NewEnquiryModal implements dropdown and conditional manual input
+ok 98 - Preferred Timing: NewEnquiryModal implements dropdown and conditional manual input
+  ---
+  duration_ms: 5.3887
+  type: 'test'
+  ...
+# Subtest: Preferred Timing: Shared enquiry modal covers Admin, Manager, and Sales Agent roles
+ok 99 - Preferred Timing: Shared enquiry modal covers Admin, Manager, and Sales Agent roles
+  ---
+  duration_ms: 7.6862
+  type: 'test'
+  ...
+# Subtest: Preferred Timing: Editing an enquiry correctly initializes and preserves saved timing
+ok 100 - Preferred Timing: Editing an enquiry correctly initializes and preserves saved timing
+  ---
+  duration_ms: 2.6445
+  type: 'test'
+  ...
+# Subtest: Lead Source: Data Calling constant, dropdown option, and label formatting preserve existing defaults
+ok 101 - Lead Source: Data Calling constant, dropdown option, and label formatting preserve existing defaults
+  ---
+  duration_ms: 6.0471
+  type: 'test'
+  ...
+# Subtest: NewEnquiryModal: Same modal instance safely rerenders across closed -> open -> closed -> open without React Hook errors
+ok 102 - NewEnquiryModal: Same modal instance safely rerenders across closed -> open -> closed -> open without React Hook errors
+  ---
+  duration_ms: 539.3142
+  type: 'test'
+  ...
+# Subtest: Vercel & SW Configuration: Excludes SW/manifest from HTML fallback and persists SW config in IndexedDB
+ok 103 - Vercel & SW Configuration: Excludes SW/manifest from HTML fallback and persists SW config in IndexedDB
+  ---
+  duration_ms: 34.6465
+  type: 'test'
+  ...
+# Subtest: Push Onboarding Banner & Device Recovery: Supports Enable, Remind Later, Retry, and iOS Home Screen instructions
+ok 104 - Push Onboarding Banner & Device Recovery: Supports Enable, Remind Later, Retry, and iOS Home Screen instructions
+  ---
+  duration_ms: 4.3668
+  type: 'test'
+  ...
+# Subtest: Personal Reminders & Navigation: Exposed consistently for Admin, Manager, Team Leader, and Sales Agent
+ok 105 - Personal Reminders & Navigation: Exposed consistently for Admin, Manager, Team Leader, and Sales Agent
+  ---
+  duration_ms: 12.2062
+  type: 'test'
+  ...
+# Subtest: Notifications Settings & Real Test Push UI: Includes status panel, test push, 1-min reminder, and offset control
+ok 106 - Notifications Settings & Real Test Push UI: Includes status panel, test push, 1-min reminder, and offset control
+  ---
+  duration_ms: 2.1179
+  type: 'test'
+  ...
+# Subtest: Service Worker & Client FCM Regression: Background display, SW ack, origin refresh, and iOS/Desktop compatibility
+ok 107 - Service Worker & Client FCM Regression: Background display, SW ack, origin refresh, and iOS/Desktop compatibility
+  ---
+  duration_ms: 9.0178
+  type: 'test'
+  ...
+# Subtest: Global Search UI: GlobalSearchBar component exists and exports proper React component
+ok 108 - Global Search UI: GlobalSearchBar component exists and exports proper React component
+  ---
+  duration_ms: 10.5574
+  type: 'test'
+  ...
+# Subtest: Global Search UI: AppHeader integrates GlobalSearchBar and removes placeholder modal behavior for search
+not ok 109 - Global Search UI: AppHeader integrates GlobalSearchBar and removes placeholder modal behavior for search
+  ---
+  duration_ms: 10.4707
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\global-search-ui.test.ts:1:744'
+  failureType: 'testCodeFailure'
+  error: 'Preserves desktop container max-w-md hidden sm:block'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\global-search-ui.test.ts:48:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: Global Search UI: GlobalSearchBar implements all required UX states and actions
+ok 110 - Global Search UI: GlobalSearchBar implements all required UX states and actions
+  ---
+  duration_ms: 4.8515
+  type: 'test'
+  ...
+# Subtest: Global Search UI: enquiryService defines searchLeads API method with parameters
+not ok 111 - Global Search UI: enquiryService defines searchLeads API method with parameters
+  ---
+  duration_ms: 4.4251
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\global-search-ui.test.ts:1:2408'
+  failureType: 'testCodeFailure'
+  error: 'enquiryService defines searchLeads method'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\global-search-ui.test.ts:104:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: LeadQualification Journey Integration UI: Integrated directly across Admin, Manager, and Sales Dashboards without popups
+not ok 112 - LeadQualification Journey Integration UI: Integrated directly across Admin, Manager, and Sales Dashboards without popups
+  ---
+  duration_ms: 27.5007
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\lead-qualification-journey-ui.test.ts:1:238'
+  failureType: 'testCodeFailure'
+  error: 'Hook uses exact 9 matrix percentage columns'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\lead-qualification-journey-ui.test.ts:27:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: Lead Qualification UI: Components exist and export proper React components
+ok 113 - Lead Qualification UI: Components exist and export proper React components
+  ---
+  duration_ms: 5.2012
+  type: 'test'
+  ...
+# Subtest: Lead Qualification UI: LeadQualificationTable renders direct 6-stage table without popups or Pipeline Unpopulated card
+ok 114 - Lead Qualification UI: LeadQualificationTable renders direct 6-stage table without popups or Pipeline Unpopulated card
+  ---
+  duration_ms: 1.8283
+  type: 'test'
+  ...
+# Subtest: Lead Qualification UI: QualifyLeadModal implements BANT 4-dimension scoring
+ok 115 - Lead Qualification UI: QualifyLeadModal implements BANT 4-dimension scoring
+  ---
+  duration_ms: 1.7178
+  type: 'test'
+  ...
+# Subtest: Lead Qualification UI: SalesDashboardPage mounts LeadQualificationTable with activeLeads
+not ok 116 - Lead Qualification UI: SalesDashboardPage mounts LeadQualificationTable with activeLeads
+  ---
+  duration_ms: 4.9427
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\lead-qualification-ui.test.ts:1:3064'
+  failureType: 'testCodeFailure'
+  error: 'SalesDashboardPage mounts LeadQualificationTable'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\lead-qualification-ui.test.ts:102:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Lead Rejection UI: RejectedLeadTable component exists and exports properly
+ok 117 - Lead Rejection UI: RejectedLeadTable component exists and exports properly
+  ---
+  duration_ms: 45.6154
+  type: 'test'
+  ...
+# Subtest: Lead Rejection UI: RejectedLeadTable displays all 7 required columns and actions
+ok 118 - Lead Rejection UI: RejectedLeadTable displays all 7 required columns and actions
+  ---
+  duration_ms: 33.92
+  type: 'test'
+  ...
+# Subtest: Lead Rejection UI: LeadsPage integrates Active and Rejected tabs and URL params
+ok 119 - Lead Rejection UI: LeadsPage integrates Active and Rejected tabs and URL params
+  ---
+  duration_ms: 38.9827
+  type: 'test'
+  ...
+# Subtest: Lead Rejection UI: LeadWorkflowPage implements Mark Rejected / Lost action, modal, and guards
+not ok 120 - Lead Rejection UI: LeadWorkflowPage implements Mark Rejected / Lost action, modal, and guards
+  ---
+  duration_ms: 9.9842
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\lead-rejection-ui.test.ts:1:2341'
+  failureType: 'testCodeFailure'
+  error: 'Disables new follow-up updates when lead is closed or rejected'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\lead-rejection-ui.test.ts:86:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Lead Rejection UI: AdminDashboardPage displays Rejected / Lost metric card
+ok 121 - Lead Rejection UI: AdminDashboardPage displays Rejected / Lost metric card
+  ---
+  duration_ms: 4.5438
+  type: 'test'
+  ...
+# Subtest: Lead Rejection UI: enquiryService defines rejectLead API and rejected query param
+ok 122 - Lead Rejection UI: enquiryService defines rejectLead API and rejected query param
+  ---
+  duration_ms: 24.3761
+  type: 'test'
+  ...
+# Subtest: Lead Rejection UI: LeadsPage persists Rejected / Lost tab count on initial load and refresh
+not ok 123 - Lead Rejection UI: LeadsPage persists Rejected / Lost tab count on initial load and refresh
+  ---
+  duration_ms: 13.3936
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\lead-rejection-ui.test.ts:1:4893'
+  failureType: 'testCodeFailure'
+  error: 'Mount useEffect immediately calls fetchRejectedLeads() on page load'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\lead-rejection-ui.test.ts:126:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Lead Rejection UI: RejectedLeadTable supports totalCount in StatusBadge
+ok 124 - Lead Rejection UI: RejectedLeadTable supports totalCount in StatusBadge
+  ---
+  duration_ms: 1.6479
+  type: 'test'
+  ...
+# Subtest: Manager Navigation: AppSidebar defines all 8 manager items + notifications as implemented
+ok 125 - Manager Navigation: AppSidebar defines all 8 manager items + notifications as implemented
+  ---
+  duration_ms: 2.7502
+  type: 'test'
+  ...
+# Subtest: Manager Routing: AppRoutes configures manager root destination and protected routes
+ok 126 - Manager Routing: AppRoutes configures manager root destination and protected routes
+  ---
+  duration_ms: 2.3638
+  type: 'test'
+  ...
+# Subtest: Manager Components: ManagerDashboardPage and ManagerTeamPage exist and export valid components
+not ok 127 - Manager Components: ManagerDashboardPage and ManagerTeamPage exist and export valid components
+  ---
+  duration_ms: 13.5951
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\manager-dashboard-ui.test.ts:1:2934'
+  failureType: 'testCodeFailure'
+  error: 'Overview includes 4-stage sequential breakdown'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\manager-dashboard-ui.test.ts:122:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Reassignment Modal: ReassignLeadModal exists and calls assignLead
+ok 128 - Reassignment Modal: ReassignLeadModal exists and calls assignLead
+  ---
+  duration_ms: 1.8942
+  type: 'test'
+  ...
+# Subtest: Enquiry Service: getTeamPerformance and assignLead methods exist
+not ok 129 - Enquiry Service: getTeamPerformance and assignLead methods exist
+  ---
+  duration_ms: 2.0991
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\manager-dashboard-ui.test.ts:1:6674'
+  failureType: 'testCodeFailure'
+  error: 'enquiryService.getTeamPerformance exists'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\manager-dashboard-ui.test.ts:164:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Team Membership & Assignment Modal: AssignAgentModal exists and provides membership controls
+ok 130 - Team Membership & Assignment Modal: AssignAgentModal exists and provides membership controls
+  ---
+  duration_ms: 1.8553
+  type: 'test'
+  ...
+# Subtest: Team Membership & Management Controls: Migrated to TeamPerformancePage
+ok 131 - Team Membership & Management Controls: Migrated to TeamPerformancePage
+  ---
+  duration_ms: 1.7974
+  type: 'test'
+  ...
+# Subtest: Manager Lead Assignment Enhancements: ReassignLeadModal, AssignLeadsPage & Team Onboarding
+ok 132 - Manager Lead Assignment Enhancements: ReassignLeadModal, AssignLeadsPage & Team Onboarding
+  ---
+  duration_ms: 11.6951
+  type: 'test'
+  ...
+# Subtest: ManagerPendingFollowUpsPage: Removes 5 KPI summary cards and starts directly with 6-stage breakdown and overdue leads
+not ok 133 - ManagerPendingFollowUpsPage: Removes 5 KPI summary cards and starts directly with 6-stage breakdown and overdue leads
+  ---
+  duration_ms: 12.3078
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\manager-pending-followups-ui.test.ts:1:238'
+  failureType: 'testCodeFailure'
+  error: 'PendingFollowUpsPage cleanly delegates Manager role while keeping Sales intact'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\manager-pending-followups-ui.test.ts:91:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: REQ-31 Client Types: ICancellationHistoryItem and Plan interfaces
+not ok 134 - REQ-31 Client Types: ICancellationHistoryItem and Plan interfaces
+  ---
+  duration_ms: 7.1865
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\meeting-site-visit-cancellation-ui.test.ts:1:238'
+  failureType: 'testCodeFailure'
+  error: 'WorkflowStepInput includes action union'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\meeting-site-visit-cancellation-ui.test.ts:39:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: REQ-31 Client Service: enquiryService cancellation methods
+ok 135 - REQ-31 Client Service: enquiryService cancellation methods
+  ---
+  duration_ms: 1.8248
+  type: 'test'
+  ...
+# Subtest: REQ-31 LeadWorkflowPage: Removes Step 2/3 sequential cancellation UI while respecting cancelled milestones in snapshot
+ok 136 - REQ-31 LeadWorkflowPage: Removes Step 2/3 sequential cancellation UI while respecting cancelled milestones in snapshot
+  ---
+  duration_ms: 2.7136
+  type: 'test'
+  ...
+# Subtest: REQ-31 FollowUpModal: Step 2 & Step 3 Cancellation UI
+ok 137 - REQ-31 FollowUpModal: Step 2 & Step 3 Cancellation UI
+  ---
+  duration_ms: 2.486
+  type: 'test'
+  ...
+# Subtest: Overview & role authorization mapping matches AppRoutes exactly
+ok 138 - Overview & role authorization mapping matches AppRoutes exactly
+  ---
+  duration_ms: 3.1163
+  type: 'test'
+  ...
+# Subtest: Journey 1: Admin Overview -> Team Performance -> Employee Details -> Lead Details -> step-by-step Back
+ok 139 - Journey 1: Admin Overview -> Team Performance -> Employee Details -> Lead Details -> step-by-step Back
+  ---
+  duration_ms: 2.3508
+  type: 'test'
+  ...
+# Subtest: Journey 2: Manager Overview -> Pending Follow-ups -> Lead Details -> Back to Pending Follow-ups
+ok 140 - Journey 2: Manager Overview -> Pending Follow-ups -> Lead Details -> Back to Pending Follow-ups
+  ---
+  duration_ms: 0.3466
+  type: 'test'
+  ...
+# Subtest: Journey 3: TL Overview -> Team Performance -> Sales Agent Details -> Lead Details -> step-by-step Back
+ok 141 - Journey 3: TL Overview -> Team Performance -> Sales Agent Details -> Lead Details -> step-by-step Back
+  ---
+  duration_ms: 0.8289
+  type: 'test'
+  ...
+# Subtest: Journey 4: Sales Leads page 3 & filter view state preservation without duplicate history entries
+ok 142 - Journey 4: Sales Leads page 3 & filter view state preservation without duplicate history entries
+  ---
+  duration_ms: 1.8045
+  type: 'test'
+  ...
+# Subtest: Journeys 5 & 6: Notifications -> Lead Details and Duplicate Data -> Existing Lead
+ok 143 - Journeys 5 & 6: Notifications -> Lead Details and Duplicate Data -> Existing Lead
+  ---
+  duration_ms: 0.5228
+  type: 'test'
+  ...
+# Subtest: Journey 7: Direct URL / new tab / deep link falls back to authorized Overview
+ok 144 - Journey 7: Direct URL / new tab / deep link falls back to authorized Overview
+  ---
+  duration_ms: 0.8439
+  type: 'test'
+  ...
+# Subtest: Journey 9 & 10: Refresh preserves same user history; logout / user switch wipes previous user history
+ok 145 - Journey 9 & 10: Refresh preserves same user history; logout / user switch wipes previous user history
+  ---
+  duration_ms: 0.9288
+  type: 'test'
+  ...
+# Subtest: UI Integration: BackButton coverage on non-overview pages & branding links intact
+ok 146 - UI Integration: BackButton coverage on non-overview pages & branding links intact
+  ---
+  duration_ms: 33.8979
+  type: 'test'
+  ...
+# Subtest: Notification Types: Definitions include NotificationItem, types, and responses
+ok 147 - Notification Types: Definitions include NotificationItem, types, and responses
+  ---
+  duration_ms: 4.6265
+  type: 'test'
+  ...
+# Subtest: Notification Service: Client service defines all required backend methods
+ok 148 - Notification Service: Client service defines all required backend methods
+  ---
+  duration_ms: 1.6147
+  type: 'test'
+  ...
+# Subtest: Notification Bell Dropdown: Component exists and implements preview, badges, and read-all
+ok 149 - Notification Bell Dropdown: Component exists and implements preview, badges, and read-all
+  ---
+  duration_ms: 3.7757
+  type: 'test'
+  ...
+# Subtest: AppHeader: Replaces placeholder modal with functional NotificationBellDropdown
+ok 150 - AppHeader: Replaces placeholder modal with functional NotificationBellDropdown
+  ---
+  duration_ms: 1.6743
+  type: 'test'
+  ...
+# Subtest: Notifications Page: Full database-backed notification feed with tabs and filters
+ok 151 - Notifications Page: Full database-backed notification feed with tabs and filters
+  ---
+  duration_ms: 2.1364
+  type: 'test'
+  ...
+# Subtest: Notification UI: Bell Dropdown supports DUPLICATE_ENQUIRY with match type badges and action
+ok 152 - Notification UI: Bell Dropdown supports DUPLICATE_ENQUIRY with match type badges and action
+  ---
+  duration_ms: 1.7443
+  type: 'test'
+  ...
+# Subtest: AppRoutes: Mounts /notifications route for all authenticated roles
+ok 153 - AppRoutes: Mounts /notifications route for all authenticated roles
+  ---
+  duration_ms: 1.6489
+  type: 'test'
+  ...
+# Subtest: NotificationClientService: Correctly unwraps ApiResponse without dropping notification arrays
+ok 154 - NotificationClientService: Correctly unwraps ApiResponse without dropping notification arrays
+  ---
+  duration_ms: 17.8829
+  type: 'test'
+  ...
+# Subtest: AppSidebar: Renders Notifications navigation link for Admin role
+ok 155 - AppSidebar: Renders Notifications navigation link for Admin role
+  ---
+  duration_ms: 1.1569
+  type: 'test'
+  ...
+# Subtest: Notification Sync: NotificationBellDropdown and NotificationsPage dispatch crm:notification-refresh
+ok 156 - Notification Sync: NotificationBellDropdown and NotificationsPage dispatch crm:notification-refresh
+  ---
+  duration_ms: 3.8438
+  type: 'test'
+  ...
+# Subtest: Property Mapping: Client service and contracts exist
+ok 157 - Property Mapping: Client service and contracts exist
+  ---
+  duration_ms: 3.1395
+  type: 'test'
+  ...
+# Subtest: Property Mapping: Admin PropertyMappingModal component exists with controls
+ok 158 - Property Mapping: Admin PropertyMappingModal component exists with controls
+  ---
+  duration_ms: 1.6134
+  type: 'test'
+  ...
+# Subtest: Admin Dashboard: Integrates Property Mappings button and modal
+ok 159 - Admin Dashboard: Integrates Property Mappings button and modal
+  ---
+  duration_ms: 2.7609
+  type: 'test'
+  ...
+# Subtest: New Enquiry Modal: Role-based lead assignment distribution
+not ok 160 - New Enquiry Modal: Role-based lead assignment distribution
+  ---
+  duration_ms: 6.0495
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\property-round-robin-ui.test.ts:1:2089'
+  failureType: 'testCodeFailure'
+  error: 'Handles SALES role automatic assignment'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\property-round-robin-ui.test.ts:48:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: New Lead Table & Filters: Unassigned queue display and filtering
+ok 161 - New Lead Table & Filters: Unassigned queue display and filtering
+  ---
+  duration_ms: 2.9529
+  type: 'test'
+  ...
+# Subtest: REQ-36 UI: enquiry.types.ts exports ClosureType, reasons, and DealLost interfaces
+not ok 162 - REQ-36 UI: enquiry.types.ts exports ClosureType, reasons, and DealLost interfaces
+  ---
+  duration_ms: 6.6944
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\rejected-deal-lost-ui.test.ts:1:238'
+  failureType: 'testCodeFailure'
+  error: 'Defines ClosureType union'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\rejected-deal-lost-ui.test.ts:15:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: REQ-36 UI: enquiry.service.ts provides markDealLost and closureType filtering
+ok 163 - REQ-36 UI: enquiry.service.ts provides markDealLost and closureType filtering
+  ---
+  duration_ms: 2.0137
+  type: 'test'
+  ...
+# Subtest: REQ-36 UI: LeadWorkflowPage implements separate Rejected and Deal Lost actions and modals
+not ok 164 - REQ-36 UI: LeadWorkflowPage implements separate Rejected and Deal Lost actions and modals
+  ---
+  duration_ms: 3.4861
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\rejected-deal-lost-ui.test.ts:1:1684'
+  failureType: 'testCodeFailure'
+  error: 'Renders dedicated styling for DEAL_LOST leads'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\rejected-deal-lost-ui.test.ts:63:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: REQ-36 UI: RejectedLeadTable renders outcome filter pills and distinct badges
+ok 165 - REQ-36 UI: RejectedLeadTable renders outcome filter pills and distinct badges
+  ---
+  duration_ms: 2.4034
+  type: 'test'
+  ...
+# Subtest: REQ-36 UI: Admin and Manager Dashboards display separated metrics and breakdowns
+ok 166 - REQ-36 UI: Admin and Manager Dashboards display separated metrics and breakdowns
+  ---
+  duration_ms: 3.4821
+  type: 'test'
+  ...
+# Subtest: Sales & Admin PendingFollowUpsPage: Matches Manager reference design with role-scoped visibility and zero 5 KPI cards
+ok 167 - Sales & Admin PendingFollowUpsPage: Matches Manager reference design with role-scoped visibility and zero 5 KPI cards
+  ---
+  duration_ms: 7.8658
+  type: 'test'
+  ...
+# Subtest: PropertiesSelect: Component exists with required UX contracts
+ok 168 - PropertiesSelect: Component exists with required UX contracts
+  ---
+  duration_ms: 3.9849
+  type: 'test'
+  ...
+# Subtest: AddEmployeeModal: Conditionally renders Properties to Handle only for SALES
+ok 169 - AddEmployeeModal: Conditionally renders Properties to Handle only for SALES
+  ---
+  duration_ms: 1.8508
+  type: 'test'
+  ...
+# Subtest: EditEmployeeModal: Loads existing assigned properties and submits updates
+ok 170 - EditEmployeeModal: Loads existing assigned properties and submits updates
+  ---
+  duration_ms: 1.9659
+  type: 'test'
+  ...
+# Subtest: AddEmployeePage: Integrates PropertiesSelect in dedicated provisioning page
+not ok 171 - AddEmployeePage: Integrates PropertiesSelect in dedicated provisioning page
+  ---
+  duration_ms: 6.2459
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\sales-agent-properties-ui.test.ts:1:2509'
+  failureType: 'testCodeFailure'
+  error: 'Guards PropertiesSelect with role === SALES'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\sales-agent-properties-ui.test.ts:72:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: EmployeeManagementPage: Displays assigned properties in employee directory
+ok 172 - EmployeeManagementPage: Displays assigned properties in employee directory
+  ---
+  duration_ms: 1.6682
+  type: 'test'
+  ...
+# Subtest: Global Filter: Matches by lead/customer name case-insensitively
+ok 173 - Global Filter: Matches by lead/customer name case-insensitively
+  ---
+  duration_ms: 45.8537
+  type: 'test'
+  ...
+# Subtest: Global Filter: Matches by assigned Sales Agent name
+ok 174 - Global Filter: Matches by assigned Sales Agent name
+  ---
+  duration_ms: 2.3952
+  type: 'test'
+  ...
+# Subtest: Global Filter: Matches by workflow stage codes and human-readable names
+ok 175 - Global Filter: Matches by workflow stage codes and human-readable names
+  ---
+  duration_ms: 4.7884
+  type: 'test'
+  ...
+# Subtest: Global Filter: Matches by follow-up date and "none scheduled"
+ok 176 - Global Filter: Matches by follow-up date and "none scheduled"
+  ---
+  duration_ms: 3.177
+  type: 'test'
+  ...
+# Subtest: Global Filter: Matches by project name, mobile, and remark
+ok 177 - Global Filter: Matches by project name, mobile, and remark
+  ---
+  duration_ms: 4.6584
+  type: 'test'
+  ...
+# Subtest: Global Filter: Empty or whitespace query restores all records
+ok 178 - Global Filter: Empty or whitespace query restores all records
+  ---
+  duration_ms: 0.4549
+  type: 'test'
+  ...
+# Subtest: Date Range: isWithinPeriod accurately checks Today, This Week, and This Month
+ok 179 - Date Range: isWithinPeriod accurately checks Today, This Week, and This Month
+  ---
+  duration_ms: 5.0021
+  type: 'test'
+  ...
+# Subtest: Date Range: matchesDatePeriod preserves demo mode and filters live leads
+ok 180 - Date Range: matchesDatePeriod preserves demo mode and filters live leads
+  ---
+  duration_ms: 2.5018
+  type: 'test'
+  ...
+# Subtest: Table Filter: Filters by current workflow stage and respects ALL reset
+ok 181 - Table Filter: Filters by current workflow stage and respects ALL reset
+  ---
+  duration_ms: 1.4028
+  type: 'test'
+  ...
+# Subtest: Table Filter: Filters by assigned agent
+ok 182 - Table Filter: Filters by assigned agent
+  ---
+  duration_ms: 0.8876
+  type: 'test'
+  ...
+# Subtest: Table Filter: Filters by follow-up status (SCHEDULED vs NONE)
+ok 183 - Table Filter: Filters by follow-up status (SCHEDULED vs NONE)
+  ---
+  duration_ms: 0.5411
+  type: 'test'
+  ...
+# Subtest: Combined Filtering: Date range, global search, and table filter compose seamlessly
+ok 184 - Combined Filtering: Date range, global search, and table filter compose seamlessly
+  ---
+  duration_ms: 4.603
+  type: 'test'
+  ...
+# Subtest: UI File Invariants: SalesDashboardPage has functional global filter input with clear button and period integration
+ok 185 - UI File Invariants: SalesDashboardPage has functional global filter input with clear button and period integration
+  ---
+  duration_ms: 1.7093
+  type: 'test'
+  ...
+# Subtest: UI File Invariants: NewLeadTable implements interactive filter panel, counts, and reset button
+ok 186 - UI File Invariants: NewLeadTable implements interactive filter panel, counts, and reset button
+  ---
+  duration_ms: 2.6157
+  type: 'test'
+  ...
+# Subtest: Table Filter: Filters by Lead Source including DATA_CALLING
+ok 187 - Table Filter: Filters by Lead Source including DATA_CALLING
+  ---
+  duration_ms: 1.9056
+  type: 'test'
+  ...
+# Subtest: UI Invariants: Assigned Agent filter removed from Sales Dashboard and Sales Leads page
+ok 188 - UI Invariants: Assigned Agent filter removed from Sales Dashboard and Sales Leads page
+  ---
+  duration_ms: 4.1981
+  type: 'test'
+  ...
+# Subtest: Phase 1 Overview Removal: Top KPI overview cards and exclusive components removed from Sales Dashboard
+not ok 189 - Phase 1 Overview Removal: Top KPI overview cards and exclusive components removed from Sales Dashboard
+  ---
+  duration_ms: 9.0508
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\sales-followup-phase1-ui.test.ts:1:285'
+  failureType: 'testCodeFailure'
+  error: 'SalesDashboardPage orders sections top-to-bottom: New Leads -> Follow-up Sections -> Lead Qualification'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\sales-followup-phase1-ui.test.ts:58:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: Phase 1 Shared Preservation: Admin retains overview & accountability components while Manager uses simplified dashboard
+ok 190 - Phase 1 Shared Preservation: Admin retains overview & accountability components while Manager uses simplified dashboard
+  ---
+  duration_ms: 4.5495
+  type: 'test'
+  ...
+# Subtest: Phase 1 UI: SalesFollowUpManager renders 3 stage-wise summary cards, 12 clickable stage counts, empty states, and filtered modal
+ok 191 - Phase 1 UI: SalesFollowUpManager renders 3 stage-wise summary cards, 12 clickable stage counts, empty states, and filtered modal
+  ---
+  duration_ms: 2.3454
+  type: 'test'
+  ...
+# Subtest: Phase 1 UI: QuickCallLogModal & FollowUpModal support explicit completion, flexible next scheduling, and stage preservation
+ok 192 - Phase 1 UI: QuickCallLogModal & FollowUpModal support explicit completion, flexible next scheduling, and stage preservation
+  ---
+  duration_ms: 4.5935
+  type: 'test'
+  ...
+# Subtest: Phase 2-7 UI: QuickCallLogModal supports all 15 outcomes, Negotiation fields, Closure reasons, Deal Done, Journey Progress & Manager/Admin visibility
+ok 193 - Phase 2-7 UI: QuickCallLogModal supports all 15 outcomes, Negotiation fields, Closure reasons, Deal Done, Journey Progress & Manager/Admin visibility
+  ---
+  duration_ms: 8.0875
+  type: 'test'
+  ...
+# Subtest: Quick Update Modal Replacement: Initials avatar, Call-only duration options, sticky footer, and in-place Follow-up triggers
+ok 194 - Quick Update Modal Replacement: Initials avatar, Call-only duration options, sticky footer, and in-place Follow-up triggers
+  ---
+  duration_ms: 8.3355
+  type: 'test'
+  ...
+# Subtest: Manager Dashboard Simplification: Removes KPI cards & accountability panel, removes Lead Details Call Log, adds + New Lead, Lead Qualification, and manager_activity classification
+not ok 195 - Manager Dashboard Simplification: Removes KPI cards & accountability panel, removes Lead Details Call Log, adds + New Lead, Lead Qualification, and manager_activity classification
+  ---
+  duration_ms: 2.9489
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\sales-followup-phase1-ui.test.ts:4:1854'
+  failureType: 'testCodeFailure'
+  error: 'ManagerDashboardPage removes deprecated element/request: PeriodSelector'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\sales-followup-phase1-ui.test.ts:338:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Scope Update UI: Shared classification, Meeting/Site Visit scheduling, no Feature modal, no New Leads Call Log buttons, and inline Lead Details Follow-up section
+not ok 196 - Scope Update UI: Shared classification, Meeting/Site Visit scheduling, no Feature modal, no New Leads Call Log buttons, and inline Lead Details Follow-up section
+  ---
+  duration_ms: 10.9624
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\sales-followup-phase1-ui.test.ts:4:3470'
+  failureType: 'testCodeFailure'
+  error: "NewLeadTable includes restored/role-scoped action control: auth?.user?.role !== 'SALES'"
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\sales-followup-phase1-ui.test.ts:473:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Sidebar Navigation: AppSidebar configures the 5 items as implemented
+ok 197 - Sidebar Navigation: AppSidebar configures the 5 items as implemented
+  ---
+  duration_ms: 2.7597
+  type: 'test'
+  ...
+# Subtest: Dedicated Pages: Components exist and export valid React components
+ok 198 - Dedicated Pages: Components exist and export valid React components
+  ---
+  duration_ms: 7.5681
+  type: 'test'
+  ...
+# Subtest: AppRoutes: Registers working routes for all 5 sidebar targets
+ok 199 - AppRoutes: Registers working routes for all 5 sidebar targets
+  ---
+  duration_ms: 1.2593
+  type: 'test'
+  ...
+# Subtest: Global Sidebar Branding: Spacing, Alignment and Clickable Role-Based Navigation
+ok 200 - Global Sidebar Branding: Spacing, Alignment and Clickable Role-Based Navigation
+  ---
+  duration_ms: 0.6872
+  type: 'test'
+  ...
+# Subtest: REQ-22 Client Types: TaskStatus and TaskStatusCounts definitions
+not ok 201 - REQ-22 Client Types: TaskStatus and TaskStatusCounts definitions
+  ---
+  duration_ms: 5.1886
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\task-status-tracking-ui.test.ts:1:238'
+  failureType: 'testCodeFailure'
+  error: 'Includes all 5 required statuses'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\task-status-tracking-ui.test.ts:29:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: REQ-22 Client Service: enquiryService.updateTaskStatus implementation
+ok 202 - REQ-22 Client Service: enquiryService.updateTaskStatus implementation
+  ---
+  duration_ms: 1.8738
+  type: 'test'
+  ...
+# Subtest: REQ-22 LeadWorkflowPage: Sequential Task Status tab & modal removed; history uses PreviousFollowUpHistorySection
+ok 203 - REQ-22 LeadWorkflowPage: Sequential Task Status tab & modal removed; history uses PreviousFollowUpHistorySection
+  ---
+  duration_ms: 2.5811
+  type: 'test'
+  ...
+# Subtest: REQ-22 PendingFollowUpsPage: Removes legacy 5-status summary KPI cards and uses shared overdue breakdown
+ok 204 - REQ-22 PendingFollowUpsPage: Removes legacy 5-status summary KPI cards and uses shared overdue breakdown
+  ---
+  duration_ms: 2.0851
+  type: 'test'
+  ...
+# Subtest: Types: UserRole and User payloads include TEAM_LEADER and hierarchy fields
+not ok 205 - Types: UserRole and User payloads include TEAM_LEADER and hierarchy fields
+  ---
+  duration_ms: 8.0537
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\team-leader-ui.test.ts:1:487'
+  failureType: 'testCodeFailure'
+  error: 'auth.types.ts defines TEAM_LEADER'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\team-leader-ui.test.ts:30:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: Sidebar & Routing: TEAM_LEADER navigation and protected /team-leader/* routes reuse Manager structure
+ok 206 - Sidebar & Routing: TEAM_LEADER navigation and protected /team-leader/* routes reuse Manager structure
+  ---
+  duration_ms: 5.5274
+  type: 'test'
+  ...
+# Subtest: Admin Provisioning UI: Supports TEAM_LEADER role creation, filtering, editing, and UNASSIGNED option
+ok 207 - Admin Provisioning UI: Supports TEAM_LEADER role creation, filtering, editing, and UNASSIGNED option
+  ---
+  duration_ms: 7.3354
+  type: 'test'
+  ...
+# Subtest: Team Leader Non-Reassignment & Hierarchy Controls: UI prevents TL reassigning assigned leads
+not ok 208 - Team Leader Non-Reassignment & Hierarchy Controls: UI prevents TL reassigning assigned leads
+  ---
+  duration_ms: 11.0476
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\team-leader-ui.test.ts:1:4420'
+  failureType: 'testCodeFailure'
+  error: 'NewLeadTable hides assign action from TEAM_LEADER on already-assigned leads'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\team-leader-ui.test.ts:108:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: Navigation & Routing: Team Performance & My Performance routes + breadcrumbs wired for all 4 roles
+ok 209 - Navigation & Routing: Team Performance & My Performance routes + breadcrumbs wired for all 4 roles
+  ---
+  duration_ms: 7.0876
+  type: 'test'
+  ...
+# Subtest: Existing pages preserve behavior while linking to Team Performance details
+ok 210 - Existing pages preserve behavior while linking to Team Performance details
+  ---
+  duration_ms: 3.4625
+  type: 'test'
+  ...
+# Subtest: TeamPerformancePage renders 19 columns, 8 period filters, responsive mobile cards & conversion formula
+ok 211 - TeamPerformancePage renders 19 columns, 8 period filters, responsive mobile cards & conversion formula
+  ---
+  duration_ms: 4.0444
+  type: 'test'
+  ...
+# Subtest: EmployeePerformanceDetailsPage orders Sections A -> B (Breakdown first) -> C -> D -> E -> F -> G & Personal/Team views
+ok 212 - EmployeePerformanceDetailsPage orders Sections A -> B (Breakdown first) -> C -> D -> E -> F -> G & Personal/Team views
+  ---
+  duration_ms: 11.2877
+  type: 'test'
+  ...
+# Subtest: TASK 1: Unassigned Leads Tab in LeadsPage
+ok 213 - TASK 1: Unassigned Leads Tab in LeadsPage
+  ---
+  duration_ms: 2.8507
+  type: 'test'
+  ...
+# Subtest: TASK 1 & 2: UnassignedLeadTable and AssignLeadModal Implementation
+ok 214 - TASK 1 & 2: UnassignedLeadTable and AssignLeadModal Implementation
+  ---
+  duration_ms: 2.7112
+  type: 'test'
+  ...
+# Subtest: TASK 4: Duplicate Data Tab & DuplicateDataPage enhancements
+not ok 215 - TASK 4: Duplicate Data Tab & DuplicateDataPage enhancements
+  ---
+  duration_ms: 4.23
+  type: 'test'
+  location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\unassigned-leads-and-bulk-assign-ui.test.ts:1:2628'
+  failureType: 'testCodeFailure'
+  error: 'Passes includeBulk: true to include bulk upload duplicates'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (D:\DigiVation Company\Neuways\client\tests\unassigned-leads-and-bulk-assign-ui.test.ts:52:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: TASK 5 & 6: Bulk Upload Step 5 Interactive Navigation and Invalid Records Management
+ok 216 - TASK 5 & 6: Bulk Upload Step 5 Interactive Navigation and Invalid Records Management
+  ---
+  duration_ms: 1.9844
+  type: 'test'
+  ...
+# Subtest: TASK 8: User Management Permissions (ADMIN only)
+ok 217 - TASK 8: User Management Permissions (ADMIN only)
+  ---
+  duration_ms: 1.9053
+  type: 'test'
+  ...
+# Subtest: Workflow Diagram: File existence and correct component export
+ok 218 - Workflow Diagram: File existence and correct component export
+  ---
+  duration_ms: 2.8223
+  type: 'test'
+  ...
+# Subtest: Workflow Diagram: 4-stage pipeline sequence preserved
+ok 219 - Workflow Diagram: 4-stage pipeline sequence preserved
+  ---
+  duration_ms: 1.4172
+  type: 'test'
+  ...
+# Subtest: Workflow Diagram Step 1: All 6 required Follow-up details are explicitly displayed
+ok 220 - Workflow Diagram Step 1: All 6 required Follow-up details are explicitly displayed
+  ---
+  duration_ms: 1.3579
+  type: 'test'
+  ...
+# Subtest: Sales Dashboard: Workflow diagram is removed from dashboard view per strict requirement
+ok 221 - Sales Dashboard: Workflow diagram is removed from dashboard view per strict requirement
+  ---
+  duration_ms: 1.1785
+  type: 'test'
+  ...
+# Subtest: Sequential Lead Workflow Modal: FollowUpModal implements 4-step pipeline with progression guards
+ok 222 - Sequential Lead Workflow Modal: FollowUpModal implements 4-step pipeline with progression guards
+  ---
+  duration_ms: 1.8555
+  type: 'test'
+  ...
+# Subtest: Sales Dashboard: Table renders Current Stage column and contextual Action Buttons
+ok 223 - Sales Dashboard: Table renders Current Stage column and contextual Action Buttons
+  ---
+  duration_ms: 1.2685
+  type: 'test'
+  ...
+1..223
+# tests 223
+# suites 0
+# pass 199
+# fail 24
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13480.3373

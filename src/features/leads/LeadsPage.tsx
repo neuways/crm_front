@@ -29,6 +29,10 @@ import {
   EligibleAgentSummary,
   IEnquiry,
 } from '../../types/enquiry.types.js';
+import {
+  normalizeJourneyStageKey,
+  resolveAuthoritativeJourneyStageKey,
+} from '../../utils/followUpOutcome.js';
 
 interface OutletContextType {
   currentUser: UserProfile;
@@ -41,10 +45,24 @@ export interface LeadsPageProps {
   defaultTab?: LeadTab;
 }
 
-const VALID_STAGE_FILTERS = ['FOLLOW_UP', 'MEETING_PLAN', 'SITE_VISIT_PLAN', 'DEAL_DONE'] as const;
+const VALID_STAGE_FILTERS = [
+  'FOLLOW_UP',
+  'CONNECTED',
+  'DETAILS_SHARED',
+  'MEETING_SCHEDULED',
+  'MEETING_PLAN',
+  'MEETING_DONE',
+  'SITE_VISIT_PLANNED',
+  'SITE_VISIT_PLAN',
+  'SITE_VISIT_COMPLETED',
+  'NEGOTIATION',
+  'DEAL_DONE',
+] as const;
 const PAGE_SIZE_OPTIONS = [10, 25, 50];
 
 const parseStageParam = (stageParam: string | null): string => {
+  const normalized = normalizeJourneyStageKey(stageParam);
+  if (normalized) return normalized;
   const upper = stageParam?.toUpperCase();
   if (upper && (VALID_STAGE_FILTERS as readonly string[]).includes(upper)) {
     return upper;
@@ -1063,11 +1081,13 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     window.addEventListener('crm:notification-refresh', handleSync);
     window.addEventListener('nueways:duplicate-reopened', handleSync);
     window.addEventListener('nueways:duplicate-updated', handleSync);
+    window.addEventListener('nueways:followup-updated', handleSync);
     return () => {
       window.removeEventListener('nueways:reconnected', handleSync);
       window.removeEventListener('crm:notification-refresh', handleSync);
       window.removeEventListener('nueways:duplicate-reopened', handleSync);
       window.removeEventListener('nueways:duplicate-updated', handleSync);
+      window.removeEventListener('nueways:followup-updated', handleSync);
     };
   }, [
     activeTab,
@@ -1266,8 +1286,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
   };
 
   const handleOpenUnassignedFollowUp = (lead: IEnquiry) => {
-    const rawStage = String((lead as any).currentStage || '').trim().toUpperCase();
-    if (!rawStage || rawStage === 'FOLLOW_UP' || rawStage === '01. FOLLOW-UP') {
+    if (resolveAuthoritativeJourneyStageKey(lead) === 'FOLLOW_UP') {
       setQuickLogUnassignedLead(mapEnquiryToNewLeadItem(lead, 0));
       return;
     }

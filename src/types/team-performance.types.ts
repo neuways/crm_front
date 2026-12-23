@@ -253,6 +253,10 @@ export interface DrilldownLeadRow {
   lastUpdatedByName: string | null;
   nextFollowUpDate: string | null;
   nextFollowUpTime: string | null;
+  dealCompletionAt?: string | null;
+  dealCompletionDate?: string | null;
+  dealCompletionTime?: string | null;
+  dealSubmittedAt?: string | null;
   latestRemark: string | null;
   canViewWorkflow: boolean;
   isAccessRestricted: boolean;

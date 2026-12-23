@@ -21,6 +21,7 @@ import { useSmartNavigation } from "../../context/NavigationHistoryContext.js";
 import { enquiryService } from "../../services/enquiry.service.js";
 import { IEnquiry, IDealDone, PaginationMeta } from "../../types/enquiry.types.js";
 import { LeadHierarchyDisplay } from "../../components/ui/LeadHierarchyDisplay.js";
+import { formatIstDateTimeDisplay } from "../../utils/followUpValidation.js";
 
 function getCompletedDealInitials(name: string): string {
   return (
@@ -37,11 +38,7 @@ function getCompletedDealInitials(name: string): string {
 
 function formatCompletedDealDate(deal: IEnquiry, dealInfo: Partial<IDealDone>): string {
   const sourceDate = dealInfo.confirmedAt || deal.updatedAt || deal.createdAt;
-  return new Date(sourceDate).toLocaleDateString("en-IN", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  return formatIstDateTimeDisplay(sourceDate);
 }
 
 export const CompletedDealsPage: React.FC = () => {
@@ -405,17 +402,7 @@ export const CompletedDealsPage: React.FC = () => {
               ) : (
                 deals.map((deal) => {
                   const dealInfo: Partial<IDealDone> = deal.dealDone || {};
-                  const confirmedDate = dealInfo.confirmedAt
-                    ? new Date(dealInfo.confirmedAt).toLocaleDateString('en-IN', {
-                        year: 'numeric',
-                        month: 'short',
-                        day: 'numeric',
-                      })
-                    : new Date(deal.updatedAt || deal.createdAt).toLocaleDateString('en-IN', {
-                        year: 'numeric',
-                        month: 'short',
-                        day: 'numeric',
-                      });
+                  const confirmedDate = formatCompletedDealDate(deal, dealInfo);
 
                   return (
                     <tr

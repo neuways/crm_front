@@ -245,7 +245,9 @@ export type StageWiseOutcomeLeadInput = Omit<
   | 'journeyMilestones'
   | 'negotiation'
   | 'dealDone'
+  | 'currentStage'
 > & {
+  currentStage?: WorkflowStage | string | null;
   lastFollowUpOutcome?: FollowUpOutcome | string | null;
   lastFollowUpAt?: string;
   journeyProgress?: number;
@@ -613,19 +615,332 @@ export function formatFollowUpScheduleLabel(
   return timeStr ? `${dayLabel} ${timeStr}` : dayLabel;
 }
 
-export function getWorkflowStageMeta(stage?: WorkflowStage | string | null): {
+export type JourneyDisplayStageKey =
+  | 'FOLLOW_UP'
+  | 'CONNECTED'
+  | 'DETAILS_SHARED'
+  | 'MEETING_SCHEDULED'
+  | 'MEETING_DONE'
+  | 'SITE_VISIT_PLANNED'
+  | 'SITE_VISIT_COMPLETED'
+  | 'NEGOTIATION'
+  | 'DEAL_DONE';
+
+export interface JourneyStageMeta {
+  key: JourneyDisplayStageKey | string;
   label: string;
   cls: string;
-} {
-  switch (stage) {
-    case 'MEETING_PLAN':
-      return { label: '02. Meeting Plan', cls: 'bg-purple-50 text-purple-700 border-purple-200' };
-    case 'SITE_VISIT_PLAN':
-      return { label: '03. Site Visit Plan', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
-    case 'DEAL_DONE':
-      return { label: '04. Deal Done', cls: 'bg-emerald-50 text-emerald-800 border-emerald-300 font-bold' };
-    case 'FOLLOW_UP':
-    default:
-      return { label: '01. Follow-up', cls: 'bg-blue-50 text-brand-primary border-blue-200' };
+}
+
+export const JOURNEY_STAGE_META: Record<JourneyDisplayStageKey, JourneyStageMeta> = {
+  FOLLOW_UP: {
+    key: 'FOLLOW_UP',
+    label: '01. Follow-up',
+    cls: 'bg-blue-50 text-brand-primary border-blue-200',
+  },
+  CONNECTED: {
+    key: 'CONNECTED',
+    label: 'Connected & Discussed',
+    cls: 'bg-blue-50 text-blue-800 border-blue-200',
+  },
+  DETAILS_SHARED: {
+    key: 'DETAILS_SHARED',
+    label: 'Details Shared',
+    cls: 'bg-cyan-50 text-cyan-800 border-cyan-200',
+  },
+  MEETING_SCHEDULED: {
+    key: 'MEETING_SCHEDULED',
+    label: 'Meeting Planned',
+    cls: 'bg-purple-50 text-purple-700 border-purple-200',
+  },
+  MEETING_DONE: {
+    key: 'MEETING_DONE',
+    label: 'Meeting Done',
+    cls: 'bg-teal-50 text-teal-800 border-teal-200',
+  },
+  SITE_VISIT_PLANNED: {
+    key: 'SITE_VISIT_PLANNED',
+    label: 'Site Visit Planned',
+    cls: 'bg-amber-50 text-amber-700 border-amber-200',
+  },
+  SITE_VISIT_COMPLETED: {
+    key: 'SITE_VISIT_COMPLETED',
+    label: 'Site Visit Done',
+    cls: 'bg-purple-50 text-purple-800 border-purple-200',
+  },
+  NEGOTIATION: {
+    key: 'NEGOTIATION',
+    label: 'Negotiation',
+    cls: 'bg-violet-50 text-violet-800 border-violet-300',
+  },
+  DEAL_DONE: {
+    key: 'DEAL_DONE',
+    label: '04. Deal Done',
+    cls: 'bg-emerald-50 text-emerald-800 border-emerald-300 font-bold',
+  },
+};
+
+export const JOURNEY_STAGE_FILTER_OPTIONS: ReadonlyArray<{
+  value: JourneyDisplayStageKey;
+  label: string;
+}> = [
+  { value: 'FOLLOW_UP', label: '01. Follow-up' },
+  { value: 'CONNECTED', label: 'Connected & Discussed' },
+  { value: 'DETAILS_SHARED', label: 'Details Shared' },
+  { value: 'MEETING_SCHEDULED', label: 'Meeting Planned' },
+  { value: 'MEETING_DONE', label: 'Meeting Done' },
+  { value: 'SITE_VISIT_PLANNED', label: 'Site Visit Planned' },
+  { value: 'SITE_VISIT_COMPLETED', label: 'Site Visit Done' },
+  { value: 'NEGOTIATION', label: 'Negotiation' },
+  { value: 'DEAL_DONE', label: '04. Deal Done' },
+];
+
+const JOURNEY_STAGE_RANK: Record<JourneyDisplayStageKey, number> = {
+  FOLLOW_UP: 0,
+  CONNECTED: 1,
+  DETAILS_SHARED: 2,
+  MEETING_SCHEDULED: 3,
+  MEETING_DONE: 4,
+  SITE_VISIT_PLANNED: 5,
+  SITE_VISIT_COMPLETED: 6,
+  NEGOTIATION: 7,
+  DEAL_DONE: 8,
+};
+
+/**
+ * Maps any canonical stage enum, legacy workflow stage, or human-readable stage label
+ * to its canonical JourneyDisplayStageKey. Returns null for unrecognized strings.
+ */
+export function normalizeJourneyStageKey(
+  raw?: string | null
+): JourneyDisplayStageKey | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const upper = raw.trim().toUpperCase().replace(/\s+/g, ' ');
+  if (!upper) return null;
+
+  if (upper === 'FOLLOW_UP' || upper === '01. FOLLOW-UP' || upper === 'FOLLOW-UP' || upper === 'FOLLOW UP') {
+    return 'FOLLOW_UP';
   }
+  if (upper === 'CONNECTED' || upper === 'CONNECTED & DISCUSSED' || upper === 'CONNECTED AND DISCUSSED') {
+    return 'CONNECTED';
+  }
+  if (upper === 'DETAILS_SHARED' || upper === 'DETAILS SHARED' || upper === 'DETAIL SHARED') {
+    return 'DETAILS_SHARED';
+  }
+  if (
+    upper === 'MEETING_SCHEDULED' ||
+    upper === 'MEETING_PLAN' ||
+    upper === '02. MEETING PLAN' ||
+    upper === 'MEETING PLAN' ||
+    upper === 'MEETING PLANNED' ||
+    upper === 'MEETING AGREED'
+  ) {
+    return 'MEETING_SCHEDULED';
+  }
+  if (upper === 'MEETING_DONE' || upper === 'MEETING DONE' || upper === 'MEETING COMPLETED') {
+    return 'MEETING_DONE';
+  }
+  if (
+    upper === 'SITE_VISIT_PLANNED' ||
+    upper === 'SITE_VISIT_PLAN' ||
+    upper === '03. SITE VISIT PLAN' ||
+    upper === 'SITE VISIT PLAN' ||
+    upper === 'SITE VISIT PLANNED'
+  ) {
+    return 'SITE_VISIT_PLANNED';
+  }
+  if (
+    upper === 'SITE_VISIT_COMPLETED' ||
+    upper === 'SITE_VISIT_DONE' ||
+    upper === 'SITE VISIT DONE' ||
+    upper === 'SITE VISIT COMPLETED'
+  ) {
+    return 'SITE_VISIT_COMPLETED';
+  }
+  if (upper === 'NEGOTIATION') {
+    return 'NEGOTIATION';
+  }
+  if (upper === 'DEAL_DONE' || upper === '04. DEAL DONE' || upper === 'DEAL DONE') {
+    return 'DEAL_DONE';
+  }
+  return null;
+}
+
+export interface LeadStageResolutionInput {
+  currentStage?: string | null;
+  lastFollowUpOutcome?: FollowUpOutcome | string | null;
+  journeyProgress?: number | null;
+  journeyProgressStage?: string | null;
+  journeyMilestones?: Array<{
+    key?: string | null;
+    label?: string | null;
+    percentage?: number | null;
+  }> | null;
+  meetingPlan?: {
+    meetingDate?: string | null;
+    status?: string | null;
+    isCompleted?: boolean;
+    isCancelled?: boolean;
+  } | null;
+  siteVisitPlan?: {
+    siteVisitDate?: string | null;
+    status?: string | null;
+    isCompleted?: boolean;
+    isCancelled?: boolean;
+  } | null;
+  negotiation?: {
+    quotedPrice?: number;
+    customerOfferedPrice?: number;
+    finalNegotiatedAmount?: number;
+    paymentTerms?: string | null;
+    remarks?: string | null;
+    updatedAt?: string | Date | null;
+  } | null;
+  dealDone?: {
+    isConfirmed?: boolean;
+  } | null;
+}
+
+/**
+ * Derives the authoritative current customer journey stage from existing CRM fields.
+ * Forward-only: temporary call outcomes (NO_ANSWER, SWITCHED_OFF, CALL_BACK_REQUESTED, OTHER)
+ * NEVER downgrade or overwrite an already-achieved advanced journey stage.
+ */
+export function resolveAuthoritativeJourneyStageKey(
+  lead?: LeadStageResolutionInput | null
+): JourneyDisplayStageKey {
+  if (!lead) return 'FOLLOW_UP';
+
+  let best: JourneyDisplayStageKey = 'FOLLOW_UP';
+  const promote = (candidate?: JourneyDisplayStageKey | null) => {
+    if (!candidate) return;
+    if (JOURNEY_STAGE_RANK[candidate] > JOURNEY_STAGE_RANK[best]) {
+      best = candidate;
+    }
+  };
+
+  // 1. Deal Done (authoritative terminal win)
+  const rawStageKey = normalizeJourneyStageKey(lead.currentStage);
+  if (
+    lead.dealDone?.isConfirmed === true ||
+    rawStageKey === 'DEAL_DONE' ||
+    (typeof lead.journeyProgress === 'number' && lead.journeyProgress >= 100) ||
+    normalizeJourneyStageKey(lead.lastFollowUpOutcome) === 'DEAL_DONE'
+  ) {
+    return 'DEAL_DONE';
+  }
+
+  // 2. Stored workflow stage (never loses MEETING_PLAN / SITE_VISIT_PLAN / etc.)
+  promote(rawStageKey);
+
+  // 3. Stored journey milestone history (forward-only)
+  if (Array.isArray(lead.journeyMilestones)) {
+    for (const m of lead.journeyMilestones) {
+      promote(normalizeJourneyStageKey(m?.key));
+      promote(normalizeJourneyStageKey(m?.label));
+    }
+  }
+
+  // 4. Structured plan / commercial subdocuments
+  const neg = lead.negotiation;
+  if (
+    neg &&
+    (Boolean(neg.updatedAt) ||
+      neg.quotedPrice !== undefined ||
+      neg.customerOfferedPrice !== undefined ||
+      neg.finalNegotiatedAmount !== undefined ||
+      Boolean(neg.paymentTerms?.trim()) ||
+      Boolean(neg.remarks?.trim()))
+  ) {
+    promote('NEGOTIATION');
+  }
+
+  const sv = lead.siteVisitPlan;
+  if (sv && !sv.isCancelled) {
+    if (sv.isCompleted || String(sv.status || '').toUpperCase() === 'COMPLETED') {
+      promote('SITE_VISIT_COMPLETED');
+    } else if (
+      Boolean(sv.siteVisitDate?.trim()) ||
+      String(sv.status || '').toUpperCase() === 'SCHEDULED'
+    ) {
+      promote('SITE_VISIT_PLANNED');
+    }
+  }
+
+  const mp = lead.meetingPlan;
+  if (mp && !mp.isCancelled) {
+    if (mp.isCompleted || String(mp.status || '').toUpperCase() === 'COMPLETED') {
+      promote('MEETING_DONE');
+    } else if (
+      Boolean(mp.meetingDate?.trim()) ||
+      String(mp.status || '').toUpperCase() === 'SCHEDULED'
+    ) {
+      promote('MEETING_SCHEDULED');
+    }
+  }
+
+  // 5. Stored journeyProgressStage & journeyProgress numeric milestone fallback
+  promote(normalizeJourneyStageKey(lead.journeyProgressStage));
+  if (typeof lead.journeyProgress === 'number') {
+    if (lead.journeyProgress >= 80) promote('NEGOTIATION');
+    else if (lead.journeyProgress >= 60) promote('SITE_VISIT_COMPLETED');
+    else if (lead.journeyProgress >= 50) promote('SITE_VISIT_PLANNED');
+    else if (lead.journeyProgress >= 40) promote('MEETING_DONE');
+    else if (lead.journeyProgress >= 30) promote('MEETING_SCHEDULED');
+    else if (lead.journeyProgress >= 20) promote('DETAILS_SHARED');
+    else if (lead.journeyProgress >= 10) promote('CONNECTED');
+  }
+
+  // 6. Last follow-up outcome ONLY when it is a true customer journey milestone
+  // (NO_ANSWER, SWITCHED_OFF, CALL_BACK_REQUESTED, OTHER return null and never downgrade/promote)
+  promote(normalizeJourneyStageKey(lead.lastFollowUpOutcome));
+
+  return best;
+}
+
+/**
+ * Returns stage badge metadata for a full lead record using authoritative CRM journey data.
+ */
+export function resolveLeadDisplayStageMeta(
+  lead?: LeadStageResolutionInput | null
+): JourneyStageMeta {
+  if (!lead) return JOURNEY_STAGE_META.FOLLOW_UP;
+  const resolved = resolveAuthoritativeJourneyStageKey(lead);
+  if (resolved !== 'FOLLOW_UP') {
+    return JOURNEY_STAGE_META[resolved];
+  }
+  // If currentStage holds a non-empty unrecognized value, do not silently mask it as "01. Follow-up"
+  if (
+    typeof lead.currentStage === 'string' &&
+    lead.currentStage.trim() &&
+    normalizeJourneyStageKey(lead.currentStage) === null
+  ) {
+    return getWorkflowStageMeta(lead.currentStage);
+  }
+  return JOURNEY_STAGE_META.FOLLOW_UP;
+}
+
+function formatUnknownStageLabel(raw: string): string {
+  return raw
+    .trim()
+    .replace(/_/g, ' ')
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function getWorkflowStageMeta(stage?: WorkflowStage | string | null): JourneyStageMeta {
+  if (!stage || typeof stage !== 'string' || !stage.trim()) {
+    return JOURNEY_STAGE_META.FOLLOW_UP;
+  }
+  const normalized = normalizeJourneyStageKey(stage);
+  if (normalized) {
+    return JOURNEY_STAGE_META[normalized];
+  }
+  // Do NOT blindly default unrecognized stage strings to "01. Follow-up"
+  return {
+    key: stage.trim(),
+    label: formatUnknownStageLabel(stage),
+    cls: 'bg-slate-100 text-slate-700 border-slate-200',
+  };
 }

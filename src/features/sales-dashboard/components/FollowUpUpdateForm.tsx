@@ -33,7 +33,17 @@ import {
   LEAD_JOURNEY_OUTCOME_SEQUENCE,
   buildJourneyMilestoneRecord,
   deriveStageWiseOutcomeState,
+  resolveLeadDisplayStageMeta,
 } from '../../../utils/followUpOutcome.js';
+import {
+  AUTO_CURRENT_TIMESTAMP_OUTCOMES,
+  MANUAL_NEXT_FOLLOWUP_OUTCOMES,
+  formatIstDateTimeDisplay,
+  getIstNowParts,
+  showFollowUpValidationAlert,
+  validateDealCompletionDateTimeClient,
+  validateManualNextFollowUp,
+} from '../../../utils/followUpValidation.js';
 
 export interface FollowUpUpdateFormProps {
   lead: NewLeadItem;
@@ -107,7 +117,7 @@ export function formatDateInputIso(raw?: string | null): string {
   }).format(parsed);
 }
 
-export function formatTimeInput24(raw?: string | null, fallback = '10:30'): string {
+export function formatTimeInput24(raw?: string | null, fallback = ''): string {
   if (!raw || typeof raw !== 'string') return fallback;
   const trimmed = raw.trim();
   const tfMatch = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(trimmed);
@@ -195,7 +205,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
   const [notes, setNotes] = useState<string>('');
   const [durationSeconds, setDurationSeconds] = useState<number | undefined>(undefined);
   const [nextFollowUpDate, setNextFollowUpDate] = useState<string>('');
-  const [nextFollowUpTime, setNextFollowUpTime] = useState<string>('10:30');
+  const [nextFollowUpTime, setNextFollowUpTime] = useState<string>('');
   const [markCompleted, setMarkCompleted] = useState<boolean>(false);
   const [advanceToMeeting, setAdvanceToMeeting] = useState<boolean>(false);
 
@@ -211,18 +221,29 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
   const [dealPropertyType, setDealPropertyType] = useState<string>('');
   const [dealPrice, setDealPrice] = useState<string>('');
   const [dealSize, setDealSize] = useState<string>('');
+  const [dealCompletionDate, setDealCompletionDate] = useState<string>('');
+  const [dealCompletionTime, setDealCompletionTime] = useState<string>('');
 
   const [meetingDate, setMeetingDate] = useState<string>('');
-  const [meetingTime, setMeetingTime] = useState<string>('11:00');
+  const [meetingTime, setMeetingTime] = useState<string>('');
   const [meetingType, setMeetingType] = useState<string>('Office Meeting');
   const [meetingLocation, setMeetingLocation] = useState<string>('');
 
   const [visitDate, setVisitDate] = useState<string>('');
-  const [visitTime, setVisitTime] = useState<string>('11:00');
+  const [visitTime, setVisitTime] = useState<string>('');
   const [visitArrangement, setVisitArrangement] = useState<'SELF' | 'WITH_MANAGER'>('SELF');
   const [visitManagerId, setVisitManagerId] = useState<string>('');
   const [visitLocation, setVisitLocation] = useState<string>('');
   const [managers, setManagers] = useState<ActiveManagerSummary[]>(availableManagers || []);
+
+  const nextFollowUpDateRef = useRef<HTMLInputElement | null>(null);
+  const nextFollowUpTimeRef = useRef<HTMLInputElement | null>(null);
+  const meetingDateRef = useRef<HTMLInputElement | null>(null);
+  const meetingTimeRef = useRef<HTMLInputElement | null>(null);
+  const visitDateRef = useRef<HTMLInputElement | null>(null);
+  const visitTimeRef = useRef<HTMLInputElement | null>(null);
+  const dealCompletionDateRef = useRef<HTMLInputElement | null>(null);
+  const dealCompletionTimeRef = useRef<HTMLInputElement | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const submitInFlightRef = useRef<boolean>(false);
@@ -271,8 +292,14 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
       setOutcome(resolvedOutcome);
       setNotes('');
       setDurationSeconds(undefined);
-      setNextFollowUpDate(formatDateInputIso(initialNextFollowUpDate));
-      setNextFollowUpTime(formatTimeInput24(initialNextFollowUpTime, '10:30'));
+      const preNextDate = formatDateInputIso(initialNextFollowUpDate);
+      const preNextTime = formatTimeInput24(initialNextFollowUpTime, '');
+      const hasValidFutureInitialNext =
+        preNextDate && preNextTime
+          ? validateManualNextFollowUp(preNextDate, preNextTime).ok
+          : false;
+      setNextFollowUpDate(hasValidFutureInitialNext ? preNextDate : '');
+      setNextFollowUpTime(hasValidFutureInitialNext ? preNextTime : '');
       setMarkCompleted(!(resolvedOutcome === 'NO_ANSWER' || resolvedOutcome === 'SWITCHED_OFF'));
       setAdvanceToMeeting(false);
 
@@ -306,18 +333,28 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
           : ''
       );
       setDealSize('');
+      setDealCompletionDate('');
+      setDealCompletionTime('');
 
-      const tomorrow = new Date();
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      const tomorrowIso = tomorrow.toISOString().split('T')[0];
-
-      setMeetingDate(formatDateInputIso(initialMeetingDetails?.meetingDate) || tomorrowIso);
-      setMeetingTime(formatTimeInput24(initialMeetingDetails?.meetingTime, '11:00'));
+      const preMeetingDate = formatDateInputIso(initialMeetingDetails?.meetingDate);
+      const preMeetingTime = formatTimeInput24(initialMeetingDetails?.meetingTime, '');
+      const hasValidFutureMeeting =
+        preMeetingDate && preMeetingTime
+          ? validateManualNextFollowUp(preMeetingDate, preMeetingTime).ok
+          : false;
+      setMeetingDate(hasValidFutureMeeting ? preMeetingDate : '');
+      setMeetingTime(hasValidFutureMeeting ? preMeetingTime : '');
       setMeetingType('Office Meeting');
       setMeetingLocation(initialMeetingDetails?.meetingPlace || '');
 
-      setVisitDate(formatDateInputIso(initialSiteVisitDetails?.siteVisitDate) || tomorrowIso);
-      setVisitTime(formatTimeInput24(initialSiteVisitDetails?.siteVisitTime, '11:00'));
+      const preVisitDate = formatDateInputIso(initialSiteVisitDetails?.siteVisitDate);
+      const preVisitTime = formatTimeInput24(initialSiteVisitDetails?.siteVisitTime, '');
+      const hasValidFutureVisit =
+        preVisitDate && preVisitTime
+          ? validateManualNextFollowUp(preVisitDate, preVisitTime).ok
+          : false;
+      setVisitDate(hasValidFutureVisit ? preVisitDate : '');
+      setVisitTime(hasValidFutureVisit ? preVisitTime : '');
       const preVisitMgr = initialSiteVisitDetails?.managerId
         ? String(initialSiteVisitDetails.managerId)
         : '';
@@ -367,6 +404,8 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
     initialSiteVisitDetails,
   ]);
 
+  const isAutoCurrentOutcome = AUTO_CURRENT_TIMESTAMP_OUTCOMES.has(outcome);
+  const isManualNextFollowUpRequired = MANUAL_NEXT_FOLLOWUP_OUTCOMES.has(outcome);
   const isCallbackRequired = outcome === 'CALL_BACK_REQUESTED';
   const isMeetingPlannedOutcome = outcome === 'MEETING_SCHEDULED';
   const isSiteVisitPlannedOutcome = outcome === 'SITE_VISIT_PLANNED';
@@ -381,20 +420,25 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
     if (disabled || isSubmitting || stageState.isDealDoneCompleted || stageState.lockedOutcomes.has(code)) {
       return;
     }
+    const isChangingOutcome = code !== outcome;
     hasUserInteractedRef.current = true;
     setOutcome(code);
     setMarkCompleted(!(code === 'NO_ANSWER' || code === 'SWITCHED_OFF'));
-    if (code === 'CALL_BACK_REQUESTED' && !nextFollowUpDate) {
-      const tomorrow = new Date();
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      setNextFollowUpDate(tomorrow.toISOString().split('T')[0]);
+    if (isChangingOutcome) {
+      // Never reuse stale date/time values from an earlier outcome
+      setNextFollowUpDate('');
+      setNextFollowUpTime('');
+      setDealCompletionDate('');
+      setDealCompletionTime('');
     }
     if (TERMINAL_CLOSURE_OUTCOMES.has(code)) {
       const reasons = getReasonsForOutcome(code);
       setClosureReason(reasons[0] || '');
       setNextFollowUpDate('');
+      setNextFollowUpTime('');
     } else if (code === 'DEAL_DONE') {
       setNextFollowUpDate('');
+      setNextFollowUpTime('');
       setClosureReason('');
     } else {
       setClosureReason('');
@@ -423,41 +467,85 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
       return;
     }
 
-    if (isCallbackRequired && (!nextFollowUpDate.trim() || !nextFollowUpTime.trim())) {
-      Swal.fire({
-        icon: 'warning',
-        title: 'Callback Schedule Required',
-        text: 'Please specify next callback date and time when Call Back Requested is selected.',
-      });
-      return;
-    }
-
     if (isMeetingPlannedOutcome) {
-      if (!meetingDate.trim() || !meetingTime.trim() || !meetingLocation.trim()) {
-        Swal.fire({
+      const meetingCheck = validateManualNextFollowUp(meetingDate, meetingTime);
+      if (!meetingCheck.ok) {
+        await showFollowUpValidationAlert(
+          meetingCheck.kind,
+          meetingCheck.field === 'time' ? meetingTimeRef.current : meetingDateRef.current
+        );
+        return;
+      }
+      if (!meetingLocation.trim()) {
+        await Swal.fire({
           icon: 'warning',
           title: 'Meeting Schedule Required',
-          text: 'Please enter meeting date, time, and preferred meeting type/location.',
+          text: 'Please enter the preferred meeting type and location.',
+          confirmButtonText: 'OK, Got It',
+          confirmButtonColor: '#2563eb',
+          customClass: { container: 'nw-swal-top-z' },
         });
         return;
       }
     }
 
     if (isSiteVisitPlannedOutcome) {
-      if (!visitDate.trim() || !visitTime.trim() || !visitLocation.trim()) {
-        Swal.fire({
+      const visitCheck = validateManualNextFollowUp(visitDate, visitTime);
+      if (!visitCheck.ok) {
+        await showFollowUpValidationAlert(
+          visitCheck.kind,
+          visitCheck.field === 'time' ? visitTimeRef.current : visitDateRef.current
+        );
+        return;
+      }
+      if (!visitLocation.trim()) {
+        await Swal.fire({
           icon: 'warning',
           title: 'Site Visit Schedule Required',
-          text: 'Please enter visit date, time, and visit location.',
+          text: 'Please enter the visit location.',
+          confirmButtonText: 'OK, Got It',
+          confirmButtonColor: '#2563eb',
+          customClass: { container: 'nw-swal-top-z' },
         });
         return;
       }
       if (visitArrangement === 'WITH_MANAGER' && !visitManagerId.trim()) {
-        Swal.fire({
+        await Swal.fire({
           icon: 'warning',
           title: 'Manager Selection Required',
           text: 'Please select a Manager for the With Manager site visit arrangement.',
+          confirmButtonText: 'OK, Got It',
+          confirmButtonColor: '#2563eb',
+          customClass: { container: 'nw-swal-top-z' },
         });
+        return;
+      }
+    }
+
+    if (
+      isManualNextFollowUpRequired &&
+      !isMeetingPlannedOutcome &&
+      !isSiteVisitPlannedOutcome
+    ) {
+      const nextCheck = validateManualNextFollowUp(nextFollowUpDate, nextFollowUpTime);
+      if (!nextCheck.ok) {
+        await showFollowUpValidationAlert(
+          nextCheck.kind,
+          nextCheck.field === 'time' ? nextFollowUpTimeRef.current : nextFollowUpDateRef.current
+        );
+        return;
+      }
+    }
+
+    if (isDealDoneOutcome) {
+      const dealCheck = validateDealCompletionDateTimeClient(dealCompletionDate, dealCompletionTime);
+      if (!dealCheck.ok) {
+        await showFollowUpValidationAlert(
+          dealCheck.kind,
+          dealCheck.field === 'time'
+            ? dealCompletionTimeRef.current
+            : dealCompletionDateRef.current
+        );
         return;
       }
     }
@@ -510,14 +598,15 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
     submitInFlightRef.current = true;
     setIsSubmitting(true);
     try {
-      const submittedNextFollowUpDate =
-        isMeetingPlannedOutcome
-          ? meetingDate.trim()
-          : isSiteVisitPlannedOutcome
-          ? visitDate.trim()
-          : !isTerminalOutcome && (isCallbackRequired || nextFollowUpDate)
-          ? nextFollowUpDate.trim()
-          : undefined;
+      const shouldSendNextSchedule =
+        !isTerminalOutcome && !isAutoCurrentOutcome && isManualNextFollowUpRequired;
+      const submittedNextFollowUpDate = isMeetingPlannedOutcome
+        ? meetingDate.trim()
+        : isSiteVisitPlannedOutcome
+        ? visitDate.trim()
+        : shouldSendNextSchedule && nextFollowUpDate.trim()
+        ? nextFollowUpDate.trim()
+        : undefined;
 
       const res = await enquiryService.logQuickActivity(lead.id, {
         purpose,
@@ -525,14 +614,13 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
         notes: notes.trim() || undefined,
         callDurationSeconds: durationSeconds,
         nextFollowUpDate: submittedNextFollowUpDate,
-        nextFollowUpTime:
-          isMeetingPlannedOutcome
-            ? meetingTime.trim()
-            : isSiteVisitPlannedOutcome
-            ? visitTime.trim()
-            : !isTerminalOutcome && (isCallbackRequired || (nextFollowUpDate && nextFollowUpTime))
-            ? nextFollowUpTime
-            : undefined,
+        nextFollowUpTime: isMeetingPlannedOutcome
+          ? meetingTime.trim()
+          : isSiteVisitPlannedOutcome
+          ? visitTime.trim()
+          : shouldSendNextSchedule && nextFollowUpTime.trim()
+          ? nextFollowUpTime.trim()
+          : undefined,
         advanceStage: outcome === 'MEETING_SCHEDULED' ? advanceToMeeting : false,
         taskId: activeTaskId,
         markCompleted,
@@ -581,6 +669,8 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                 size: dealSize.trim() || undefined,
                 remarks: notes.trim() || undefined,
                 isConfirmed: true,
+                dealCompletionDate: dealCompletionDate.trim(),
+                dealCompletionTime: dealCompletionTime.trim(),
               },
             }
           : {}),
@@ -605,6 +695,8 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
             journeyMilestones: updatedLead.journeyMilestones,
             dealDone: updatedLead.dealDone,
             negotiation: updatedLead.negotiation,
+            meetingPlan: updatedLead.meetingPlan ?? leadSnapshot.meetingPlan,
+            siteVisitPlan: updatedLead.siteVisitPlan ?? leadSnapshot.siteVisitPlan,
             currentStage: updatedLead.currentStage,
             lastFollowUpOutcome: updatedLead.lastFollowUpOutcome,
             lastFollowUpAt: updatedLead.lastFollowUpAt,
@@ -699,7 +791,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
   };
 
   return (
-    <form onSubmit={handleSubmit} className={inlineMode ? 'space-y-4' : 'flex flex-col flex-1 min-h-0 overflow-hidden'}>
+    <form noValidate onSubmit={handleSubmit} className={inlineMode ? 'space-y-4' : 'flex flex-col flex-1 min-h-0 overflow-hidden'}>
       <div className={inlineMode ? 'space-y-4' : 'p-4 sm:p-5 space-y-4 overflow-y-auto custom-scrollbar flex-1 min-h-0'}>
         {!inlineMode && headerContextSlot}
         <fieldset disabled={disabled || isSubmitting} className="space-y-4">
@@ -963,6 +1055,15 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                   </option>
                 ))}
               </select>
+              <p
+                data-testid="auto-closure-timestamp-info"
+                className="text-[11px] text-red-900 bg-white/80 border border-red-200 rounded-md px-2.5 py-1.5 flex items-center gap-1.5"
+              >
+                <Clock className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                <span>
+                  Current server date &amp; time (IST: <strong>{formatIstDateTimeDisplay(new Date())}</strong>) will be recorded automatically. No follow-up reminder will be created.
+                </span>
+              </p>
             </div>
           )}
 
@@ -1029,7 +1130,49 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                     className="w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
                   />
                 </div>
+                <div className="min-w-0">
+                  <label
+                    htmlFor="quick-deal-completion-date"
+                    className="block text-[11px] font-semibold text-emerald-900 mb-1"
+                  >
+                    Deal Completion Date <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    ref={dealCompletionDateRef}
+                    id="quick-deal-completion-date"
+                    type="date"
+                    max={getIstNowParts().dateKey}
+                    value={dealCompletionDate}
+                    onChange={(e) => {
+                      hasUserInteractedRef.current = true;
+                      setDealCompletionDate(e.target.value);
+                    }}
+                    className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label
+                    htmlFor="quick-deal-completion-time"
+                    className="block text-[11px] font-semibold text-emerald-900 mb-1"
+                  >
+                    Deal Completion Time <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    ref={dealCompletionTimeRef}
+                    id="quick-deal-completion-time"
+                    type="time"
+                    value={dealCompletionTime}
+                    onChange={(e) => {
+                      hasUserInteractedRef.current = true;
+                      setDealCompletionTime(e.target.value);
+                    }}
+                    className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
+                  />
+                </div>
               </div>
+              <p className="text-[11px] text-emerald-800">
+                Enter the actual date and time (IST) when the deal was completed. Future timestamps are not allowed.
+              </p>
             </div>
           )}
 
@@ -1048,25 +1191,26 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="min-w-0">
                   <label className="block text-[11px] font-semibold text-emerald-900 mb-1">
-                    Meeting Date *
+                    Meeting Date <span className="text-red-500">*</span>
                   </label>
                   <input
+                    ref={meetingDateRef}
                     type="date"
+                    min={getIstNowParts().dateKey}
                     value={meetingDate}
                     onChange={(e) => setMeetingDate(e.target.value)}
-                    required
                     className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
                   />
                 </div>
                 <div className="min-w-0">
                   <label className="block text-[11px] font-semibold text-emerald-900 mb-1">
-                    Meeting Time *
+                    Meeting Time <span className="text-red-500">*</span>
                   </label>
                   <input
+                    ref={meetingTimeRef}
                     type="time"
                     value={meetingTime}
                     onChange={(e) => setMeetingTime(e.target.value)}
-                    required
                     className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-emerald-200 rounded text-xs text-content-primary"
                   />
                 </div>
@@ -1117,25 +1261,26 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="min-w-0">
                   <label className="block text-[11px] font-semibold text-indigo-900 mb-1">
-                    Visit Date *
+                    Visit Date <span className="text-red-500">*</span>
                   </label>
                   <input
+                    ref={visitDateRef}
                     type="date"
+                    min={getIstNowParts().dateKey}
                     value={visitDate}
                     onChange={(e) => setVisitDate(e.target.value)}
-                    required
                     className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-indigo-200 rounded text-xs text-content-primary"
                   />
                 </div>
                 <div className="min-w-0">
                   <label className="block text-[11px] font-semibold text-indigo-900 mb-1">
-                    Visit Time *
+                    Visit Time <span className="text-red-500">*</span>
                   </label>
                   <input
+                    ref={visitTimeRef}
                     type="time"
                     value={visitTime}
                     onChange={(e) => setVisitTime(e.target.value)}
-                    required
                     className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-0 p-2 sm:p-1.5 bg-white border border-indigo-200 rounded text-xs text-content-primary"
                   />
                 </div>
@@ -1250,65 +1395,101 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
             </label>
             <p className="text-[11px] text-brand-primary font-medium pl-6 break-words">
               Lead Stage remains unchanged unless updated in lead workflow.
-              {lead.currentStage ? ` (Current: ${lead.currentStage})` : ''}
+              {` (Current: ${resolveLeadDisplayStageMeta(leadSnapshot).label})`}
             </p>
           </div>
 
-          {/* 4. Conditional Next Follow-up Date & Time */}
-          {!isTerminalOutcome && !isMeetingPlannedOutcome && !isSiteVisitPlannedOutcome && (
+          {/* 4. Conditional Next Follow-up Date & Time / Auto Server Timestamp Notice */}
+          {isAutoCurrentOutcome && (
             <div
-              className={`p-3 rounded-lg border space-y-2 ${
-                isCallbackRequired ? 'bg-amber-50/70 border-amber-300' : 'bg-surface-subtle/50 border-edge'
-              }`}
+              data-testid="auto-current-timestamp-notice"
+              className="p-3 rounded-lg border bg-blue-50/70 border-blue-200 space-y-1"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-content-primary">
-                <span className="flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-brand-primary shrink-0" />
-                  {isCallbackRequired
-                    ? 'Next Follow-up Date & Time (Required) *'
-                    : 'Next Follow-up Date & Time (Optional)'}
-                </span>
-                {!isCallbackRequired && nextFollowUpDate && (
-                  <button
-                    type="button"
-                    onClick={() => setNextFollowUpDate('')}
-                    className="min-h-[32px] px-1 text-[11px] font-semibold text-content-muted hover:text-status-danger cursor-pointer"
-                  >
-                    Clear
-                  </button>
-                )}
+              <div className="flex items-center gap-1.5 text-xs font-bold text-blue-950">
+                <Clock className="w-3.5 h-3.5 text-brand-primary shrink-0" />
+                <span>Automatic Follow-up Timestamp (IST)</span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="min-w-0">
-                  <label className="block text-[11px] font-semibold text-content-secondary mb-1">
-                    Next Follow-up Date
-                  </label>
-                  <input
-                    type="date"
-                    value={nextFollowUpDate}
-                    onChange={(e) => {
-                      hasUserInteractedRef.current = true;
-                      setNextFollowUpDate(e.target.value);
-                    }}
-                    required={isCallbackRequired}
-                    className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-[34px] p-2 sm:p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <label className="block text-[11px] font-semibold text-content-secondary mb-1">
-                    Next Follow-up Time
-                  </label>
-                  <input
-                    type="time"
-                    value={nextFollowUpTime}
-                    onChange={(e) => setNextFollowUpTime(e.target.value)}
-                    required={isCallbackRequired}
-                    className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-[34px] p-2 sm:p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
-                  />
-                </div>
-              </div>
+              <p className="text-[11px] text-blue-900 leading-relaxed">
+                Exact current server date &amp; time in IST (around{' '}
+                <strong>{formatIstDateTimeDisplay(new Date())}</strong>) will be recorded automatically when you submit this update. No manual date/time selection or overdue reminder will be created.
+              </p>
             </div>
           )}
+
+          {!isTerminalOutcome &&
+            !isAutoCurrentOutcome &&
+            !isMeetingPlannedOutcome &&
+            !isSiteVisitPlannedOutcome && (
+              <div
+                className={`p-3 rounded-lg border space-y-2 ${
+                  isCallbackRequired || isManualNextFollowUpRequired
+                    ? 'bg-amber-50/70 border-amber-300'
+                    : 'bg-surface-subtle/50 border-edge'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-content-primary">
+                  <span className="flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-brand-primary shrink-0" />
+                    <span>
+                      Next Follow-up Date &amp; Time <span className="text-red-500">*</span>
+                    </span>
+                  </span>
+                  {(nextFollowUpDate || nextFollowUpTime) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNextFollowUpDate('');
+                        setNextFollowUpTime('');
+                      }}
+                      className="min-h-[32px] px-1 text-[11px] font-semibold text-content-muted hover:text-status-danger cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="min-w-0">
+                    <label
+                      htmlFor="quick-next-followup-date"
+                      className="block text-[11px] font-semibold text-content-secondary mb-1"
+                    >
+                      Next Follow-up Date <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      ref={nextFollowUpDateRef}
+                      id="quick-next-followup-date"
+                      type="date"
+                      min={getIstNowParts().dateKey}
+                      value={nextFollowUpDate}
+                      onChange={(e) => {
+                        hasUserInteractedRef.current = true;
+                        setNextFollowUpDate(e.target.value);
+                      }}
+                      className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-[34px] p-2 sm:p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label
+                      htmlFor="quick-next-followup-time"
+                      className="block text-[11px] font-semibold text-content-secondary mb-1"
+                    >
+                      Next Follow-up Time <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      ref={nextFollowUpTimeRef}
+                      id="quick-next-followup-time"
+                      type="time"
+                      value={nextFollowUpTime}
+                      onChange={(e) => {
+                        hasUserInteractedRef.current = true;
+                        setNextFollowUpTime(e.target.value);
+                      }}
+                      className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-[34px] p-2 sm:p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
 
           {/* Optional Stage Advance Toggle */}
           {showAdvanceToggle && (

@@ -22,6 +22,7 @@ import { formatBudgetRangeINR } from "../../utils/budgetFormatter.js";
 import { enquiryService } from "../../services/enquiry.service.js";
 import { IEnquiry, IDealDone, formatLeadSourceLabel } from "../../types/enquiry.types.js";
 import { resolveLeadHierarchyDisplay } from "../../utils/leadHierarchy.js";
+import { formatIstDateTimeDisplay } from "../../utils/followUpValidation.js";
 
 export const CompletedDealDetailPage: React.FC = () => {
   const { dealId } = useParams<{ dealId: string }>();
@@ -99,15 +100,12 @@ export const CompletedDealDetailPage: React.FC = () => {
   const meeting = deal.meetingPlan;
   const siteVisit = deal.siteVisitPlan;
 
-  const confirmedDateStr = dealInfo.confirmedAt
-    ? new Date(dealInfo.confirmedAt).toLocaleString("en-IN", {
-        dateStyle: "medium",
-        timeStyle: "short",
-      })
-    : new Date(deal.updatedAt || deal.createdAt).toLocaleString("en-IN", {
-        dateStyle: "medium",
-        timeStyle: "short",
-      });
+  const confirmedDateStr = formatIstDateTimeDisplay(
+    dealInfo.confirmedAt || deal.updatedAt || deal.createdAt
+  );
+  const submittedDateStr = dealInfo.submittedAt
+    ? formatIstDateTimeDisplay(dealInfo.submittedAt)
+    : null;
 
   return (
     <div className="space-y-5 sm:space-y-6 w-full max-w-7xl min-w-0 overflow-x-hidden mx-auto pb-12">
@@ -199,11 +197,18 @@ export const CompletedDealDetailPage: React.FC = () => {
               </span>
             </div>
             <div className="p-3 bg-white/80 border border-emerald-100 rounded-xl sm:col-span-2">
-              <span className="text-[11px] font-semibold text-slate-500 block mb-0.5">Confirmation Date & Time</span>
+              <span className="text-[11px] font-semibold text-slate-500 block mb-0.5">
+                Deal Completion Date &amp; Time (IST)
+              </span>
               <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 {confirmedDateStr}
               </span>
+              {submittedDateStr && submittedDateStr !== confirmedDateStr && (
+                <span className="block text-[10px] text-slate-500 mt-0.5">
+                  Recorded / Submitted (IST): {submittedDateStr}
+                </span>
+              )}
             </div>
           </div>
 

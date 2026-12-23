@@ -201,6 +201,9 @@ export interface IDealDone {
   remarks?: string;
   isConfirmed: boolean;
   confirmedAt?: string;
+  dealCompletionDate?: string;
+  dealCompletionTime?: string;
+  submittedAt?: string;
 }
 
 export type BudgetStatus = 'VERIFIED_BUDGET' | 'LOAN_PRE_APPROVED' | 'STRETCH_BUDGET' | 'UNCONFIRMED';
@@ -899,6 +902,8 @@ export interface DealDoneQuickInput {
   size?: string;
   remarks?: string;
   isConfirmed?: boolean;
+  dealCompletionDate?: string;
+  dealCompletionTime?: string;
 }
 
 export interface QuickMeetingScheduleInput {

@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { Calendar, Clock, History, CheckCircle2, AlertCircle, CalendarClock, XCircle } from 'lucide-react';
 import { getFollowUpOutcomeMeta } from '../../../utils/followUpOutcome.js';
+import { formatIstDateTimeDisplay } from '../../../utils/followUpValidation.js';
 import { Button } from '../../../components/ui/Button.js';
 
 export interface PreviousFollowUpHistorySectionProps {
@@ -26,6 +27,7 @@ interface TimelineEntry {
   scheduleDateStr?: string;
   scheduleTimeStr?: string;
   timestampStr: string;
+  dealCompletionStr?: string;
   note: string;
   callDurationSeconds?: number;
 }
@@ -180,7 +182,11 @@ export const PreviousFollowUpHistorySection: React.FC<PreviousFollowUpHistorySec
             })
           : undefined,
         scheduleTimeStr: act.nextFollowUpTime || undefined,
-        timestampStr: act.createdAt ? new Date(act.createdAt).toLocaleString('en-IN') : '',
+        timestampStr: act.createdAt ? formatIstDateTimeDisplay(act.createdAt) : '',
+        dealCompletionStr:
+          act.metadata?.dealCompletionAt
+            ? formatIstDateTimeDisplay(act.metadata.dealCompletionAt)
+            : undefined,
         note: act.note || 'Interaction recorded.',
         callDurationSeconds: typeof act.callDurationSeconds === 'number' ? act.callDurationSeconds : undefined,
       });
@@ -292,6 +298,18 @@ export const PreviousFollowUpHistorySection: React.FC<PreviousFollowUpHistorySec
                   </div>
 
                   <p className="text-content-secondary leading-relaxed whitespace-pre-wrap break-words">{entry.note}</p>
+
+                  {entry.dealCompletionStr && (
+                    <div
+                      data-testid="history-deal-completion-time"
+                      className="text-[11px] text-emerald-700 font-semibold flex items-start sm:items-center gap-1 pt-0.5 min-w-0"
+                    >
+                      <CheckCircle2 className="w-3 h-3 shrink-0 mt-0.5 sm:mt-0" />
+                      <span className="min-w-0 break-words">
+                        Deal Completed (IST): {entry.dealCompletionStr}
+                      </span>
+                    </div>
+                  )}
 
                   {entry.kind === 'ACTIVITY' && entry.scheduleDateStr && (
                     <div className="text-[11px] text-brand-primary font-medium flex items-start sm:items-center gap-1 pt-0.5 min-w-0">

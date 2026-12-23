@@ -33,7 +33,7 @@ import { enquiryService } from '../../services/enquiry.service.js';
 import { propertyMappingService } from '../../services/property-mapping.service.js';
 import { IEnquiry, EligibleAgentSummary, ActiveManagerSummary } from '../../types/enquiry.types.js';
 import { maskPhoneNumber } from '../../utils/phone.js';
-import { getWorkflowStageMeta, getFollowUpOutcomeMeta } from '../../utils/followUpOutcome.js';
+import { resolveLeadDisplayStageMeta, getFollowUpOutcomeMeta } from '../../utils/followUpOutcome.js';
 import {
   ASSIGNMENT_LOCKED_MESSAGE,
   isLeadAssignmentLockedForSupervisor,
@@ -998,7 +998,7 @@ export const AssignLeadsPage: React.FC = () => {
                       activeQueue === 'ASSIGNED' &&
                       Boolean(targetAgentId && currentOwnerId === targetAgentId);
                     const outcomeMeta = getFollowUpOutcomeMeta(lead.lastFollowUpOutcome);
-                    const stageMeta = getWorkflowStageMeta(lead.currentStage);
+                    const stageMeta = resolveLeadDisplayStageMeta(lead);
                     const lastActivityStr = formatLastActivity(
                       lead.lastFollowUpAt || lead.updatedAt || lead.createdAt
                     );

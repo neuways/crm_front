@@ -17,6 +17,7 @@ import { LoadingState } from '../../../components/ui/LoadingState.js';
 import { EmptyState } from '../../../components/ui/EmptyState.js';
 import { ErrorState } from '../../../components/ui/ErrorState.js';
 import { IEnquiry } from '../../../types/enquiry.types.js';
+import { getWorkflowStageMeta } from '../../../utils/followUpOutcome.js';
 
 export type RejectedTableOutcomeFilter =
   | 'ALL'
@@ -370,19 +371,7 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
 
                     // Previous stage formatting
                     const prevStage = lead.rejection?.previousStage || lead.currentStage || 'FOLLOW_UP';
-                    const stageBadge = (() => {
-                      switch (prevStage) {
-                        case 'MEETING_PLAN':
-                          return { label: '02. Meeting Plan', cls: 'bg-purple-50 text-purple-700 border-purple-200' };
-                        case 'SITE_VISIT_PLAN':
-                          return { label: '03. Site Visit Plan', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
-                        case 'DEAL_DONE':
-                          return { label: '04. Deal Done', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
-                        case 'FOLLOW_UP':
-                        default:
-                          return { label: '01. Follow-up', cls: 'bg-blue-50 text-brand-primary border-blue-200' };
-                      }
-                    })();
+                    const stageBadge = getWorkflowStageMeta(prevStage);
 
                     // Rejection reason
                     const reason = lead.rejection?.reason || 'Closed';

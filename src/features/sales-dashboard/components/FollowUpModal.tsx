@@ -27,6 +27,15 @@ import {
   getFollowUpOutcomeMeta,
   formatFollowUpScheduleLabel,
 } from '../../../utils/followUpOutcome.js';
+import {
+  AUTO_CURRENT_TIMESTAMP_OUTCOMES,
+  MANUAL_NEXT_FOLLOWUP_OUTCOMES,
+  formatIstDateTimeDisplay,
+  getIstNowParts,
+  showFollowUpValidationAlert,
+  validateDealCompletionDateTimeClient,
+  validateManualNextFollowUp,
+} from '../../../utils/followUpValidation.js';
 import { Button } from '../../../components/ui/Button.js';
 import { BudgetAmountInput } from '../../../components/ui/BudgetAmountInput.js';
 import { validateBudgetRange } from '../../../utils/budgetFormatter.js';
@@ -74,7 +83,7 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
   const now = new Date();
   const followUpTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const [nextFollowUpDate, setNextFollowUpDate] = useState<string>('');
-  const [nextFollowUpTime, setNextFollowUpTime] = useState<string>('10:00');
+  const [nextFollowUpTime, setNextFollowUpTime] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
   const [enquiryProjectName, setEnquiryProjectName] = useState<string>('');
   const [enquiryRequirement, setEnquiryRequirement] = useState<string>('');
@@ -96,7 +105,7 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
   // -------------------------------------------------------------
   const [meetingPlace, setMeetingPlace] = useState<string>('');
   const [meetingDate, setMeetingDate] = useState<string>('');
-  const [meetingTime, setMeetingTime] = useState<string>('11:00');
+  const [meetingTime, setMeetingTime] = useState<string>('');
   const [meetingProject, setMeetingProject] = useState<string>('');
   const [meetingManagerId, setMeetingManagerId] = useState<string>('');
   const [meetingRemarks, setMeetingRemarks] = useState<string>('');
@@ -117,7 +126,7 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
   // -------------------------------------------------------------
   const [siteVisitAddress, setSiteVisitAddress] = useState<string>('');
   const [siteVisitDate, setSiteVisitDate] = useState<string>('');
-  const [siteVisitTime, setSiteVisitTime] = useState<string>('11:00');
+  const [siteVisitTime, setSiteVisitTime] = useState<string>('');
   const [siteVisitProject, setSiteVisitProject] = useState<string>('');
   const [siteVisitManagerId, setSiteVisitManagerId] = useState<string>('');
   const [siteVisitRemarks, setSiteVisitRemarks] = useState<string>('');
@@ -133,6 +142,8 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
   const [dealSize, setDealSize] = useState<string>('');
   const [dealRemarks, setDealRemarks] = useState<string>('');
   const [isDealConfirmed, setIsDealConfirmed] = useState<boolean>(false);
+  const [dealCompletionDate, setDealCompletionDate] = useState<string>('');
+  const [dealCompletionTime, setDealCompletionTime] = useState<string>('');
 
   // -------------------------------------------------------------
   // Operational Status & History State
@@ -271,7 +282,7 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
         if (e.meetingPlan) {
           setMeetingPlace(e.meetingPlan.meetingPlace || '');
           setMeetingDate(e.meetingPlan.meetingDate || '');
-          setMeetingTime(e.meetingPlan.meetingTime || '11:00');
+          setMeetingTime(e.meetingPlan.meetingTime || '');
           setMeetingProject(e.meetingPlan.projectDetails || e.projectName || '');
           setMeetingManagerId(e.meetingPlan.managerId ? String(e.meetingPlan.managerId) : '');
           setMeetingRemarks(e.meetingPlan.remarks || '');
@@ -285,7 +296,7 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
         if (e.siteVisitPlan) {
           setSiteVisitAddress(e.siteVisitPlan.siteVisitAddress || '');
           setSiteVisitDate(e.siteVisitPlan.siteVisitDate || '');
-          setSiteVisitTime(e.siteVisitPlan.siteVisitTime || '11:00');
+          setSiteVisitTime(e.siteVisitPlan.siteVisitTime || '');
           setSiteVisitProject(e.siteVisitPlan.projectName || e.projectName || '');
           setSiteVisitManagerId(e.siteVisitPlan.managerId ? String(e.siteVisitPlan.managerId) : '');
           setSiteVisitRemarks(e.siteVisitPlan.remarks || '');
@@ -303,9 +314,13 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
           setDealSize(e.dealDone.size || '');
           setDealRemarks(e.dealDone.remarks || '');
           setIsDealConfirmed(Boolean(e.dealDone.isConfirmed));
+          setDealCompletionDate(e.dealDone.dealCompletionDate || '');
+          setDealCompletionTime(e.dealDone.dealCompletionTime || '');
         } else {
           setDealProject(e.projectName || '');
           if (e.budgetMax) setDealPrice(String(e.budgetMax));
+          setDealCompletionDate('');
+          setDealCompletionTime('');
         }
 
         // Determine initial active step from persisted currentStage
@@ -522,13 +537,13 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
         showWarningPopup('Follow-up remark/notes cannot be empty.', 'modal-follow-up-notes');
         return;
       }
-      if (outcome === 'CALL_BACK_REQUESTED') {
-        if (!nextFollowUpDate.trim()) {
-          showWarningPopup('Next follow-up date is required when outcome is Call Back Requested.', 'modal-next-follow-up-date');
-          return;
-        }
-        if (!nextFollowUpTime.trim()) {
-          showWarningPopup('Next follow-up time is required when outcome is Call Back Requested.', 'modal-next-follow-up-time');
+      if (MANUAL_NEXT_FOLLOWUP_OUTCOMES.has(outcome)) {
+        const nextCheck = validateManualNextFollowUp(nextFollowUpDate, nextFollowUpTime);
+        if (!nextCheck.ok) {
+          await showFollowUpValidationAlert(
+            nextCheck.kind,
+            nextCheck.field === 'time' ? 'modal-next-follow-up-time' : 'modal-next-follow-up-date'
+          );
           return;
         }
       }
@@ -540,13 +555,22 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
         showWarningPopup('Meeting place/address is required.', 'modal-meeting-place');
         return;
       }
-      if (!meetingDate.trim()) {
-        showWarningPopup('Meeting date is required.', 'modal-meeting-date');
+      if (!meetingDate.trim() || !meetingTime.trim()) {
+        await showFollowUpValidationAlert(
+          'MISSING_NEXT',
+          !meetingDate.trim() ? 'modal-meeting-date' : 'modal-meeting-time'
+        );
         return;
       }
-      if (!meetingTime.trim()) {
-        showWarningPopup('Meeting time is required.', 'modal-meeting-time');
-        return;
+      if (!isMeetingCompleted) {
+        const meetingCheck = validateManualNextFollowUp(meetingDate, meetingTime);
+        if (!meetingCheck.ok) {
+          await showFollowUpValidationAlert(
+            meetingCheck.kind,
+            meetingCheck.field === 'time' ? 'modal-meeting-time' : 'modal-meeting-date'
+          );
+          return;
+        }
       }
       if (!meetingProject.trim()) {
         showWarningPopup('Project details are required.', 'modal-meeting-project');
@@ -564,13 +588,22 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
         showWarningPopup('Site visit address/location is required.', 'modal-site-visit-address');
         return;
       }
-      if (!siteVisitDate.trim()) {
-        showWarningPopup('Site visit date is required.', 'modal-site-visit-date');
+      if (!siteVisitDate.trim() || !siteVisitTime.trim()) {
+        await showFollowUpValidationAlert(
+          'MISSING_NEXT',
+          !siteVisitDate.trim() ? 'modal-site-visit-date' : 'modal-site-visit-time'
+        );
         return;
       }
-      if (!siteVisitTime.trim()) {
-        showWarningPopup('Site visit time is required.', 'modal-site-visit-time');
-        return;
+      if (!isSiteVisitCompleted) {
+        const visitCheck = validateManualNextFollowUp(siteVisitDate, siteVisitTime);
+        if (!visitCheck.ok) {
+          await showFollowUpValidationAlert(
+            visitCheck.kind,
+            visitCheck.field === 'time' ? 'modal-site-visit-time' : 'modal-site-visit-date'
+          );
+          return;
+        }
       }
       if (!siteVisitProject.trim()) {
         showWarningPopup('Project name is required.', 'modal-site-visit-project');
@@ -599,6 +632,14 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
       }
       if (!dealSize.trim()) {
         showWarningPopup('Property size is required (e.g. 1850 sq ft or 3 BHK).', 'modal-deal-size');
+        return;
+      }
+      const dealDateCheck = validateDealCompletionDateTimeClient(dealCompletionDate, dealCompletionTime);
+      if (!dealDateCheck.ok) {
+        await showFollowUpValidationAlert(
+          dealDateCheck.kind,
+          dealDateCheck.field === 'time' ? 'modal-deal-completion-time' : 'modal-deal-completion-date'
+        );
         return;
       }
       if (!isDealConfirmed) {
@@ -647,14 +688,9 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
         payload.followUpDate = followUpDate;
         payload.followUpTime = followUpTime;
         payload.notes = notes.trim();
-        payload.nextFollowUpDate =
-          outcome === 'CALL_BACK_REQUESTED' || nextFollowUpDate.trim()
-            ? nextFollowUpDate.trim()
-            : undefined;
-        payload.nextFollowUpTime =
-          outcome === 'CALL_BACK_REQUESTED' || (nextFollowUpDate.trim() && nextFollowUpTime.trim())
-            ? nextFollowUpTime.trim()
-            : undefined;
+        const sendNext = MANUAL_NEXT_FOLLOWUP_OUTCOMES.has(outcome);
+        payload.nextFollowUpDate = sendNext ? nextFollowUpDate.trim() : undefined;
+        payload.nextFollowUpTime = sendNext ? nextFollowUpTime.trim() : undefined;
         payload.enquiryUpdate = {
           projectName: enquiryProjectName.trim() || undefined,
           requirement: enquiryRequirement.trim() || undefined,
@@ -706,6 +742,8 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
         payload.size = dealSize.trim();
         payload.remarks = dealRemarks.trim() || undefined;
         payload.isConfirmed = isDealConfirmed;
+        payload.dealCompletionDate = dealCompletionDate.trim();
+        payload.dealCompletionTime = dealCompletionTime.trim();
       }
 
       const res = await enquiryService.saveWorkflowStep(lead.id, payload);
@@ -1354,12 +1392,11 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
                       value={outcome}
                       onChange={(e) => {
                         const nextVal = e.target.value as any;
-                        setOutcome(nextVal);
-                        if (nextVal === 'CALL_BACK_REQUESTED' && !nextFollowUpDate) {
-                          const tmr = new Date();
-                          tmr.setDate(tmr.getDate() + 1);
-                          setNextFollowUpDate(tmr.toISOString().split('T')[0]);
+                        if (nextVal !== outcome) {
+                          setNextFollowUpDate('');
+                          setNextFollowUpTime('');
                         }
+                        setOutcome(nextVal);
                       }}
                       className="w-full p-2 bg-surface-card border border-edge rounded-lg text-xs font-medium text-content-primary focus:outline-none focus:border-brand-primary"
                     >
@@ -1383,28 +1420,29 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
                     )}
                   </div>
 
-                  {/* Conditional / Optional Next Follow-Up Schedule */}
-                  {outcome !== 'NOT_INTERESTED' && (
-                    <div
-                      className={`p-3 rounded-lg border space-y-2 ${
-                        outcome === 'CALL_BACK_REQUESTED'
-                          ? 'bg-blue-50/60 border-blue-200'
-                          : 'bg-surface-subtle/50 border-edge'
-                      }`}
-                    >
+                  {/* Conditional Next Follow-Up Schedule / Auto Server Timestamp Notice */}
+                  {(AUTO_CURRENT_TIMESTAMP_OUTCOMES.has(outcome) || outcome === 'NOT_INTERESTED') && (
+                    <div className="p-3 rounded-lg border bg-blue-50/70 border-blue-200 text-[11px] text-blue-900">
+                      Exact current server date &amp; time (IST: <strong>{formatIstDateTimeDisplay(new Date())}</strong>) will be recorded automatically. No manual date/time selection or follow-up reminder is created.
+                    </div>
+                  )}
+
+                  {MANUAL_NEXT_FOLLOWUP_OUTCOMES.has(outcome) && (
+                    <div className="p-3 rounded-lg border space-y-2 bg-blue-50/60 border-blue-200">
                       <div className="flex items-center justify-between gap-2 text-xs font-bold text-brand-primary">
                         <div className="flex items-center gap-1.5">
                           <Calendar className="h-3.5 w-3.5" />
                           <span>
-                            {outcome === 'CALL_BACK_REQUESTED'
-                              ? 'Scheduled Next Callback Required'
-                              : 'Schedule Next Follow-Up Date & Time (Optional)'}
+                            Next Follow-Up Date &amp; Time <span className="text-red-500">*</span>
                           </span>
                         </div>
-                        {outcome !== 'CALL_BACK_REQUESTED' && nextFollowUpDate && (
+                        {(nextFollowUpDate || nextFollowUpTime) && (
                           <button
                             type="button"
-                            onClick={() => setNextFollowUpDate('')}
+                            onClick={() => {
+                              setNextFollowUpDate('');
+                              setNextFollowUpTime('');
+                            }}
                             className="text-[11px] font-semibold text-content-muted hover:text-status-danger cursor-pointer"
                           >
                             Clear
@@ -1414,27 +1452,26 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
                       <div className="grid grid-cols-2 gap-3">
                         <div>
                           <label className="block text-[11px] font-semibold text-content-secondary mb-1">
-                            Next Follow-Up Date {outcome === 'CALL_BACK_REQUESTED' ? <span className="text-red-500">*</span> : '(Optional)'}
+                            Next Follow-Up Date <span className="text-red-500">*</span>
                           </label>
                           <input
                             id="modal-next-follow-up-date"
                             type="date"
+                            min={getIstNowParts().dateKey}
                             value={nextFollowUpDate}
                             onChange={(e) => setNextFollowUpDate(e.target.value)}
-                            required={outcome === 'CALL_BACK_REQUESTED'}
                             className="w-full p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
                           />
                         </div>
                         <div>
                           <label className="block text-[11px] font-semibold text-content-secondary mb-1">
-                            Next Follow-Up Time {outcome === 'CALL_BACK_REQUESTED' ? <span className="text-red-500">*</span> : '(Optional)'}
+                            Next Follow-Up Time <span className="text-red-500">*</span>
                           </label>
                           <input
                             id="modal-next-follow-up-time"
                             type="time"
                             value={nextFollowUpTime}
                             onChange={(e) => setNextFollowUpTime(e.target.value)}
-                            required={outcome === 'CALL_BACK_REQUESTED'}
                             className="w-full p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
                           />
                         </div>
@@ -1979,6 +2016,34 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
                         onChange={(e) => setDealSize(e.target.value)}
                         placeholder="e.g. 1850 sq ft (3 BHK + 3T)"
                         required
+                        className="w-full p-2 bg-surface-card border border-edge rounded-lg text-xs text-content-primary"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="modal-deal-completion-date" className="block text-xs font-semibold text-content-secondary mb-1">
+                        Deal Completion Date <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        id="modal-deal-completion-date"
+                        type="date"
+                        max={getIstNowParts().dateKey}
+                        value={dealCompletionDate}
+                        onChange={(e) => setDealCompletionDate(e.target.value)}
+                        className="w-full p-2 bg-surface-card border border-edge rounded-lg text-xs text-content-primary"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="modal-deal-completion-time" className="block text-xs font-semibold text-content-secondary mb-1">
+                        Deal Completion Time <span className="text-red-500">*</span>
+                      </label>
+                      <input
+                        id="modal-deal-completion-time"
+                        type="time"
+                        value={dealCompletionTime}
+                        onChange={(e) => setDealCompletionTime(e.target.value)}
                         className="w-full p-2 bg-surface-card border border-edge rounded-lg text-xs text-content-primary"
                       />
                     </div>

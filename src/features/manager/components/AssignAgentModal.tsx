@@ -19,7 +19,7 @@ import { LoadingState } from '../../../components/ui/LoadingState.js';
 import { enquiryService } from '../../../services/enquiry.service.js';
 import { EligibleAgentSummary, IEnquiry } from '../../../types/enquiry.types.js';
 import { maskPhoneNumber } from '../../../utils/phone.js';
-import { getWorkflowStageMeta } from '../../../utils/followUpOutcome.js';
+import { resolveLeadDisplayStageMeta } from '../../../utils/followUpOutcome.js';
 
 export interface AssignAgentModalProps {
   isOpen: boolean;
@@ -484,7 +484,7 @@ export const AssignAgentModal: React.FC<AssignAgentModalProps> = ({
                                     {lead.projectName}
                                   </span>
                                 )}
-                                <span>Stage: {getWorkflowStageMeta((lead as any).currentStage).label}</span>
+                                <span>Stage: {resolveLeadDisplayStageMeta(lead as any).label}</span>
                               </div>
                             </div>
                           </label>

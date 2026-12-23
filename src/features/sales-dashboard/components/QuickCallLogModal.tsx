@@ -17,7 +17,7 @@ import { IEnquiry } from '../../../types/enquiry.types.js';
 import {
   formatFollowUpScheduleLabel,
   getFollowUpOutcomeMeta,
-  getWorkflowStageMeta,
+  resolveLeadDisplayStageMeta,
 } from '../../../utils/followUpOutcome.js';
 
 export interface QuickCallLogModalProps {
@@ -168,7 +168,7 @@ export const QuickCallLogModal: React.FC<QuickCallLogModalProps> = ({
 
   if (!isOpen || !lead || !effectiveLead) return null;
 
-  const stageMeta = getWorkflowStageMeta(effectiveLead.currentStage);
+  const stageMeta = resolveLeadDisplayStageMeta(effectiveLead);
   const outcomeMeta = getFollowUpOutcomeMeta(effectiveLead.lastFollowUpOutcome);
   const journeyPct =
     typeof effectiveLead.journeyProgress === 'number' ? effectiveLead.journeyProgress : 0;

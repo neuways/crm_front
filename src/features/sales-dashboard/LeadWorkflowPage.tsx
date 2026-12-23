@@ -46,6 +46,7 @@ import { CustomerJourneyBreadcrumb } from "./components/CustomerJourneyBreadcrum
 import { mapEnquiryToNewLeadItem } from "./hooks/useSalesDashboard.js";
 import { resolveLeadHierarchyDisplay } from "../../utils/leadHierarchy.js";
 import { LeadHierarchyDisplay } from "../../components/ui/LeadHierarchyDisplay.js";
+import { formatIstDateTimeDisplay } from "../../utils/followUpValidation.js";
 import { resolveLeadContactLinks } from "../../utils/phone.js";
 import {
   IEnquiry,
@@ -64,7 +65,7 @@ import {
 import {
   getFollowUpOutcomeMeta,
   formatFollowUpScheduleLabel,
-  getWorkflowStageMeta,
+  resolveLeadDisplayStageMeta,
   deriveStageWiseOutcomeState,
 } from "../../utils/followUpOutcome.js";
 
@@ -983,10 +984,10 @@ export const LeadWorkflowPage: React.FC = () => {
             </span>
             <span
               className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border max-w-full break-words ${
-                getWorkflowStageMeta(lead.currentStage).cls
+                resolveLeadDisplayStageMeta(lead).cls
               }`}
             >
-              Stage: {getWorkflowStageMeta(lead.currentStage).label}
+              Stage: {resolveLeadDisplayStageMeta(lead).label}
             </span>
             {step1OutcomeMeta && (
               <span
@@ -1808,6 +1809,23 @@ export const LeadWorkflowPage: React.FC = () => {
                 lead now resides in Completed Deals with full interaction
                 history preserved below.
               </p>
+              {lead.dealDone?.confirmedAt && (
+                <p
+                  data-testid="lead-deal-completion-time"
+                  className="text-[11px] font-semibold text-emerald-900 pt-0.5"
+                >
+                  Deal Completion Date &amp; Time (IST):{" "}
+                  {formatIstDateTimeDisplay(lead.dealDone.confirmedAt)}
+                  {lead.dealDone.submittedAt &&
+                    formatIstDateTimeDisplay(lead.dealDone.submittedAt) !==
+                      formatIstDateTimeDisplay(lead.dealDone.confirmedAt) && (
+                      <span className="block font-normal text-emerald-800">
+                        Recorded / Submitted (IST):{" "}
+                        {formatIstDateTimeDisplay(lead.dealDone.submittedAt)}
+                      </span>
+                    )}
+                </p>
+              )}
             </div>
           ) : (
             <FollowUpUpdateForm
@@ -1902,7 +1920,7 @@ export const LeadWorkflowPage: React.FC = () => {
                 Current Workflow Stage:
               </span>
               <span className="font-bold text-brand-primary">
-                {lead.currentStage || "01. Follow-up"}
+                {resolveLeadDisplayStageMeta(lead).label}
               </span>
             </div>
 
@@ -2037,7 +2055,7 @@ export const LeadWorkflowPage: React.FC = () => {
                 Current Workflow Stage:
               </span>
               <span className="font-bold text-brand-primary">
-                {lead.currentStage || "01. Follow-up"}
+                {resolveLeadDisplayStageMeta(lead).label}
               </span>
             </div>
 

@@ -250,6 +250,9 @@ export interface IDealDone {
   remarks?: string;
   isConfirmed: boolean;
   confirmedAt?: string;
+  dealCompletionDate?: string;
+  dealCompletionTime?: string;
+  submittedAt?: string;
 }
 
 export type BudgetStatus =
@@ -1117,6 +1120,8 @@ export interface DealDoneQuickInput {
   size?: string;
   remarks?: string;
   isConfirmed?: boolean;
+  dealCompletionDate?: string;
+  dealCompletionTime?: string;
 }
 
 export interface QuickMeetingScheduleInput {
@@ -1150,6 +1155,8 @@ export interface QuickActivityPayload {
   negotiation?: NegotiationInput;
   closureReason?: string;
   dealDoneDetails?: DealDoneQuickInput;
+  dealCompletionDate?: string;
+  dealCompletionTime?: string;
   meetingDetails?: QuickMeetingScheduleInput;
   siteVisitDetails?: QuickSiteVisitScheduleInput;
 }

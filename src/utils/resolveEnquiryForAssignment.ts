@@ -34,7 +34,7 @@ export async function resolveEnquiryForAssignment(
     projectName: lead.projectName,
     status: lead.status || 'ACTIVE',
     isActive: true,
-    currentStage: lead.currentStage,
+    currentStage: lead.currentStage as IEnquiry['currentStage'],
     assignedTo: lead.assignedTo
       ? {
           id: lead.assignedTo.id,

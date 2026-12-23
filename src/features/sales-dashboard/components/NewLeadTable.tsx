@@ -33,11 +33,12 @@ import { LeadHierarchyDisplay } from "../../../components/ui/LeadHierarchyDispla
 import { LeadMobileContactActions } from "../../../components/ui/LeadMobileContactActions.js";
 import {
   FOLLOW_UP_OUTCOME_META,
+  JOURNEY_STAGE_FILTER_OPTIONS,
   formatCrmCreatedDisplay,
   formatCrmLastActivityLabel,
   formatCrmNextFollowUpLabel,
   getFollowUpOutcomeMeta,
-  getWorkflowStageMeta,
+  resolveLeadDisplayStageMeta,
 } from "../../../utils/followUpOutcome.js";
 
 export interface NewLeadServerPagination {
@@ -242,7 +243,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
   }, [initialProjectFilter, showProjectFilter]);
 
   const resolveLeadOutcomeCellState = (lead: NewLeadItem) => {
-    const stageBadge = getWorkflowStageMeta(lead.currentStage);
+    const stageBadge = resolveLeadDisplayStageMeta(lead);
     const outcomeMeta = getFollowUpOutcomeMeta(lead.lastFollowUpOutcome);
     const isNewLead = !outcomeMeta && !lead.lastFollowUpAt;
     const createdDisplay = isNewLead
@@ -563,10 +564,11 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
               className="w-full sm:w-auto min-h-[40px] sm:min-h-0 px-2.5 py-1.5 bg-surface-card border border-edge rounded-lg text-content-primary text-xs focus:outline-hidden focus:ring-1 focus:ring-brand-primary"
             >
               <option value="ALL">All Stages</option>
-              <option value="FOLLOW_UP"> Follow-up</option>
-              <option value="MEETING_PLAN"> Meeting Plan</option>
-              <option value="SITE_VISIT_PLAN"> Site Visit Plan</option>
-              <option value="DEAL_DONE"> Deal Done</option>
+              {JOURNEY_STAGE_FILTER_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
           </div>
 

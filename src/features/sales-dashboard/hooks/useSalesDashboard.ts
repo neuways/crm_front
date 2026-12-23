@@ -32,11 +32,14 @@ const AVATAR_COLORS = [
 
 const normalizeWorkflowStage = (rawStage: unknown): NewLeadItem["currentStage"] => {
   if (typeof rawStage !== "string") return "FOLLOW_UP";
-  const upper = rawStage.trim().toUpperCase();
+  const trimmed = rawStage.trim();
+  if (!trimmed) return "FOLLOW_UP";
+  const upper = trimmed.toUpperCase();
+  if (upper === "FOLLOW_UP" || upper === "01. FOLLOW-UP") return "FOLLOW_UP";
   if (upper === "MEETING_PLAN" || upper === "02. MEETING PLAN") return "MEETING_PLAN";
   if (upper === "SITE_VISIT_PLAN" || upper === "03. SITE VISIT PLAN") return "SITE_VISIT_PLAN";
   if (upper === "DEAL_DONE" || upper === "04. DEAL DONE") return "DEAL_DONE";
-  return "FOLLOW_UP";
+  return trimmed;
 };
 
 /** Map a backend enquiry record into a UI `NewLeadItem` row model. */
@@ -111,6 +114,8 @@ export const mapEnquiryToNewLeadItem = (
     journeyProgress: typeof (e as any).journeyProgress === "number" ? (e as any).journeyProgress : undefined,
     journeyProgressStage: (e as any).journeyProgressStage,
     journeyMilestones: Array.isArray((e as any).journeyMilestones) ? (e as any).journeyMilestones : undefined,
+    meetingPlan: (e as any).meetingPlan,
+    siteVisitPlan: (e as any).siteVisitPlan,
     negotiation: (e as any).negotiation,
     dealDone: (e as any).dealDone,
     projectName:

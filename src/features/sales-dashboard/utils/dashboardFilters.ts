@@ -5,6 +5,9 @@ import {
   formatCrmNextFollowUpLabel,
   getCrmDateKey,
   getFollowUpOutcomeMeta,
+  normalizeJourneyStageKey,
+  resolveAuthoritativeJourneyStageKey,
+  resolveLeadDisplayStageMeta,
 } from '../../../utils/followUpOutcome.js';
 
 export interface TableFilterState {
@@ -116,15 +119,23 @@ export const matchesGlobalFilter = (lead: NewLeadItem, term: string): boolean =>
   if (lead.assignedTo?.name?.toLowerCase().includes(q)) return true;
   if (!lead.assignedTo && ('unassigned'.includes(q) || 'unassigned queue'.includes(q))) return true;
 
-  // 3. Current Workflow Stage
+  // 3. Current Customer Journey Stage
+  const displayStageMeta = resolveLeadDisplayStageMeta(lead);
   if (lead.currentStage?.toLowerCase().includes(q)) return true;
+  if (displayStageMeta.label.toLowerCase().includes(q)) return true;
+  const resolvedStageKey = resolveAuthoritativeJourneyStageKey(lead);
   const stageKeywords: Record<string, string> = {
     FOLLOW_UP: '01. follow-up stage 1 follow up initial contact',
-    MEETING_PLAN: '02. meeting plan stage 2 meeting discussion',
-    SITE_VISIT_PLAN: '03. site visit plan stage 3 visit property tour',
+    CONNECTED: 'connected discussed',
+    DETAILS_SHARED: 'details shared detail shared',
+    MEETING_SCHEDULED: '02. meeting plan stage 2 meeting planned agreed discussion',
+    MEETING_DONE: 'meeting done meeting completed',
+    SITE_VISIT_PLANNED: '03. site visit plan stage 3 visit planned property tour',
+    SITE_VISIT_COMPLETED: 'site visit done site visit completed',
+    NEGOTIATION: 'negotiation commercial price',
     DEAL_DONE: '04. deal done stage 4 closed completed deal',
   };
-  if (lead.currentStage && stageKeywords[lead.currentStage]?.toLowerCase().includes(q)) return true;
+  if (stageKeywords[resolvedStageKey]?.toLowerCase().includes(q)) return true;
 
   // 3b. Granular Follow-Up Outcome
   if (lead.lastFollowUpOutcome) {
@@ -181,9 +192,14 @@ export const matchesGlobalFilter = (lead: NewLeadItem, term: string): boolean =>
  * - Follow-up Date (Scheduled, None scheduled, Today, This Week, Overdue)
  */
 export const matchesTableFilters = (lead: NewLeadItem, filters: TableFilterState): boolean => {
-  // 1. Stage Filter
+  // 1. Stage Filter (consistent with authoritative displayed journey stage)
   if (filters.stage !== 'ALL') {
-    if (lead.currentStage !== filters.stage) return false;
+    const targetStageKey = normalizeJourneyStageKey(filters.stage);
+    if (targetStageKey) {
+      if (resolveAuthoritativeJourneyStageKey(lead) !== targetStageKey) return false;
+    } else if (lead.currentStage !== filters.stage) {
+      return false;
+    }
   }
 
   // 2. Status Filter

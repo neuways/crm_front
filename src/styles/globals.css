@@ -59,3 +59,9 @@ html,
 body {
   overflow-x: clip;
 }
+
+/* Ensure SweetAlert2 validation dialogs always render above CRM modals on desktop and mobile */
+.swal2-container,
+.nw-swal-top-z {
+  z-index: 9999 !important;
+}
