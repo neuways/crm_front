@@ -41,13 +41,8 @@ import { NewEnquiryModal } from "../sales-dashboard/components/NewEnquiryModal.j
 import { QuickCallLogModal } from "../sales-dashboard/components/QuickCallLogModal.js";
 import { AssignLeadModal } from "../leads/components/AssignLeadModal.js";
 import { mapEnquiryToNewLeadItem } from "../sales-dashboard/hooks/useSalesDashboard.js";
-import {
-  matchesTableFilters,
-  TableFilterState,
-} from "../sales-dashboard/utils/dashboardFilters.js";
 import { NewLeadItem, DashboardPeriod } from "../sales-dashboard/types/dashboard.types.js";
 import { PeriodSelector } from "../../components/ui/PeriodSelector.js";
-import { downloadNewLeadsCsv } from "../../utils/leadCsvExport.js";
 import { resolveEnquiryForAssignment } from "../../utils/resolveEnquiryForAssignment.js";
 import {
   ASSIGNMENT_LOCKED_MESSAGE,
@@ -209,8 +204,6 @@ export const ManagerDashboardPage: React.FC = () => {
   const [projectOptions, setProjectOptions] = useState<string[]>([]);
   const [tableStageFilter, setTableStageFilter] = useState<string>("ALL");
   const [tableProjectFilter, setTableProjectFilter] = useState<string>("ALL");
-  const [isExportingTeamLeads, setIsExportingTeamLeads] =
-    useState<boolean>(false);
   const leadsFetchSeqRef = useRef<number>(0);
   const hasLoadedProjectsRef = useRef<boolean>(false);
 
@@ -564,91 +557,6 @@ export const ManagerDashboardPage: React.FC = () => {
         ? `/team-leader/leads/${lead.id}/workflow`
         : `/manager/leads/${lead.id}/workflow`,
     );
-  };
-
-  const handleExportTeamLeads = async (filters: TableFilterState) => {
-    if (isExportingTeamLeads) return;
-    setIsExportingTeamLeads(true);
-    try {
-      const effectiveStage = filters.stage || tableStageFilter || "ALL";
-      const effectiveProject = filters.project || tableProjectFilter || "ALL";
-      const exportPageSize = 100;
-      let currentPage = 1;
-      let totalPagesToFetch = 1;
-      const candidateRows: NewLeadItem[] = [];
-
-      do {
-        const res = await enquiryService.getEnquiries({
-          assignedOnly: true,
-          unassigned: false,
-          includeSelf: true,
-          newLeadsOnly: true,
-          status: "ACTIVE",
-          excludeCompletedDeals: true,
-          period: selectedPeriod,
-          dateField: "createdAt",
-          currentStage: effectiveStage !== "ALL" ? effectiveStage : undefined,
-          project: effectiveProject !== "ALL" ? effectiveProject : undefined,
-          page: currentPage,
-          limit: exportPageSize,
-          sortBy: "createdAt",
-          sortOrder: "desc",
-        });
-
-        if (!res.success || !res.data) {
-          throw new Error(
-            res.message || "Failed to fetch team leads for export.",
-          );
-        }
-
-        const validRows = (res.data.enquiries || []).filter(hasAssignedAgent);
-        const srOffset = (currentPage - 1) * exportPageSize;
-        candidateRows.push(
-          ...validRows.map((e, idx) =>
-            mapEnquiryToNewLeadItem(e, idx, srOffset),
-          ),
-        );
-
-        const total =
-          res.data.pagination?.total ??
-          res.data.pagination?.totalCount ??
-          candidateRows.length;
-        totalPagesToFetch = Math.max(
-          1,
-          res.data.pagination?.totalPages ?? Math.ceil(total / exportPageSize),
-        );
-        if ((res.data.enquiries || []).length === 0) break;
-        currentPage += 1;
-      } while (currentPage <= totalPagesToFetch);
-
-      const filteredRows = candidateRows.filter((lead) =>
-        matchesTableFilters(lead, filters),
-      );
-
-      if (filteredRows.length === 0) {
-        onShowPlaceholderNotice(
-          "No team leads match the selected filters to export.",
-        );
-        return;
-      }
-
-      downloadNewLeadsCsv(
-        filteredRows,
-        "team-new-leads",
-        effectiveProject !== "ALL" ? effectiveProject : undefined,
-      );
-      onShowPlaceholderNotice(
-        `Exported ${filteredRows.length} team lead${filteredRows.length === 1 ? "" : "s"} to CSV.`,
-      );
-    } catch (err: unknown) {
-      onShowPlaceholderNotice(
-        err instanceof Error
-          ? err.message
-          : "Unable to export team leads right now.",
-      );
-    } finally {
-      setIsExportingTeamLeads(false);
-    }
   };
 
   const handleOpenAssignFromNewLead = async (lead: NewLeadItem) => {
@@ -1080,8 +988,6 @@ export const ManagerDashboardPage: React.FC = () => {
                 setTableProjectFilter("ALL");
                 setLeadsPage(1);
               }}
-              onExport={handleExportTeamLeads}
-              isExporting={isExportingTeamLeads}
               serverPagination={{
                 page: leadsPage,
                 limit: leadsLimit,

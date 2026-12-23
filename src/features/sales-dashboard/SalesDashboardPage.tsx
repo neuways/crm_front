@@ -3,7 +3,6 @@ import { useOutletContext, useNavigate } from "react-router-dom";
 import {
   Search,
   Plus,
-  Download,
   RefreshCw,
   X,
   FileSpreadsheet,
@@ -20,7 +19,6 @@ import { QuickCallLogModal } from "./components/QuickCallLogModal.js";
 import { useSalesDashboard } from "./hooks/useSalesDashboard.js";
 import { NewLeadItem } from "./types/dashboard.types.js";
 import { isWithinPeriod, matchesDatePeriod, matchesGlobalFilter } from "./utils/dashboardFilters.js";
-import { downloadNewLeadsCsv } from "../../utils/leadCsvExport.js";
 
 interface OutletContextType {
   currentUser: UserProfile;
@@ -84,17 +82,6 @@ export const SalesDashboardPage: React.FC = () => {
 
   const handleOpenLeadDetails = (lead: NewLeadItem) => {
     navigate(`/sales/leads/${lead.id}/workflow`);
-  };
-
-  const handleExportSalesSummary = (rowsToExport: NewLeadItem[] = filteredDashboardLeads) => {
-    if (rowsToExport.length === 0) {
-      onShowPlaceholderNotice("No leads match the current view to export.");
-      return;
-    }
-    downloadNewLeadsCsv(rowsToExport, "sales-leads");
-    onShowPlaceholderNotice(
-      `Exported ${rowsToExport.length} lead${rowsToExport.length === 1 ? "" : "s"} to CSV.`
-    );
   };
 
   return (
@@ -170,17 +157,6 @@ export const SalesDashboardPage: React.FC = () => {
               Refresh
             </Button>
 
-            {/* Export Summary Action */}
-            <Button
-              size="sm"
-              variant="outline"
-              icon={<Download className="h-3.5 w-3.5" />}
-              onClick={() => handleExportSalesSummary(filteredDashboardLeads)}
-              className="min-h-[40px] w-full sm:w-auto justify-center"
-            >
-              Export Summary
-            </Button>
-
             {/* Bulk Data Upload */}
             <Button
               size="sm"
@@ -224,10 +200,6 @@ export const SalesDashboardPage: React.FC = () => {
         onRetry={refreshLeads}
         onLeadClick={handleOpenLeadDetails}
         onFollowUpClick={(lead) => setQuickFollowUpLead(lead)}
-        onExport={(filters) => {
-          void filters;
-          handleExportSalesSummary(filteredDashboardLeads);
-        }}
         onShowNotice={onShowPlaceholderNotice}
         hideAgentFilter={true}
       />

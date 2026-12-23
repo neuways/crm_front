@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useContext } from "react";
+import Swal from "sweetalert2";
 import {
   SlidersHorizontal,
   Download,
@@ -26,7 +27,7 @@ import {
 } from "../utils/dashboardFilters.js";
 import { AuthContext } from "../../../context/AuthContext.js";
 import { loadPageViewState, savePageViewState } from "../../../utils/navigationHistory.js";
-import { downloadNewLeadsCsv } from "../../../utils/leadCsvExport.js";
+import { enquiryService } from "../../../services/enquiry.service.js";
 import { isLeadAssignmentLockedForSupervisor } from "../../../utils/leadAssignment.js";
 import { LeadHierarchyDisplay } from "../../../components/ui/LeadHierarchyDisplay.js";
 import { LeadMobileContactActions } from "../../../components/ui/LeadMobileContactActions.js";
@@ -87,7 +88,6 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
   onLeadClick,
   onFollowUpClick,
   onAssignLeadClick,
-  onShowNotice,
   hideAgentFilter,
   initialStageFilter,
   onStageFilterChange,
@@ -117,6 +117,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
       }>(currentUserId, statePersistenceKey)
     : null;
   const isSalesUser = hideAgentFilter ?? auth?.user?.role === "SALES";
+  const isAdmin = auth?.user?.role === "ADMIN";
   const isTeamLeader = auth?.user?.role === "TEAM_LEADER";
   const isSupervisor = auth?.user?.role === "MANAGER" || isTeamLeader;
   const canAssignLeads =
@@ -170,6 +171,51 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
   );
   const prevInitialStageRef = React.useRef<string | undefined>(initialStageFilter);
   const prevInitialProjectRef = React.useRef<string | undefined>(initialProjectFilter);
+  const [isExportingInternal, setIsExportingInternal] = useState<boolean>(false);
+  const exportInFlightRef = React.useRef<boolean>(false);
+  const isExportBusy = Boolean(isExporting || isExportingInternal);
+
+  const handleExportAllClick = async () => {
+    if (!isAdmin || isExportBusy || exportInFlightRef.current) return;
+    if (onExport) {
+      await onExport({
+        stage: stageFilter,
+        status: statusFilter,
+        agent: isSalesUser ? "ALL" : agentFilter,
+        project: showProjectFilter ? projectFilter : "ALL",
+        source: sourceFilter,
+        followUp: followUpFilter,
+        outcome: outcomeFilter,
+      });
+      return;
+    }
+
+    exportInFlightRef.current = true;
+    setIsExportingInternal(true);
+    try {
+      const result = await enquiryService.exportAllLeadsExcel();
+      const count = result.exportedCount;
+      await Swal.fire({
+        icon: "success",
+        title: "Export Successful",
+        text: `${count} lead${count === 1 ? "" : "s"} exported successfully.`,
+        confirmButtonColor: "#2563eb",
+      });
+    } catch (err: unknown) {
+      await Swal.fire({
+        icon: "error",
+        title: "Export Failed",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Unable to export leads right now. Please try again.",
+        confirmButtonColor: "#2563eb",
+      });
+    } finally {
+      exportInFlightRef.current = false;
+      setIsExportingInternal(false);
+    }
+  };
 
   useEffect(() => {
     if (prevInitialStageRef.current === initialStageFilter) return;
@@ -479,35 +525,19 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
               </span>
             )}
           </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            icon={<Download className="h-3.5 w-3.5" />}
-            disabled={isExporting}
-            className="min-h-[40px]"
-            onClick={() => {
-              if (onExport) {
-                onExport({
-                  stage: stageFilter,
-                  status: statusFilter,
-                  agent: isSalesUser ? "ALL" : agentFilter,
-                  project: showProjectFilter ? projectFilter : "ALL",
-                  source: sourceFilter,
-                  followUp: followUpFilter,
-                  outcome: outcomeFilter,
-                });
-              } else if (displayedLeads.length === 0) {
-                onShowNotice("No leads match the selected filters to export.");
-              } else {
-                downloadNewLeadsCsv(displayedLeads, "new-leads");
-                onShowNotice(
-                  `Exported ${displayedLeads.length} lead${displayedLeads.length === 1 ? "" : "s"} to CSV.`,
-                );
-              }
-            }}
-          >
-            {isExporting ? "Exporting..." : "Export"}
-          </Button>
+          {isAdmin && (
+            <Button
+              size="sm"
+              variant="outline"
+              icon={<Download className="h-3.5 w-3.5" />}
+              disabled={isExportBusy}
+              className="min-h-[40px]"
+              data-testid="export-all-leads-btn"
+              onClick={() => void handleExportAllClick()}
+            >
+              {isExportBusy ? "Preparing Excel..." : "Export All Leads"}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -1088,7 +1118,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                         </div>
                       </td>
 
-                      {/* 3. Mobile (Privacy Masked with Call / WhatsApp Contact Actions) */}
+                      {/* 3. Mobile (Authorized Full Mobile Number with Call / WhatsApp Contact Actions) */}
                       <td className="py-3.5 px-3 text-content-secondary font-mono text-xs">
                         <LeadMobileContactActions
                           displayMobile={lead.mobile}

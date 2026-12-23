@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import Swal from 'sweetalert2';
 import { useOutletContext, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { Plus, RefreshCw, XCircle, Filter, FileSpreadsheet, Inbox, Copy, Users, Search, X, Briefcase } from 'lucide-react';
 import { UserProfile } from '../../types/auth.types.js';
@@ -17,15 +18,7 @@ import { DuplicateDataPage } from '../duplicate-data/DuplicateDataPage.js';
 import { NewEnquiryModal } from '../sales-dashboard/components/NewEnquiryModal.js';
 import { mapEnquiryToNewLeadItem, useSalesDashboard } from '../sales-dashboard/hooks/useSalesDashboard.js';
 import { NewLeadItem } from '../sales-dashboard/types/dashboard.types.js';
-import { matchesTableFilters, TableFilterState } from '../sales-dashboard/utils/dashboardFilters.js';
-import {
-  formatCrmNextFollowUpLabel,
-  formatCrmTimestampParts,
-  getFollowUpOutcomeMeta,
-  getWorkflowStageMeta,
-} from '../../utils/followUpOutcome.js';
 import { resolveEnquiryForAssignment } from '../../utils/resolveEnquiryForAssignment.js';
-import { resolveLeadHierarchyDisplay } from '../../utils/leadHierarchy.js';
 import {
   ASSIGNMENT_LOCKED_MESSAGE,
   isLeadAssignmentLockedForSupervisor,
@@ -77,17 +70,6 @@ const parseClosureTypeParam = (raw: string | null): RejectedTableOutcomeFilter =
     return upper;
   }
   return 'ALL';
-};
-
-const escapeCsvCell = (rawValue: unknown): string => {
-  const str = rawValue === undefined || rawValue === null ? '' : String(rawValue);
-  const trimmedLeading = str.trimStart();
-  const safe =
-    trimmedLeading.length > 0 && /^[=+\-@\t\r]/.test(trimmedLeading) ? `'${str}` : str;
-  if (/[",\n\r]/.test(safe)) {
-    return `"${safe.replace(/"/g, '""')}"`;
-  }
-  return safe;
 };
 
 const extractEnquiryAssigneeId = (enquiry: IEnquiry): string => {
@@ -194,7 +176,8 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     () => parseClosureTypeParam(searchParams.get('closureType'))
   );
   const [availableProjects, setAvailableProjects] = useState<string[]>([]);
-  const [isExportingAssigned, setIsExportingAssigned] = useState<boolean>(false);
+  const [isExportingAllLeads, setIsExportingAllLeads] = useState<boolean>(false);
+  const exportAllInFlightRef = useRef<boolean>(false);
   const useServerStageLeads =
     canAccessUnassigned ||
     stageFilter !== 'ALL' ||
@@ -285,7 +268,6 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
   const [managerLeadsDateFieldFilter, setManagerLeadsDateFieldFilter] = useState<'createdAt' | 'updatedAt'>(() => restoredLeadsState?.managerLeadsDateFieldFilter === 'updatedAt' ? 'updatedAt' : 'createdAt');
   const [managerLeadsStartDateFilter, setManagerLeadsStartDateFilter] = useState<string>(() => restoredLeadsState?.managerLeadsStartDateFilter || '');
   const [managerLeadsEndDateFilter, setManagerLeadsEndDateFilter] = useState<string>(() => restoredLeadsState?.managerLeadsEndDateFilter || '');
-  const [isExportingManagerLeads, setIsExportingManagerLeads] = useState<boolean>(false);
   const managerLeadsFetchSeqRef = useRef<number>(0);
 
   // Persist Leads pagination, search, and filter state for step-by-step Back restoration
@@ -1395,371 +1377,36 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     }
   };
 
-  const handleExportAssignedLeads = useCallback(
-    async (tableFilters: TableFilterState) => {
-      setIsExportingAssigned(true);
-      try {
-        const effectiveStage =
-          tableFilters.stage && tableFilters.stage !== 'ALL' ? tableFilters.stage : stageFilter;
-        const effectiveProject =
-          tableFilters.project && tableFilters.project !== 'ALL'
-            ? tableFilters.project
-            : projectFilter;
-        const isDealDoneStage = effectiveStage === 'DEAL_DONE';
+  const isAdminRole = currentUser.role === 'ADMIN';
 
-        const candidateRows: NewLeadItem[] = [];
-        if (isDemoMode) {
-          candidateRows.push(...(useServerStageLeads ? assignedLeads : newLeads));
-        } else {
-          const exportPageSize = 100;
-          let currentPage = 1;
-          let totalPagesToFetch = 1;
-
-          do {
-            const res = await enquiryService.getEnquiries({
-              assignedOnly: true,
-              unassigned: false,
-              ...(isDealDoneStage
-                ? { completedDeals: true, excludeCompletedDeals: false }
-                : { status: 'ACTIVE', excludeCompletedDeals: true }),
-              currentStage: effectiveStage !== 'ALL' ? effectiveStage : undefined,
-              project: effectiveProject !== 'ALL' ? effectiveProject : undefined,
-              page: currentPage,
-              limit: exportPageSize,
-              managerId:
-                canAccessUnassigned &&
-                currentUser.role === 'ADMIN' &&
-                assignedManagerFilter !== 'ALL'
-                  ? assignedManagerFilter
-                  : undefined,
-              assignedTo:
-                canAccessUnassigned && assignedAgentFilter !== 'ALL'
-                  ? assignedAgentFilter
-                  : undefined,
-              sortBy:
-                canAccessUnassigned && sortMode === 'RECENTLY_UPDATED'
-                  ? 'updatedAt'
-                  : 'createdAt',
-              sortOrder: 'desc',
-              dateField:
-                canAccessUnassigned && (startDateFilter || endDateFilter)
-                  ? dateFieldFilter
-                  : undefined,
-              startDate: canAccessUnassigned && startDateFilter ? startDateFilter : undefined,
-              endDate: canAccessUnassigned && endDateFilter ? endDateFilter : undefined,
-            });
-
-            if (!res.success || !res.data) {
-              throw new Error(res.message || 'Failed to fetch assigned leads for export.');
-            }
-
-            const rawRows = res.data.enquiries || [];
-            const validRows = rawRows.filter(matchesAssignedLeadScope);
-            const srOffset = (currentPage - 1) * exportPageSize;
-            candidateRows.push(
-              ...validRows.map((e, idx) => mapAssignedEnquiryRow(e, idx, srOffset))
-            );
-
-            const total =
-              res.data.pagination?.total ??
-              res.data.pagination?.totalCount ??
-              candidateRows.length;
-            totalPagesToFetch = Math.max(
-              1,
-              res.data.pagination?.totalPages ?? Math.ceil(total / exportPageSize)
-            );
-            if (rawRows.length === 0) break;
-            currentPage += 1;
-          } while (currentPage <= totalPagesToFetch);
-        }
-
-        const filteredRows = candidateRows.filter((lead) =>
-          matchesTableFilters(lead, {
-            ...tableFilters,
-            agent: currentUser.role === 'SALES' ? 'ALL' : tableFilters.agent,
-          })
-        );
-
-        if (filteredRows.length === 0) {
-          onShowPlaceholderNotice('No assigned leads match the selected filters to export.');
-          return;
-        }
-
-        const headers = [
-          'Sr. No.',
-          'Lead Name',
-          'Mobile',
-          'Project',
-          'Assigned Agent',
-          'Assigned Role',
-          'Team Leader',
-          'Reporting Manager',
-          'Current Stage',
-          'Status',
-          'Follow-up Outcome',
-          'Next Follow-up',
-          'Remark',
-          'Latest Remark',
-          'Created At',
-        ];
-
-        const csvLines = [
-          headers.map(escapeCsvCell).join(','),
-          ...filteredRows.map((lead, idx) => {
-            const stageLabel =
-              getWorkflowStageMeta(lead.currentStage)?.label || lead.currentStage || '';
-            const outcomeLabel = lead.lastFollowUpOutcome
-              ? getFollowUpOutcomeMeta(lead.lastFollowUpOutcome)?.label ||
-                lead.lastFollowUpOutcome
-              : '';
-            const nextFollowUpLabel =
-              formatCrmNextFollowUpLabel(lead.nextFollowUpDate, lead.nextFollowUpTime) || '';
-            const createdAtLabel =
-              formatCrmTimestampParts(lead.createdAt)?.dateTimeLabel || '';
-            const hierarchy = resolveLeadHierarchyDisplay(lead);
-
-            return [
-              idx + 1,
-              lead.name || '',
-              lead.mobile || '',
-              lead.projectName || '',
-              lead.assignedTo?.name || '',
-              hierarchy.assignedUserRole || (lead.assignedTo as any)?.role || '',
-              hierarchy.teamLeaderName || '',
-              hierarchy.managerName || '',
-              stageLabel,
-              lead.status || 'ACTIVE',
-              outcomeLabel,
-              nextFollowUpLabel,
-              lead.enquiryRemark || '',
-              lead.remark || '',
-              createdAtLabel,
-            ]
-              .map(escapeCsvCell)
-              .join(',');
-          }),
-        ];
-
-        const csvContent = `\uFEFF${csvLines.join('\r\n')}`;
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        const dateStamp = new Date().toISOString().slice(0, 10);
-        const cleanedSlug =
-          effectiveProject !== 'ALL'
-            ? effectiveProject
-                .toLowerCase()
-                .replace(/[^a-z0-9]+/g, '-')
-                .replace(/^-|-$/g, '')
-            : '';
-        const projectSlug = cleanedSlug ? `-${cleanedSlug}` : '';
-        link.href = url;
-        link.download = `assigned-leads${projectSlug}-${dateStamp}.csv`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        URL.revokeObjectURL(url);
-      } catch (err: unknown) {
-        onShowPlaceholderNotice(
-          err instanceof Error ? err.message : 'Failed to export assigned leads.'
-        );
-      } finally {
-        setIsExportingAssigned(false);
-      }
-    },
-    [
-      assignedAgentFilter,
-      assignedLeads,
-      assignedManagerFilter,
-      canAccessUnassigned,
-      currentUser.role,
-      dateFieldFilter,
-      endDateFilter,
-      isDemoMode,
-      matchesAssignedLeadScope,
-      newLeads,
-      onShowPlaceholderNotice,
-      projectFilter,
-      sortMode,
-      stageFilter,
-      startDateFilter,
-      useServerStageLeads,
-    ]
-  );
-
-  const handleExportManagerLeads = useCallback(
-    async (tableFilters: TableFilterState) => {
-      if (!isManagerRole) return;
-      setIsExportingManagerLeads(true);
-      try {
-        const effectiveStage =
-          tableFilters.stage && tableFilters.stage !== 'ALL'
-            ? tableFilters.stage
-            : managerLeadsStageFilter;
-        const effectiveProject =
-          tableFilters.project && tableFilters.project !== 'ALL'
-            ? tableFilters.project
-            : managerLeadsProjectFilter;
-
-        const candidateRows: NewLeadItem[] = [];
-        if (isDemoMode) {
-          candidateRows.push(...managerLeads);
-        } else {
-          const exportPageSize = 100;
-          let currentPage = 1;
-          let totalPagesToFetch = 1;
-
-          do {
-            const res = await enquiryService.getEnquiries({
-              ...buildManagerLeadsFilterParams(effectiveStage),
-              currentStage: effectiveStage !== 'ALL' ? effectiveStage : undefined,
-              project: effectiveProject !== 'ALL' ? effectiveProject : undefined,
-              search: debouncedManagerLeadsSearch || undefined,
-              page: currentPage,
-              limit: exportPageSize,
-              sortBy:
-                managerLeadsSortMode === 'RECENTLY_UPDATED' ? 'updatedAt' : 'createdAt',
-              sortOrder: 'desc',
-              dateField:
-                managerLeadsStartDateFilter || managerLeadsEndDateFilter
-                  ? managerLeadsDateFieldFilter
-                  : undefined,
-              startDate: managerLeadsStartDateFilter || undefined,
-              endDate: managerLeadsEndDateFilter || undefined,
-            });
-
-            if (!res.success || !res.data) {
-              throw new Error(res.message || "Failed to fetch Manager's Leads for export.");
-            }
-
-            const rawRows = res.data.enquiries || [];
-            const validRows = rawRows.filter(matchesManagerLeadScope);
-            const srOffset = (currentPage - 1) * exportPageSize;
-            candidateRows.push(
-              ...validRows.map((e, idx) => mapAssignedEnquiryRow(e, idx, srOffset))
-            );
-
-            const total =
-              res.data.pagination?.total ??
-              res.data.pagination?.totalCount ??
-              candidateRows.length;
-            totalPagesToFetch = Math.max(
-              1,
-              res.data.pagination?.totalPages ?? Math.ceil(total / exportPageSize)
-            );
-            if (rawRows.length === 0) break;
-            currentPage += 1;
-          } while (currentPage <= totalPagesToFetch);
-        }
-
-        const filteredRows = candidateRows.filter((lead) =>
-          matchesTableFilters(lead, tableFilters)
-        );
-
-        if (filteredRows.length === 0) {
-          onShowPlaceholderNotice("No Manager's Leads match the selected filters to export.");
-          return;
-        }
-
-        const headers = [
-          'Sr. No.',
-          'Lead Name',
-          'Mobile',
-          'Project',
-          'Assigned Agent',
-          'Assigned Role',
-          'Team Leader',
-          'Reporting Manager',
-          'Current Stage',
-          'Status',
-          'Follow-up Outcome',
-          'Next Follow-up',
-          'Remark',
-          'Latest Remark',
-          'Created At',
-        ];
-
-        const csvLines = [
-          headers.map(escapeCsvCell).join(','),
-          ...filteredRows.map((lead, idx) => {
-            const stageLabel =
-              getWorkflowStageMeta(lead.currentStage)?.label || lead.currentStage || '';
-            const outcomeLabel = lead.lastFollowUpOutcome
-              ? getFollowUpOutcomeMeta(lead.lastFollowUpOutcome)?.label ||
-                lead.lastFollowUpOutcome
-              : '';
-            const nextFollowUpLabel =
-              formatCrmNextFollowUpLabel(lead.nextFollowUpDate, lead.nextFollowUpTime) || '';
-            const createdAtLabel =
-              formatCrmTimestampParts(lead.createdAt)?.dateTimeLabel || '';
-            const hierarchy = resolveLeadHierarchyDisplay(lead);
-
-            return [
-              idx + 1,
-              lead.name || '',
-              lead.mobile || '',
-              lead.projectName || '',
-              lead.assignedTo?.name || '',
-              hierarchy.assignedUserRole || (lead.assignedTo as any)?.role || '',
-              hierarchy.teamLeaderName || '',
-              hierarchy.managerName || '',
-              stageLabel,
-              lead.status || 'ACTIVE',
-              outcomeLabel,
-              nextFollowUpLabel,
-              lead.enquiryRemark || '',
-              lead.remark || '',
-              createdAtLabel,
-            ]
-              .map(escapeCsvCell)
-              .join(',');
-          }),
-        ];
-
-        const csvContent = `\uFEFF${csvLines.join('\r\n')}`;
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        const dateStamp = new Date().toISOString().slice(0, 10);
-        const cleanedSlug =
-          effectiveProject !== 'ALL'
-            ? effectiveProject
-                .toLowerCase()
-                .replace(/[^a-z0-9]+/g, '-')
-                .replace(/^-|-$/g, '')
-            : '';
-        const projectSlug = cleanedSlug ? `-${cleanedSlug}` : '';
-        link.href = url;
-        link.download = `${isTeamLeaderRole ? 'team-leaders-leads' : 'managers-leads'}${projectSlug}-${dateStamp}.csv`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        URL.revokeObjectURL(url);
-      } catch (err: unknown) {
-        onShowPlaceholderNotice(
-          err instanceof Error ? err.message : "Failed to export Manager's Leads."
-        );
-      } finally {
-        setIsExportingManagerLeads(false);
-      }
-    },
-    [
-      isManagerRole,
-      isDemoMode,
-      managerLeads,
-      managerLeadsStageFilter,
-      managerLeadsProjectFilter,
-      debouncedManagerLeadsSearch,
-      managerLeadsSortMode,
-      managerLeadsDateFieldFilter,
-      managerLeadsStartDateFilter,
-      managerLeadsEndDateFilter,
-      buildManagerLeadsFilterParams,
-      matchesManagerLeadScope,
-      isTeamLeaderRole,
-      onShowPlaceholderNotice,
-    ]
-  );
+  const handleExportAllLeads = useCallback(async () => {
+    if (!isAdminRole || exportAllInFlightRef.current) return;
+    exportAllInFlightRef.current = true;
+    setIsExportingAllLeads(true);
+    try {
+      const result = await enquiryService.exportAllLeadsExcel();
+      const count = result.exportedCount;
+      await Swal.fire({
+        icon: 'success',
+        title: 'Export Successful',
+        text: `${count} lead${count === 1 ? '' : 's'} exported successfully.`,
+        confirmButtonColor: '#2563eb',
+      });
+    } catch (err: unknown) {
+      await Swal.fire({
+        icon: 'error',
+        title: 'Export Failed',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'Failed to export leads to Excel. Please try again.',
+        confirmButtonColor: '#2563eb',
+      });
+    } finally {
+      exportAllInFlightRef.current = false;
+      setIsExportingAllLeads(false);
+    }
+  }, [isAdminRole]);
 
   const visibleFilterAgents = useMemo(() => {
     if (currentUser.role === 'ADMIN' && assignedManagerFilter !== 'ALL') {
@@ -2137,8 +1784,8 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
               setManagerLeadsEndDateFilter('');
               setManagerLeadsPage(1);
             }}
-            onExport={handleExportManagerLeads}
-            isExporting={isExportingManagerLeads}
+            onExport={isAdminRole ? handleExportAllLeads : undefined}
+            isExporting={isAdminRole ? isExportingAllLeads : false}
             statePersistenceKey={`leads-table:${location.pathname}:MANAGER_LEADS`}
             serverPagination={{
               page: managerLeadsPage,
@@ -2232,8 +1879,8 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
             initialProjectFilter={projectFilter}
             onProjectFilterChange={handleProjectFilterChange}
             onResetServerFilters={handleResetTableFilters}
-            onExport={handleExportAssignedLeads}
-            isExporting={isExportingAssigned}
+            onExport={isAdminRole ? handleExportAllLeads : undefined}
+            isExporting={isAdminRole ? isExportingAllLeads : false}
             statePersistenceKey={`leads-table:${location.pathname}:ACTIVE`}
             serverPagination={
               useServerStageLeads

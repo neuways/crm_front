@@ -50,11 +50,18 @@ export const mapEnquiryToNewLeadItem = (
 
   const priceStr = formatBudgetRangeINR(e.budgetMin, e.budgetMax, "Price on Request");
 
-  const cleanMobile = (e.mobile || "").replace(/\s+/g, "");
-  const maskedMobile =
-    cleanMobile.length > 5
-      ? `${cleanMobile.slice(0, cleanMobile.length - 4)}••••`
-      : cleanMobile;
+  const rawMobile =
+    typeof e.mobile === "string" && e.mobile.trim()
+      ? e.mobile.trim()
+      : undefined;
+  const normalizedMobile =
+    typeof (e as any).normalizedMobile === "string" &&
+    (e as any).normalizedMobile.trim()
+      ? (e as any).normalizedMobile.trim()
+      : undefined;
+  // Preserve backend-authorized mobile number verbatim (including country codes and formatting).
+  // Never reconstruct masked strings if the server returned a masked value.
+  const displayMobile = rawMobile || normalizedMobile || "";
 
   const latestRemark =
     typeof (e as any).latestRemark === "string"
@@ -69,12 +76,9 @@ export const mapEnquiryToNewLeadItem = (
     name: e.name,
     initials: initials.toUpperCase(),
     avatarColor: AVATAR_COLORS[index % AVATAR_COLORS.length],
-    mobile: maskedMobile,
-    rawMobile: typeof e.mobile === "string" && e.mobile.trim() ? e.mobile.trim() : undefined,
-    normalizedMobile:
-      typeof (e as any).normalizedMobile === "string" && (e as any).normalizedMobile.trim()
-        ? (e as any).normalizedMobile.trim()
-        : undefined,
+    mobile: displayMobile,
+    rawMobile,
+    normalizedMobile,
     price: priceStr,
     remark:
       latestRemark ||

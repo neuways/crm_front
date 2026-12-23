@@ -1283,6 +1283,69 @@ export class EnquiryService {
       import("../types/enquiry.types.js").LeadQualificationOverviewData
     >(`/enquiries/qualification/journey-overview${qs ? `?${qs}` : ""}`);
   }
+
+  /**
+   * Exports ALL authorized CRM leads across every status as a styled Excel (.xlsx) workbook.
+   * Authorization, masking, and full dataset retrieval are strictly enforced server-side.
+   * Path: GET /api/v1/enquiries/export/all
+   */
+  async exportAllLeadsExcel(): Promise<{ exportedCount: number; filename: string }> {
+    const response = await api.authorizedFetch("/enquiries/export/all");
+
+    if (!response.ok) {
+      let msg = "Failed to export leads to Excel. Please try again.";
+      try {
+        const errBody = await response.json();
+        if (errBody?.message) {
+          msg = errBody.message;
+        }
+      } catch {
+        if (response.status === 403) {
+          msg = "You are not authorized to export leads.";
+        } else if (response.status === 401) {
+          msg = "Your session has expired. Please sign in again.";
+        }
+      }
+      throw new Error(msg);
+    }
+
+    const blob = await response.blob();
+    if (!blob || blob.size === 0) {
+      throw new Error("Received an empty Excel file from the server.");
+    }
+
+    const headerCount = Number(response.headers.get("X-Export-Count"));
+    const exportedCount =
+      Number.isFinite(headerCount) && headerCount >= 0 ? headerCount : 0;
+
+    const disposition = response.headers.get("Content-Disposition") || "";
+    const filenameMatch = /filename="?([^";]+)"?/i.exec(disposition);
+    const headerFilename = response.headers.get("X-Export-Filename") || "";
+    const now = new Date();
+    const istParts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    }).formatToParts(now);
+    const dd = istParts.find((p) => p.type === "day")?.value || "01";
+    const mm = istParts.find((p) => p.type === "month")?.value || "01";
+    const yyyy = istParts.find((p) => p.type === "year")?.value || String(now.getFullYear());
+    const filename =
+      (filenameMatch?.[1] || headerFilename || "").trim() ||
+      `Neuways_All_Leads_${dd}-${mm}-${yyyy}.xlsx`;
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+
+    return { exportedCount, filename };
+  }
 }
 
 export const enquiryService = new EnquiryService();
