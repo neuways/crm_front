@@ -4,7 +4,7 @@ import {
   IJourneyMilestoneRecord,
   JourneyMilestoneKey,
   WorkflowStage,
-} from '../types/enquiry.types.js';
+} from "../types/enquiry.types.js";
 
 export interface FollowUpOutcomeMeta {
   value: FollowUpOutcome;
@@ -15,199 +15,208 @@ export interface FollowUpOutcomeMeta {
   dotCls: string;
 }
 
-export const FOLLOW_UP_OUTCOME_META: Record<FollowUpOutcome, FollowUpOutcomeMeta> = {
+export const FOLLOW_UP_OUTCOME_META: Record<
+  FollowUpOutcome,
+  FollowUpOutcomeMeta
+> = {
   NO_ANSWER: {
-    value: 'NO_ANSWER',
-    label: 'No Answer / Busy',
-    popupLabel: 'No Answer',
-    shortLabel: 'No Answer / Busy',
-    badgeCls: 'bg-orange-50 text-orange-800 border-orange-200',
-    dotCls: 'bg-orange-500',
+    value: "NO_ANSWER",
+    label: "No Answer / Busy",
+    popupLabel: "No Answer",
+    shortLabel: "No Answer / Busy",
+    badgeCls: "bg-orange-50 text-orange-800 border-orange-200",
+    dotCls: "bg-orange-500",
   },
   SWITCHED_OFF: {
-    value: 'SWITCHED_OFF',
-    label: 'Switched Off / Not Reachable',
-    popupLabel: 'Switched Off / Not Reachable',
-    shortLabel: 'Switched Off',
-    badgeCls: 'bg-rose-50 text-rose-800 border-rose-200',
-    dotCls: 'bg-rose-500',
+    value: "SWITCHED_OFF",
+    label: "Switched Off / Not Reachable",
+    popupLabel: "Switched Off / Not Reachable",
+    shortLabel: "Switched Off",
+    badgeCls: "bg-rose-50 text-rose-800 border-rose-200",
+    dotCls: "bg-rose-500",
   },
   CALL_BACK_REQUESTED: {
-    value: 'CALL_BACK_REQUESTED',
-    label: 'Call Back Requested',
-    popupLabel: 'Call Back Requested',
-    shortLabel: 'Call Back',
-    badgeCls: 'bg-amber-50 text-amber-800 border-amber-200',
-    dotCls: 'bg-amber-500',
+    value: "CALL_BACK_REQUESTED",
+    label: "Call Back Requested",
+    popupLabel: "Call Back Requested",
+    shortLabel: "Call Back",
+    badgeCls: "bg-amber-50 text-amber-800 border-amber-200",
+    dotCls: "bg-amber-500",
   },
   CONNECTED: {
-    value: 'CONNECTED',
-    label: 'Connected & Discussed',
-    popupLabel: 'Connected & Discussed',
-    shortLabel: 'Connected',
-    badgeCls: 'bg-blue-50 text-blue-800 border-blue-200',
-    dotCls: 'bg-blue-500',
+    value: "CONNECTED",
+    label: "Connected & Discussed",
+    popupLabel: "Connected & Discussed",
+    shortLabel: "Connected",
+    badgeCls: "bg-blue-50 text-blue-800 border-blue-200",
+    dotCls: "bg-blue-500",
   },
   DETAILS_SHARED: {
-    value: 'DETAILS_SHARED',
-    label: 'Details Shared',
-    popupLabel: 'Details Shared',
-    shortLabel: 'Details Shared',
-    badgeCls: 'bg-cyan-50 text-cyan-800 border-cyan-200',
-    dotCls: 'bg-cyan-500',
+    value: "DETAILS_SHARED",
+    label: "Details Shared",
+    popupLabel: "Details Shared",
+    shortLabel: "Details Shared",
+    badgeCls: "bg-cyan-50 text-cyan-800 border-cyan-200",
+    dotCls: "bg-cyan-500",
   },
   MEETING_SCHEDULED: {
-    value: 'MEETING_SCHEDULED',
-    label: 'Meeting Agreed',
-    popupLabel: 'Meeting Planned',
-    shortLabel: 'Meeting Agreed',
-    badgeCls: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-    dotCls: 'bg-emerald-600',
+    value: "MEETING_SCHEDULED",
+    label: "Meeting Agreed",
+    popupLabel: "Meeting Planned",
+    shortLabel: "Meeting Agreed",
+    badgeCls: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    dotCls: "bg-emerald-600",
   },
   SITE_VISIT_PLANNED: {
-    value: 'SITE_VISIT_PLANNED',
-    label: 'Site Visit Planned',
-    popupLabel: 'Site Visit Planned',
-    shortLabel: 'Visit Planned',
-    badgeCls: 'bg-indigo-50 text-indigo-800 border-indigo-200',
-    dotCls: 'bg-indigo-600',
+    value: "SITE_VISIT_PLANNED",
+    label: "Site Visit Planned",
+    popupLabel: "Site Visit Planned",
+    shortLabel: "Visit Planned",
+    badgeCls: "bg-indigo-50 text-indigo-800 border-indigo-200",
+    dotCls: "bg-indigo-600",
   },
   MEETING_DONE: {
-    value: 'MEETING_DONE',
-    label: 'Meeting Done',
-    popupLabel: 'Meeting Done',
-    shortLabel: 'Meeting Done',
-    badgeCls: 'bg-teal-50 text-teal-800 border-teal-200',
-    dotCls: 'bg-teal-600',
+    value: "MEETING_DONE",
+    label: "Meeting Done",
+    popupLabel: "Meeting Done",
+    shortLabel: "Meeting Done",
+    badgeCls: "bg-teal-50 text-teal-800 border-teal-200",
+    dotCls: "bg-teal-600",
   },
   SITE_VISIT_COMPLETED: {
-    value: 'SITE_VISIT_COMPLETED',
-    label: 'Site Visit Completed',
-    popupLabel: 'Site Visit Done',
-    shortLabel: 'Site Visit Done',
-    badgeCls: 'bg-purple-50 text-purple-800 border-purple-200',
-    dotCls: 'bg-purple-600',
+    value: "SITE_VISIT_COMPLETED",
+    label: "Site Visit Completed",
+    popupLabel: "Site Visit Done",
+    shortLabel: "Site Visit Done",
+    badgeCls: "bg-purple-50 text-purple-800 border-purple-200",
+    dotCls: "bg-purple-600",
   },
   NOT_INTERESTED: {
-    value: 'NOT_INTERESTED',
-    label: 'Not Interested / Lost',
-    popupLabel: 'Not Interested',
-    shortLabel: 'Not Interested',
-    badgeCls: 'bg-red-50 text-red-700 border-red-200',
-    dotCls: 'bg-red-500',
+    value: "NOT_INTERESTED",
+    label: "Not Interested / Lost",
+    popupLabel: "Not Interested",
+    shortLabel: "Not Interested",
+    badgeCls: "bg-red-50 text-red-700 border-red-200",
+    dotCls: "bg-red-500",
   },
   JUNK: {
-    value: 'JUNK',
-    label: 'Junk',
-    popupLabel: 'Junk',
-    shortLabel: 'Junk',
-    badgeCls: 'bg-slate-100 text-slate-700 border-slate-300',
-    dotCls: 'bg-slate-600',
+    value: "JUNK",
+    label: "Junk",
+    popupLabel: "Junk",
+    shortLabel: "Junk",
+    badgeCls: "bg-slate-100 text-slate-700 border-slate-300",
+    dotCls: "bg-slate-600",
   },
   DEAL_LOST: {
-    value: 'DEAL_LOST',
-    label: 'Deal Lost',
-    popupLabel: 'Deal Lost',
-    shortLabel: 'Deal Lost',
-    badgeCls: 'bg-red-100 text-red-800 border-red-300',
-    dotCls: 'bg-red-700',
+    value: "DEAL_LOST",
+    label: "Deal Lost",
+    popupLabel: "Deal Lost",
+    shortLabel: "Deal Lost",
+    badgeCls: "bg-red-100 text-red-800 border-red-300",
+    dotCls: "bg-red-700",
   },
   NEGOTIATION: {
-    value: 'NEGOTIATION',
-    label: 'Negotiation',
-    popupLabel: 'Negotiation',
-    shortLabel: 'Negotiation',
-    badgeCls: 'bg-violet-50 text-violet-800 border-violet-300',
-    dotCls: 'bg-violet-600',
+    value: "NEGOTIATION",
+    label: "Negotiation",
+    popupLabel: "Negotiation",
+    shortLabel: "Negotiation",
+    badgeCls: "bg-violet-50 text-violet-800 border-violet-300",
+    dotCls: "bg-violet-600",
   },
   DEAL_DONE: {
-    value: 'DEAL_DONE',
-    label: 'Deal Done',
-    popupLabel: 'Deal Done',
-    shortLabel: 'Deal Done',
-    badgeCls: 'bg-emerald-100 text-emerald-900 border-emerald-300',
-    dotCls: 'bg-emerald-700',
+    value: "DEAL_DONE",
+    label: "Deal Done",
+    popupLabel: "Deal Done",
+    shortLabel: "Deal Done",
+    badgeCls: "bg-emerald-100 text-emerald-900 border-emerald-300",
+    dotCls: "bg-emerald-700",
   },
   BOOKED_OUTER_SIDE: {
-    value: 'BOOKED_OUTER_SIDE',
-    label: 'Booked in Outer Side',
-    popupLabel: 'Booked in Outer Side',
-    shortLabel: 'Outer Side',
-    badgeCls: 'bg-yellow-50 text-yellow-800 border-yellow-300',
-    dotCls: 'bg-yellow-600',
+    value: "BOOKED_OUTER_SIDE",
+    label: "Booked in Outer Side",
+    popupLabel: "Booked in Outer Side",
+    shortLabel: "Outer Side",
+    badgeCls: "bg-yellow-50 text-yellow-800 border-yellow-300",
+    dotCls: "bg-yellow-600",
   },
   OTHER: {
-    value: 'OTHER',
-    label: 'Other',
-    popupLabel: 'Other',
-    shortLabel: 'Other',
-    badgeCls: 'bg-slate-100 text-slate-700 border-slate-200',
-    dotCls: 'bg-slate-500',
+    value: "OTHER",
+    label: "Other",
+    popupLabel: "Other",
+    shortLabel: "Other",
+    badgeCls: "bg-slate-100 text-slate-700 border-slate-200",
+    dotCls: "bg-slate-500",
   },
 };
 
 export const QUICK_ACTIVITY_OUTCOMES: FollowUpOutcome[] = [
-  'NO_ANSWER',
-  'SWITCHED_OFF',
-  'CALL_BACK_REQUESTED',
-  'CONNECTED',
-  'DETAILS_SHARED',
-  'MEETING_SCHEDULED',
-  'SITE_VISIT_PLANNED',
-  'MEETING_DONE',
-  'SITE_VISIT_COMPLETED',
-  'NOT_INTERESTED',
-  'JUNK',
-  'DEAL_LOST',
-  'NEGOTIATION',
-  'DEAL_DONE',
-  'BOOKED_OUTER_SIDE',
+  "NO_ANSWER",
+  "SWITCHED_OFF",
+  "CALL_BACK_REQUESTED",
+  "CONNECTED",
+  "DETAILS_SHARED",
+  "MEETING_SCHEDULED",
+  "SITE_VISIT_PLANNED",
+  "MEETING_DONE",
+  "SITE_VISIT_COMPLETED",
+  "NOT_INTERESTED",
+  "JUNK",
+  "DEAL_LOST",
+  "NEGOTIATION",
+  "DEAL_DONE",
+  "BOOKED_OUTER_SIDE",
 ];
 
 export function getFollowUpOutcomeMeta(
-  outcome?: FollowUpOutcome | string | null
+  outcome?: FollowUpOutcome | string | null,
 ): FollowUpOutcomeMeta | null {
   if (!outcome) return null;
-  return (FOLLOW_UP_OUTCOME_META as Record<string, FollowUpOutcomeMeta>)[outcome] || null;
+  return (
+    (FOLLOW_UP_OUTCOME_META as Record<string, FollowUpOutcomeMeta>)[outcome] ||
+    null
+  );
 }
 
 export const LEAD_JOURNEY_OUTCOME_SEQUENCE: ReadonlyArray<FollowUpOutcome> = [
-  'CONNECTED',
-  'DETAILS_SHARED',
-  'MEETING_SCHEDULED',
-  'MEETING_DONE',
-  'SITE_VISIT_PLANNED',
-  'SITE_VISIT_COMPLETED',
-  'NEGOTIATION',
-  'DEAL_DONE',
+  "CONNECTED",
+  "DETAILS_SHARED",
+  "MEETING_SCHEDULED",
+  "MEETING_DONE",
+  "SITE_VISIT_PLANNED",
+  "SITE_VISIT_COMPLETED",
+  "NEGOTIATION",
+  "DEAL_DONE",
 ];
 
-const JOURNEY_SEQUENCE_INDEX: Partial<Record<FollowUpOutcome, number>> = Object.fromEntries(
-  LEAD_JOURNEY_OUTCOME_SEQUENCE.map((code, idx) => [code, idx])
-);
+const JOURNEY_SEQUENCE_INDEX: Partial<Record<FollowUpOutcome, number>> =
+  Object.fromEntries(
+    LEAD_JOURNEY_OUTCOME_SEQUENCE.map((code, idx) => [code, idx]),
+  );
 
 const JOURNEY_PERCENTAGES_BY_MILESTONE: Array<{
   key: JourneyMilestoneKey;
   label: string;
   percentage: number;
 }> = [
-  { key: 'NO_ANSWER', label: 'No Answer', percentage: 0 },
-  { key: 'CALL_BACK_REQUESTED', label: 'Call Back Requested', percentage: 5 },
-  { key: 'CONNECTED', label: 'Connected & Discussed', percentage: 10 },
-  { key: 'DETAILS_SHARED', label: 'Details Shared', percentage: 20 },
-  { key: 'MEETING_SCHEDULED', label: 'Meeting Planned', percentage: 30 },
-  { key: 'MEETING_DONE', label: 'Meeting Done', percentage: 40 },
-  { key: 'SITE_VISIT_PLANNED', label: 'Site Visit Planned', percentage: 50 },
-  { key: 'SITE_VISIT_COMPLETED', label: 'Site Visit Done', percentage: 60 },
-  { key: 'NEGOTIATION', label: 'Negotiation', percentage: 80 },
-  { key: 'DEAL_DONE', label: 'Deal Done', percentage: 100 },
+  { key: "NO_ANSWER", label: "No Answer", percentage: 0 },
+  { key: "CALL_BACK_REQUESTED", label: "Call Back Requested", percentage: 5 },
+  { key: "CONNECTED", label: "Connected & Discussed", percentage: 10 },
+  { key: "DETAILS_SHARED", label: "Details Shared", percentage: 20 },
+  { key: "MEETING_SCHEDULED", label: "Meeting Planned", percentage: 30 },
+  { key: "MEETING_DONE", label: "Meeting Done", percentage: 40 },
+  { key: "SITE_VISIT_PLANNED", label: "Site Visit Planned", percentage: 50 },
+  { key: "SITE_VISIT_COMPLETED", label: "Site Visit Done", percentage: 60 },
+  { key: "NEGOTIATION", label: "Negotiation", percentage: 80 },
+  { key: "DEAL_DONE", label: "Deal Done", percentage: 100 },
 ];
 
 export function buildJourneyMilestoneRecord(
   outcome: FollowUpOutcome,
-  completedAt: string = new Date().toISOString()
+  completedAt: string = new Date().toISOString(),
 ): IJourneyMilestoneRecord | null {
-  const milestoneDef = JOURNEY_PERCENTAGES_BY_MILESTONE.find((m) => m.key === outcome);
+  const milestoneDef = JOURNEY_PERCENTAGES_BY_MILESTONE.find(
+    (m) => m.key === outcome,
+  );
   if (!milestoneDef) return null;
   return {
     key: milestoneDef.key,
@@ -218,10 +227,10 @@ export function buildJourneyMilestoneRecord(
 }
 
 export type OutcomeStageRole =
-  | 'COMPLETED_LOCKED'
-  | 'NEXT_ELIGIBLE'
-  | 'UPCOMING'
-  | 'NON_MILESTONE';
+  | "COMPLETED_LOCKED"
+  | "NEXT_ELIGIBLE"
+  | "UPCOMING"
+  | "NON_MILESTONE";
 
 export interface CompletedMilestoneMeta {
   completedAt?: string;
@@ -240,12 +249,12 @@ export interface StageWiseOutcomeState {
 
 export type StageWiseOutcomeLeadInput = Omit<
   Partial<IEnquiry>,
-  | 'assignedTo'
-  | 'lastFollowUpOutcome'
-  | 'journeyMilestones'
-  | 'negotiation'
-  | 'dealDone'
-  | 'currentStage'
+  | "assignedTo"
+  | "lastFollowUpOutcome"
+  | "journeyMilestones"
+  | "negotiation"
+  | "dealDone"
+  | "currentStage"
 > & {
   currentStage?: WorkflowStage | string | null;
   lastFollowUpOutcome?: FollowUpOutcome | string | null;
@@ -278,13 +287,22 @@ export type StageWiseOutcomeLeadInput = Omit<
 };
 
 export function deriveStageWiseOutcomeState(
-  lead?: StageWiseOutcomeLeadInput | null
+  lead?: StageWiseOutcomeLeadInput | null,
 ): StageWiseOutcomeState {
-  const completedRecordsMap = new Map<FollowUpOutcome, CompletedMilestoneMeta>();
-  const savedRecords = Array.isArray(lead?.journeyMilestones) ? lead!.journeyMilestones! : [];
+  const completedRecordsMap = new Map<
+    FollowUpOutcome,
+    CompletedMilestoneMeta
+  >();
+  const savedRecords = Array.isArray(lead?.journeyMilestones)
+    ? lead!.journeyMilestones!
+    : [];
 
   for (const rec of savedRecords) {
-    if (rec?.key && rec.key in JOURNEY_SEQUENCE_INDEX && !completedRecordsMap.has(rec.key)) {
+    if (
+      rec?.key &&
+      rec.key in JOURNEY_SEQUENCE_INDEX &&
+      !completedRecordsMap.has(rec.key)
+    ) {
       completedRecordsMap.set(rec.key, {
         completedAt: rec.completedAt,
         completedByName: rec.completedByName,
@@ -293,24 +311,34 @@ export function deriveStageWiseOutcomeState(
     }
   }
 
-  const scalarPct = typeof lead?.journeyProgress === 'number' ? lead.journeyProgress : 0;
+  const scalarPct =
+    typeof lead?.journeyProgress === "number" ? lead.journeyProgress : 0;
   const isDealDoneCompleted = Boolean(
-    completedRecordsMap.has('DEAL_DONE') ||
-      lead?.dealDone?.isConfirmed === true ||
-      scalarPct >= 100 ||
-      String(lead?.currentStage || '').trim().toUpperCase() === 'DEAL_DONE'
+    completedRecordsMap.has("DEAL_DONE") ||
+    lead?.dealDone?.isConfirmed === true ||
+    scalarPct >= 100 ||
+    String(lead?.currentStage || "")
+      .trim()
+      .toUpperCase() === "DEAL_DONE",
   );
 
   // Legacy scalar compatibility only when journeyMilestones array is not persisted yet
-  if (completedRecordsMap.size === 0 && (scalarPct > 0 || isDealDoneCompleted)) {
+  if (
+    completedRecordsMap.size === 0 &&
+    (scalarPct > 0 || isDealDoneCompleted)
+  ) {
     const matched = isDealDoneCompleted
-      ? (JOURNEY_PERCENTAGES_BY_MILESTONE.find((m) => m.key === 'DEAL_DONE') ??
+      ? (JOURNEY_PERCENTAGES_BY_MILESTONE.find((m) => m.key === "DEAL_DONE") ??
         JOURNEY_PERCENTAGES_BY_MILESTONE[9])
       : JOURNEY_PERCENTAGES_BY_MILESTONE.find(
           (m) =>
             lead?.journeyProgressStage &&
-            m.label.toLowerCase() === lead.journeyProgressStage.trim().toLowerCase()
-        ) || JOURNEY_PERCENTAGES_BY_MILESTONE.find((m) => m.percentage === scalarPct);
+            m.label.toLowerCase() ===
+              lead.journeyProgressStage.trim().toLowerCase(),
+        ) ||
+        JOURNEY_PERCENTAGES_BY_MILESTONE.find(
+          (m) => m.percentage === scalarPct,
+        );
 
     if (matched) {
       completedRecordsMap.set(matched.key, {
@@ -320,7 +348,7 @@ export function deriveStageWiseOutcomeState(
           lead?.updatedAt ||
           lead?.createdAt,
         completedByName:
-          typeof lead?.assignedTo === 'object' && lead.assignedTo !== null
+          typeof lead?.assignedTo === "object" && lead.assignedTo !== null
             ? lead.assignedTo.name
             : lead?.assignedToName,
         isDirectlyRecorded: true,
@@ -330,31 +358,31 @@ export function deriveStageWiseOutcomeState(
 
   const neg = lead?.negotiation;
   const hasNegotiation = Boolean(
-    lead?.lastFollowUpOutcome === 'NEGOTIATION' ||
-      (neg &&
-        (neg.updatedAt ||
-          neg.quotedPrice !== undefined ||
-          neg.customerOfferedPrice !== undefined ||
-          neg.finalNegotiatedAmount !== undefined ||
-          Boolean(neg.paymentTerms?.trim()) ||
-          Boolean(neg.remarks?.trim())))
+    lead?.lastFollowUpOutcome === "NEGOTIATION" ||
+    (neg &&
+      (neg.updatedAt ||
+        neg.quotedPrice !== undefined ||
+        neg.customerOfferedPrice !== undefined ||
+        neg.finalNegotiatedAmount !== undefined ||
+        Boolean(neg.paymentTerms?.trim()) ||
+        Boolean(neg.remarks?.trim()))),
   );
   if (hasNegotiation) {
-    completedRecordsMap.set('NEGOTIATION', {
+    completedRecordsMap.set("NEGOTIATION", {
       completedAt: neg?.updatedAt || lead?.lastFollowUpAt,
       completedByName: neg?.updatedByName,
       isDirectlyRecorded: true,
     });
   }
 
-  if (isDealDoneCompleted && !completedRecordsMap.has('DEAL_DONE')) {
-    completedRecordsMap.set('DEAL_DONE', {
+  if (isDealDoneCompleted && !completedRecordsMap.has("DEAL_DONE")) {
+    completedRecordsMap.set("DEAL_DONE", {
       completedAt:
         lead?.dealDone?.confirmedAt ||
         lead?.journeyProgressUpdatedAt ||
         lead?.lastFollowUpAt,
       completedByName:
-        typeof lead?.assignedTo === 'object' && lead.assignedTo !== null
+        typeof lead?.assignedTo === "object" && lead.assignedTo !== null
           ? lead.assignedTo.name
           : lead?.assignedToName,
       isDirectlyRecorded: true,
@@ -379,21 +407,22 @@ export function deriveStageWiseOutcomeState(
   });
 
   const nextEligibleOutcome =
-    isDealDoneCompleted || highestCompletedIndex >= LEAD_JOURNEY_OUTCOME_SEQUENCE.length - 1
+    isDealDoneCompleted ||
+    highestCompletedIndex >= LEAD_JOURNEY_OUTCOME_SEQUENCE.length - 1
       ? null
       : LEAD_JOURNEY_OUTCOME_SEQUENCE[highestCompletedIndex + 1];
 
   const getOutcomeRole = (code: FollowUpOutcome): OutcomeStageRole => {
     if (!(code in JOURNEY_SEQUENCE_INDEX)) {
-      return 'NON_MILESTONE';
+      return "NON_MILESTONE";
     }
     if (lockedOutcomes.has(code)) {
-      return 'COMPLETED_LOCKED';
+      return "COMPLETED_LOCKED";
     }
     if (nextEligibleOutcome === code) {
-      return 'NEXT_ELIGIBLE';
+      return "NEXT_ELIGIBLE";
     }
-    return 'UPCOMING';
+    return "UPCOMING";
   };
 
   return {
@@ -406,33 +435,35 @@ export function deriveStageWiseOutcomeState(
   };
 }
 
-export const CRM_BUSINESS_TIMEZONE = 'Asia/Kolkata';
+export const CRM_BUSINESS_TIMEZONE = "Asia/Kolkata";
 
-const pad2 = (n: number): string => String(n).padStart(2, '0');
+const pad2 = (n: number): string => String(n).padStart(2, "0");
 
 export function getCrmDateKey(
   rawDate?: Date | string | null,
-  timeZone: string = CRM_BUSINESS_TIMEZONE
+  timeZone: string = CRM_BUSINESS_TIMEZONE,
 ): string | null {
   if (!rawDate) return null;
 
-  if (typeof rawDate === 'string') {
+  if (typeof rawDate === "string") {
     const trimmed = rawDate.trim();
     if (!trimmed) return null;
 
     const dateOnlyMatch = /^(\d{4}-\d{2}-\d{2})$/.exec(trimmed);
     if (dateOnlyMatch) return dateOnlyMatch[1];
 
-    const utcMidnightMatch = /^(\d{4}-\d{2}-\d{2})T00:00:00(?:\.000)?Z$/i.exec(trimmed);
+    const utcMidnightMatch = /^(\d{4}-\d{2}-\d{2})T00:00:00(?:\.000)?Z$/i.exec(
+      trimmed,
+    );
     if (utcMidnightMatch) return utcMidnightMatch[1];
 
     const parsed = new Date(trimmed);
     if (isNaN(parsed.getTime())) return null;
-    return new Intl.DateTimeFormat('en-CA', {
+    return new Intl.DateTimeFormat("en-CA", {
       timeZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
     }).format(parsed);
   }
 
@@ -446,38 +477,43 @@ export function getCrmDateKey(
     return `${rawDate.getUTCFullYear()}-${pad2(rawDate.getUTCMonth() + 1)}-${pad2(rawDate.getUTCDate())}`;
   }
 
-  return new Intl.DateTimeFormat('en-CA', {
+  return new Intl.DateTimeFormat("en-CA", {
     timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
   }).format(rawDate);
 }
 
-function computeDateKeyDiffDays(targetKey: string, referenceKey: string): number {
-  const [ty, tm, td] = targetKey.split('-').map((n) => parseInt(n, 10));
-  const [ry, rm, rd] = referenceKey.split('-').map((n) => parseInt(n, 10));
+function computeDateKeyDiffDays(
+  targetKey: string,
+  referenceKey: string,
+): number {
+  const [ty, tm, td] = targetKey.split("-").map((n) => parseInt(n, 10));
+  const [ry, rm, rd] = referenceKey.split("-").map((n) => parseInt(n, 10));
   const targetUtc = Date.UTC(ty, tm - 1, td);
   const refUtc = Date.UTC(ry, rm - 1, rd);
   return Math.round((targetUtc - refUtc) / (1000 * 60 * 60 * 24));
 }
 
 function formatDateKeyDayMonth(dateKey: string): string {
-  const [y, m, d] = dateKey.split('-').map((n) => parseInt(n, 10));
+  const [y, m, d] = dateKey.split("-").map((n) => parseInt(n, 10));
   if (isNaN(y) || isNaN(m) || isNaN(d)) return dateKey;
-  return new Intl.DateTimeFormat('en-IN', {
-    timeZone: 'UTC',
-    day: '2-digit',
-    month: 'short',
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "UTC",
+    day: "2-digit",
+    month: "short",
   }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
 export function formatCrmClockTime(rawTime?: string | null): string | null {
-  if (!rawTime || typeof rawTime !== 'string') return null;
+  if (!rawTime || typeof rawTime !== "string") return null;
   const trimmed = rawTime.trim();
   if (!trimmed) return null;
 
-  const amPmMatch = /^(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*(AM|PM)$/i.exec(trimmed);
+  const amPmMatch = /^(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*(AM|PM)$/i.exec(
+    trimmed,
+  );
   if (amPmMatch) {
     const h = parseInt(amPmMatch[1], 10);
     const m = amPmMatch[2] ? parseInt(amPmMatch[2], 10) : 0;
@@ -492,7 +528,7 @@ export function formatCrmClockTime(rawTime?: string | null): string | null {
     const h24 = parseInt(twentyFourMatch[1], 10);
     const m = parseInt(twentyFourMatch[2], 10);
     if (h24 >= 0 && h24 <= 23 && m >= 0 && m <= 59) {
-      const mer = h24 >= 12 ? 'PM' : 'AM';
+      const mer = h24 >= 12 ? "PM" : "AM";
       const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
       return `${pad2(h12)}:${pad2(m)} ${mer}`;
     }
@@ -511,35 +547,36 @@ export interface CrmTimestampParts {
 
 export function formatCrmTimestampParts(
   rawTimestamp?: Date | string | null,
-  timeZone: string = CRM_BUSINESS_TIMEZONE
+  timeZone: string = CRM_BUSINESS_TIMEZONE,
 ): CrmTimestampParts | null {
   if (!rawTimestamp) return null;
-  const parsed = rawTimestamp instanceof Date ? rawTimestamp : new Date(rawTimestamp);
+  const parsed =
+    rawTimestamp instanceof Date ? rawTimestamp : new Date(rawTimestamp);
   if (isNaN(parsed.getTime())) return null;
 
-  const dateKey = new Intl.DateTimeFormat('en-CA', {
+  const dateKey = new Intl.DateTimeFormat("en-CA", {
     timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
   }).format(parsed);
-  const todayKey = new Intl.DateTimeFormat('en-CA', {
+  const todayKey = new Intl.DateTimeFormat("en-CA", {
     timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
   }).format(new Date());
 
   const diffDays = computeDateKeyDiffDays(dateKey, todayKey);
   const dayMonthLabel = formatDateKeyDayMonth(dateKey);
-  const rawTime = new Intl.DateTimeFormat('en-US', {
+  const rawTime = new Intl.DateTimeFormat("en-US", {
     timeZone,
-    hour: '2-digit',
-    minute: '2-digit',
+    hour: "2-digit",
+    minute: "2-digit",
     hour12: true,
   })
     .format(parsed)
-    .replace(/\u202f/g, ' ')
+    .replace(/\u202f/g, " ")
     .toUpperCase();
 
   return {
@@ -553,17 +590,17 @@ export function formatCrmTimestampParts(
 
 export function formatCrmCreatedDisplay(
   createdAt?: Date | string | null,
-  timeZone: string = CRM_BUSINESS_TIMEZONE
+  timeZone: string = CRM_BUSINESS_TIMEZONE,
 ): { statusLabel: string; dateTimeLabel: string } | null {
   const parts = formatCrmTimestampParts(createdAt, timeZone);
   if (!parts) return null;
 
   const statusLabel =
     parts.diffDays === 0
-      ? 'Created today'
+      ? "Created today"
       : parts.diffDays === -1
-      ? 'Created yesterday'
-      : `Created ${parts.dayMonthLabel}`;
+        ? "Created yesterday"
+        : `Created ${parts.dayMonthLabel}`;
 
   return {
     statusLabel,
@@ -573,7 +610,7 @@ export function formatCrmCreatedDisplay(
 
 export function formatCrmLastActivityLabel(
   lastFollowUpAt?: Date | string | null,
-  timeZone: string = CRM_BUSINESS_TIMEZONE
+  timeZone: string = CRM_BUSINESS_TIMEZONE,
 ): string | null {
   const parts = formatCrmTimestampParts(lastFollowUpAt, timeZone);
   return parts ? parts.dateTimeLabel : null;
@@ -582,7 +619,7 @@ export function formatCrmLastActivityLabel(
 export function formatCrmNextFollowUpLabel(
   dateStr?: Date | string | null,
   timeStr?: string | null,
-  timeZone: string = CRM_BUSINESS_TIMEZONE
+  timeZone: string = CRM_BUSINESS_TIMEZONE,
 ): string | null {
   const dateKey = getCrmDateKey(dateStr, timeZone);
   if (!dateKey) return null;
@@ -594,12 +631,12 @@ export function formatCrmNextFollowUpLabel(
 
 export function formatFollowUpScheduleLabel(
   dateStr?: string | null,
-  timeStr?: string | null
+  timeStr?: string | null,
 ): string | null {
   if (!dateStr) return null;
   const dateKey = getCrmDateKey(dateStr, CRM_BUSINESS_TIMEZONE);
   if (!dateKey) {
-    return [dateStr, timeStr].filter(Boolean).join(' ').trim() || null;
+    return [dateStr, timeStr].filter(Boolean).join(" ").trim() || null;
   }
 
   const todayKey = getCrmDateKey(new Date(), CRM_BUSINESS_TIMEZONE)!;
@@ -607,24 +644,24 @@ export function formatFollowUpScheduleLabel(
 
   const dayLabel =
     diffDays === 0
-      ? 'Today'
+      ? "Today"
       : diffDays === 1
-      ? 'Tomorrow'
-      : formatDateKeyDayMonth(dateKey);
+        ? "Tomorrow"
+        : formatDateKeyDayMonth(dateKey);
 
   return timeStr ? `${dayLabel} ${timeStr}` : dayLabel;
 }
 
 export type JourneyDisplayStageKey =
-  | 'FOLLOW_UP'
-  | 'CONNECTED'
-  | 'DETAILS_SHARED'
-  | 'MEETING_SCHEDULED'
-  | 'MEETING_DONE'
-  | 'SITE_VISIT_PLANNED'
-  | 'SITE_VISIT_COMPLETED'
-  | 'NEGOTIATION'
-  | 'DEAL_DONE';
+  | "FOLLOW_UP"
+  | "CONNECTED"
+  | "DETAILS_SHARED"
+  | "MEETING_SCHEDULED"
+  | "MEETING_DONE"
+  | "SITE_VISIT_PLANNED"
+  | "SITE_VISIT_COMPLETED"
+  | "NEGOTIATION"
+  | "DEAL_DONE";
 
 export interface JourneyStageMeta {
   key: JourneyDisplayStageKey | string;
@@ -632,51 +669,54 @@ export interface JourneyStageMeta {
   cls: string;
 }
 
-export const JOURNEY_STAGE_META: Record<JourneyDisplayStageKey, JourneyStageMeta> = {
+export const JOURNEY_STAGE_META: Record<
+  JourneyDisplayStageKey,
+  JourneyStageMeta
+> = {
   FOLLOW_UP: {
-    key: 'FOLLOW_UP',
-    label: '01. Follow-up',
-    cls: 'bg-blue-50 text-brand-primary border-blue-200',
+    key: "FOLLOW_UP",
+    label: "Follow-up",
+    cls: "bg-blue-50 text-brand-primary border-blue-200",
   },
   CONNECTED: {
-    key: 'CONNECTED',
-    label: 'Connected & Discussed',
-    cls: 'bg-blue-50 text-blue-800 border-blue-200',
+    key: "CONNECTED",
+    label: "Connected & Discussed",
+    cls: "bg-blue-50 text-blue-800 border-blue-200",
   },
   DETAILS_SHARED: {
-    key: 'DETAILS_SHARED',
-    label: 'Details Shared',
-    cls: 'bg-cyan-50 text-cyan-800 border-cyan-200',
+    key: "DETAILS_SHARED",
+    label: "Details Shared",
+    cls: "bg-cyan-50 text-cyan-800 border-cyan-200",
   },
   MEETING_SCHEDULED: {
-    key: 'MEETING_SCHEDULED',
-    label: 'Meeting Planned',
-    cls: 'bg-purple-50 text-purple-700 border-purple-200',
+    key: "MEETING_SCHEDULED",
+    label: "Meeting Planned",
+    cls: "bg-purple-50 text-purple-700 border-purple-200",
   },
   MEETING_DONE: {
-    key: 'MEETING_DONE',
-    label: 'Meeting Done',
-    cls: 'bg-teal-50 text-teal-800 border-teal-200',
+    key: "MEETING_DONE",
+    label: "Meeting Done",
+    cls: "bg-teal-50 text-teal-800 border-teal-200",
   },
   SITE_VISIT_PLANNED: {
-    key: 'SITE_VISIT_PLANNED',
-    label: 'Site Visit Planned',
-    cls: 'bg-amber-50 text-amber-700 border-amber-200',
+    key: "SITE_VISIT_PLANNED",
+    label: "Site Visit Planned",
+    cls: "bg-amber-50 text-amber-700 border-amber-200",
   },
   SITE_VISIT_COMPLETED: {
-    key: 'SITE_VISIT_COMPLETED',
-    label: 'Site Visit Done',
-    cls: 'bg-purple-50 text-purple-800 border-purple-200',
+    key: "SITE_VISIT_COMPLETED",
+    label: "Site Visit Done",
+    cls: "bg-purple-50 text-purple-800 border-purple-200",
   },
   NEGOTIATION: {
-    key: 'NEGOTIATION',
-    label: 'Negotiation',
-    cls: 'bg-violet-50 text-violet-800 border-violet-300',
+    key: "NEGOTIATION",
+    label: "Negotiation",
+    cls: "bg-violet-50 text-violet-800 border-violet-300",
   },
   DEAL_DONE: {
-    key: 'DEAL_DONE',
-    label: '04. Deal Done',
-    cls: 'bg-emerald-50 text-emerald-800 border-emerald-300 font-bold',
+    key: "DEAL_DONE",
+    label: "04. Deal Done",
+    cls: "bg-emerald-50 text-emerald-800 border-emerald-300 font-bold",
   },
 };
 
@@ -684,15 +724,15 @@ export const JOURNEY_STAGE_FILTER_OPTIONS: ReadonlyArray<{
   value: JourneyDisplayStageKey;
   label: string;
 }> = [
-  { value: 'FOLLOW_UP', label: '01. Follow-up' },
-  { value: 'CONNECTED', label: 'Connected & Discussed' },
-  { value: 'DETAILS_SHARED', label: 'Details Shared' },
-  { value: 'MEETING_SCHEDULED', label: 'Meeting Planned' },
-  { value: 'MEETING_DONE', label: 'Meeting Done' },
-  { value: 'SITE_VISIT_PLANNED', label: 'Site Visit Planned' },
-  { value: 'SITE_VISIT_COMPLETED', label: 'Site Visit Done' },
-  { value: 'NEGOTIATION', label: 'Negotiation' },
-  { value: 'DEAL_DONE', label: '04. Deal Done' },
+  { value: "FOLLOW_UP", label: "Follow-up" },
+  { value: "CONNECTED", label: "Connected & Discussed" },
+  { value: "DETAILS_SHARED", label: "Details Shared" },
+  { value: "MEETING_SCHEDULED", label: "Meeting Planned" },
+  { value: "MEETING_DONE", label: "Meeting Done" },
+  { value: "SITE_VISIT_PLANNED", label: "Site Visit Planned" },
+  { value: "SITE_VISIT_COMPLETED", label: "Site Visit Done" },
+  { value: "NEGOTIATION", label: "Negotiation" },
+  { value: "DEAL_DONE", label: "04. Deal Done" },
 ];
 
 const JOURNEY_STAGE_RANK: Record<JourneyDisplayStageKey, number> = {
@@ -712,56 +752,77 @@ const JOURNEY_STAGE_RANK: Record<JourneyDisplayStageKey, number> = {
  * to its canonical JourneyDisplayStageKey. Returns null for unrecognized strings.
  */
 export function normalizeJourneyStageKey(
-  raw?: string | null
+  raw?: string | null,
 ): JourneyDisplayStageKey | null {
-  if (!raw || typeof raw !== 'string') return null;
-  const upper = raw.trim().toUpperCase().replace(/\s+/g, ' ');
+  if (!raw || typeof raw !== "string") return null;
+  const upper = raw.trim().toUpperCase().replace(/\s+/g, " ");
   if (!upper) return null;
 
-  if (upper === 'FOLLOW_UP' || upper === '01. FOLLOW-UP' || upper === 'FOLLOW-UP' || upper === 'FOLLOW UP') {
-    return 'FOLLOW_UP';
-  }
-  if (upper === 'CONNECTED' || upper === 'CONNECTED & DISCUSSED' || upper === 'CONNECTED AND DISCUSSED') {
-    return 'CONNECTED';
-  }
-  if (upper === 'DETAILS_SHARED' || upper === 'DETAILS SHARED' || upper === 'DETAIL SHARED') {
-    return 'DETAILS_SHARED';
+  if (
+    upper === "FOLLOW_UP" ||
+    upper === "Follow-up" ||
+    upper === "FOLLOW-UP" ||
+    upper === "FOLLOW UP"
+  ) {
+    return "FOLLOW_UP";
   }
   if (
-    upper === 'MEETING_SCHEDULED' ||
-    upper === 'MEETING_PLAN' ||
-    upper === '02. MEETING PLAN' ||
-    upper === 'MEETING PLAN' ||
-    upper === 'MEETING PLANNED' ||
-    upper === 'MEETING AGREED'
+    upper === "CONNECTED" ||
+    upper === "CONNECTED & DISCUSSED" ||
+    upper === "CONNECTED AND DISCUSSED"
   ) {
-    return 'MEETING_SCHEDULED';
-  }
-  if (upper === 'MEETING_DONE' || upper === 'MEETING DONE' || upper === 'MEETING COMPLETED') {
-    return 'MEETING_DONE';
+    return "CONNECTED";
   }
   if (
-    upper === 'SITE_VISIT_PLANNED' ||
-    upper === 'SITE_VISIT_PLAN' ||
-    upper === '03. SITE VISIT PLAN' ||
-    upper === 'SITE VISIT PLAN' ||
-    upper === 'SITE VISIT PLANNED'
+    upper === "DETAILS_SHARED" ||
+    upper === "DETAILS SHARED" ||
+    upper === "DETAIL SHARED"
   ) {
-    return 'SITE_VISIT_PLANNED';
+    return "DETAILS_SHARED";
   }
   if (
-    upper === 'SITE_VISIT_COMPLETED' ||
-    upper === 'SITE_VISIT_DONE' ||
-    upper === 'SITE VISIT DONE' ||
-    upper === 'SITE VISIT COMPLETED'
+    upper === "MEETING_SCHEDULED" ||
+    upper === "MEETING_PLAN" ||
+    upper === "02. MEETING PLAN" ||
+    upper === "MEETING PLAN" ||
+    upper === "MEETING PLANNED" ||
+    upper === "MEETING AGREED"
   ) {
-    return 'SITE_VISIT_COMPLETED';
+    return "MEETING_SCHEDULED";
   }
-  if (upper === 'NEGOTIATION') {
-    return 'NEGOTIATION';
+  if (
+    upper === "MEETING_DONE" ||
+    upper === "MEETING DONE" ||
+    upper === "MEETING COMPLETED"
+  ) {
+    return "MEETING_DONE";
   }
-  if (upper === 'DEAL_DONE' || upper === '04. DEAL DONE' || upper === 'DEAL DONE') {
-    return 'DEAL_DONE';
+  if (
+    upper === "SITE_VISIT_PLANNED" ||
+    upper === "SITE_VISIT_PLAN" ||
+    upper === "03. SITE VISIT PLAN" ||
+    upper === "SITE VISIT PLAN" ||
+    upper === "SITE VISIT PLANNED"
+  ) {
+    return "SITE_VISIT_PLANNED";
+  }
+  if (
+    upper === "SITE_VISIT_COMPLETED" ||
+    upper === "SITE_VISIT_DONE" ||
+    upper === "SITE VISIT DONE" ||
+    upper === "SITE VISIT COMPLETED"
+  ) {
+    return "SITE_VISIT_COMPLETED";
+  }
+  if (upper === "NEGOTIATION") {
+    return "NEGOTIATION";
+  }
+  if (
+    upper === "DEAL_DONE" ||
+    upper === "04. DEAL DONE" ||
+    upper === "DEAL DONE"
+  ) {
+    return "DEAL_DONE";
   }
   return null;
 }
@@ -807,11 +868,11 @@ export interface LeadStageResolutionInput {
  * NEVER downgrade or overwrite an already-achieved advanced journey stage.
  */
 export function resolveAuthoritativeJourneyStageKey(
-  lead?: LeadStageResolutionInput | null
+  lead?: LeadStageResolutionInput | null,
 ): JourneyDisplayStageKey {
-  if (!lead) return 'FOLLOW_UP';
+  if (!lead) return "FOLLOW_UP";
 
-  let best: JourneyDisplayStageKey = 'FOLLOW_UP';
+  let best: JourneyDisplayStageKey = "FOLLOW_UP";
   const promote = (candidate?: JourneyDisplayStageKey | null) => {
     if (!candidate) return;
     if (JOURNEY_STAGE_RANK[candidate] > JOURNEY_STAGE_RANK[best]) {
@@ -823,11 +884,11 @@ export function resolveAuthoritativeJourneyStageKey(
   const rawStageKey = normalizeJourneyStageKey(lead.currentStage);
   if (
     lead.dealDone?.isConfirmed === true ||
-    rawStageKey === 'DEAL_DONE' ||
-    (typeof lead.journeyProgress === 'number' && lead.journeyProgress >= 100) ||
-    normalizeJourneyStageKey(lead.lastFollowUpOutcome) === 'DEAL_DONE'
+    rawStageKey === "DEAL_DONE" ||
+    (typeof lead.journeyProgress === "number" && lead.journeyProgress >= 100) ||
+    normalizeJourneyStageKey(lead.lastFollowUpOutcome) === "DEAL_DONE"
   ) {
-    return 'DEAL_DONE';
+    return "DEAL_DONE";
   }
 
   // 2. Stored workflow stage (never loses MEETING_PLAN / SITE_VISIT_PLAN / etc.)
@@ -852,43 +913,49 @@ export function resolveAuthoritativeJourneyStageKey(
       Boolean(neg.paymentTerms?.trim()) ||
       Boolean(neg.remarks?.trim()))
   ) {
-    promote('NEGOTIATION');
+    promote("NEGOTIATION");
   }
 
   const sv = lead.siteVisitPlan;
   if (sv && !sv.isCancelled) {
-    if (sv.isCompleted || String(sv.status || '').toUpperCase() === 'COMPLETED') {
-      promote('SITE_VISIT_COMPLETED');
+    if (
+      sv.isCompleted ||
+      String(sv.status || "").toUpperCase() === "COMPLETED"
+    ) {
+      promote("SITE_VISIT_COMPLETED");
     } else if (
       Boolean(sv.siteVisitDate?.trim()) ||
-      String(sv.status || '').toUpperCase() === 'SCHEDULED'
+      String(sv.status || "").toUpperCase() === "SCHEDULED"
     ) {
-      promote('SITE_VISIT_PLANNED');
+      promote("SITE_VISIT_PLANNED");
     }
   }
 
   const mp = lead.meetingPlan;
   if (mp && !mp.isCancelled) {
-    if (mp.isCompleted || String(mp.status || '').toUpperCase() === 'COMPLETED') {
-      promote('MEETING_DONE');
+    if (
+      mp.isCompleted ||
+      String(mp.status || "").toUpperCase() === "COMPLETED"
+    ) {
+      promote("MEETING_DONE");
     } else if (
       Boolean(mp.meetingDate?.trim()) ||
-      String(mp.status || '').toUpperCase() === 'SCHEDULED'
+      String(mp.status || "").toUpperCase() === "SCHEDULED"
     ) {
-      promote('MEETING_SCHEDULED');
+      promote("MEETING_SCHEDULED");
     }
   }
 
   // 5. Stored journeyProgressStage & journeyProgress numeric milestone fallback
   promote(normalizeJourneyStageKey(lead.journeyProgressStage));
-  if (typeof lead.journeyProgress === 'number') {
-    if (lead.journeyProgress >= 80) promote('NEGOTIATION');
-    else if (lead.journeyProgress >= 60) promote('SITE_VISIT_COMPLETED');
-    else if (lead.journeyProgress >= 50) promote('SITE_VISIT_PLANNED');
-    else if (lead.journeyProgress >= 40) promote('MEETING_DONE');
-    else if (lead.journeyProgress >= 30) promote('MEETING_SCHEDULED');
-    else if (lead.journeyProgress >= 20) promote('DETAILS_SHARED');
-    else if (lead.journeyProgress >= 10) promote('CONNECTED');
+  if (typeof lead.journeyProgress === "number") {
+    if (lead.journeyProgress >= 80) promote("NEGOTIATION");
+    else if (lead.journeyProgress >= 60) promote("SITE_VISIT_COMPLETED");
+    else if (lead.journeyProgress >= 50) promote("SITE_VISIT_PLANNED");
+    else if (lead.journeyProgress >= 40) promote("MEETING_DONE");
+    else if (lead.journeyProgress >= 30) promote("MEETING_SCHEDULED");
+    else if (lead.journeyProgress >= 20) promote("DETAILS_SHARED");
+    else if (lead.journeyProgress >= 10) promote("CONNECTED");
   }
 
   // 6. Last follow-up outcome ONLY when it is a true customer journey milestone
@@ -902,16 +969,16 @@ export function resolveAuthoritativeJourneyStageKey(
  * Returns stage badge metadata for a full lead record using authoritative CRM journey data.
  */
 export function resolveLeadDisplayStageMeta(
-  lead?: LeadStageResolutionInput | null
+  lead?: LeadStageResolutionInput | null,
 ): JourneyStageMeta {
   if (!lead) return JOURNEY_STAGE_META.FOLLOW_UP;
   const resolved = resolveAuthoritativeJourneyStageKey(lead);
-  if (resolved !== 'FOLLOW_UP') {
+  if (resolved !== "FOLLOW_UP") {
     return JOURNEY_STAGE_META[resolved];
   }
-  // If currentStage holds a non-empty unrecognized value, do not silently mask it as "01. Follow-up"
+  // If currentStage holds a non-empty unrecognized value, do not silently mask it as "Follow-up"
   if (
-    typeof lead.currentStage === 'string' &&
+    typeof lead.currentStage === "string" &&
     lead.currentStage.trim() &&
     normalizeJourneyStageKey(lead.currentStage) === null
   ) {
@@ -923,24 +990,26 @@ export function resolveLeadDisplayStageMeta(
 function formatUnknownStageLabel(raw: string): string {
   return raw
     .trim()
-    .replace(/_/g, ' ')
-    .replace(/\s+/g, ' ')
+    .replace(/_/g, " ")
+    .replace(/\s+/g, " ")
     .toLowerCase()
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-export function getWorkflowStageMeta(stage?: WorkflowStage | string | null): JourneyStageMeta {
-  if (!stage || typeof stage !== 'string' || !stage.trim()) {
+export function getWorkflowStageMeta(
+  stage?: WorkflowStage | string | null,
+): JourneyStageMeta {
+  if (!stage || typeof stage !== "string" || !stage.trim()) {
     return JOURNEY_STAGE_META.FOLLOW_UP;
   }
   const normalized = normalizeJourneyStageKey(stage);
   if (normalized) {
     return JOURNEY_STAGE_META[normalized];
   }
-  // Do NOT blindly default unrecognized stage strings to "01. Follow-up"
+  // Do NOT blindly default unrecognized stage strings to "Follow-up"
   return {
     key: stage.trim(),
     label: formatUnknownStageLabel(stage),
-    cls: 'bg-slate-100 text-slate-700 border-slate-200',
+    cls: "bg-slate-100 text-slate-700 border-slate-200",
   };
 }

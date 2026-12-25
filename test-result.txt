@@ -34,7 +34,7 @@ not ok 2 - Admin Dashboard Page: Displays all 8 required organization-wide metri
   type: 'test'
   location: 'D:\\DigiVation Company\\Neuways\\client\\tests\\admin-dashboard.test.ts:1:1077'
   failureType: 'testCodeFailure'
-  error: 'Stage 1: 01. Follow-up is present'
+  error: 'Stage 1: Follow-up is present'
   code: 'ERR_ASSERTION'
   name: 'AssertionError'
   expected: true

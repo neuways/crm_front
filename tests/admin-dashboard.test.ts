@@ -7,7 +7,7 @@
  *    - Manager count
  *    - Active Sales agent count
  *    - Active lead count
- *    - Leads grouped by workflow stage (01. Follow-up, 02. Meeting Plan, 03. Site Visit Plan, 04. Deal Done)
+ *    - Leads grouped by workflow stage (Follow-up, 02. Meeting Plan, 03. Site Visit Plan, 04. Deal Done)
  *    - Pending follow-up count
  *    - Future follow-up count
  *    - Completed deal count
@@ -32,137 +32,318 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { SalesFollowUpManager } from "../src/features/sales-dashboard/components/SalesFollowUpManager.js";
 import { TeamActivityAccountabilityPanel } from "../src/features/reporting/components/TeamActivityAccountabilityPanel.js";
-import { EmployeeWorkSummary, SalesFollowUpScheduleData } from "../src/types/enquiry.types.js";
+import {
+  EmployeeWorkSummary,
+  SalesFollowUpScheduleData,
+} from "../src/types/enquiry.types.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 test("Admin Dashboard Page: Component exists and exports AdminDashboardPage", () => {
-  const pagePath = path.join(__dirname, "../src/features/admin/AdminDashboardPage.tsx");
+  const pagePath = path.join(
+    __dirname,
+    "../src/features/admin/AdminDashboardPage.tsx",
+  );
   assert.ok(fs.existsSync(pagePath), "AdminDashboardPage.tsx must exist");
 
   const content = fs.readFileSync(pagePath, "utf-8");
-  assert.ok(content.includes("export const AdminDashboardPage"), "Exports AdminDashboardPage component");
+  assert.ok(
+    content.includes("export const AdminDashboardPage"),
+    "Exports AdminDashboardPage component",
+  );
 });
 
 test("Admin Dashboard Page: Displays all 8 required organization-wide metrics", () => {
-  const pagePath = path.join(__dirname, "../src/features/admin/AdminDashboardPage.tsx");
+  const pagePath = path.join(
+    __dirname,
+    "../src/features/admin/AdminDashboardPage.tsx",
+  );
   const content = fs.readFileSync(pagePath, "utf-8");
 
   // 1. Active employee count
-  assert.ok(content.includes("Active Employees"), "Metric 1: Active Employees is present");
-  assert.ok(content.includes("activeEmployeeCount"), "Calculates active employee count");
+  assert.ok(
+    content.includes("Active Employees"),
+    "Metric 1: Active Employees is present",
+  );
+  assert.ok(
+    content.includes("activeEmployeeCount"),
+    "Calculates active employee count",
+  );
 
   // 2. Manager count
   assert.ok(content.includes("Managers"), "Metric 2: Managers is present");
   assert.ok(content.includes("managerCount"), "Calculates manager count");
 
   // 3. Active Sales agent count
-  assert.ok(content.includes("Active Sales Agents"), "Metric 3: Active Sales Agents is present");
-  assert.ok(content.includes("activeSalesCount"), "Calculates active sales agent count");
+  assert.ok(
+    content.includes("Active Sales Agents"),
+    "Metric 3: Active Sales Agents is present",
+  );
+  assert.ok(
+    content.includes("activeSalesCount"),
+    "Calculates active sales agent count",
+  );
 
   // 4. Active lead count
-  assert.ok(content.includes("Active Lead Pipeline"), "Metric 4: Active Lead Pipeline is present");
-  assert.ok(content.includes("activeLeadCount"), "Calculates active lead count");
+  assert.ok(
+    content.includes("Active Lead Pipeline"),
+    "Metric 4: Active Lead Pipeline is present",
+  );
+  assert.ok(
+    content.includes("activeLeadCount"),
+    "Calculates active lead count",
+  );
 
   // 5. Leads grouped by current workflow stage
-  assert.ok(content.includes("Leads Grouped by Current Workflow Stage"), "Metric 5: Workflow stage grouping title is present");
-  assert.ok(content.includes("01. Follow-up") || (content.includes("Stage 1") && content.includes("Follow-up")), "Stage 1: Follow-up is present");
-  assert.ok(content.includes("02. Meeting Plan") || (content.includes("Stage 2") && content.includes("Meeting Plan")), "Stage 2: Meeting Plan is present");
-  assert.ok(content.includes("03. Site Visit Plan") || (content.includes("Stage 3") && content.includes("Site Visit Plan")), "Stage 3: Site Visit Plan is present");
-  assert.ok(content.includes("04. Deal Done") || (content.includes("Stage 4") && content.includes("Deal Done")), "Stage 4: Deal Done is present");
+  assert.ok(
+    content.includes("Leads Grouped by Current Workflow Stage"),
+    "Metric 5: Workflow stage grouping title is present",
+  );
+  assert.ok(
+    content.includes("Follow-up") ||
+      (content.includes("Stage 1") && content.includes("Follow-up")),
+    "Stage 1: Follow-up is present",
+  );
+  assert.ok(
+    content.includes("02. Meeting Plan") ||
+      (content.includes("Stage 2") && content.includes("Meeting Plan")),
+    "Stage 2: Meeting Plan is present",
+  );
+  assert.ok(
+    content.includes("03. Site Visit Plan") ||
+      (content.includes("Stage 3") && content.includes("Site Visit Plan")),
+    "Stage 3: Site Visit Plan is present",
+  );
+  assert.ok(
+    content.includes("04. Deal Done") ||
+      (content.includes("Stage 4") && content.includes("Deal Done")),
+    "Stage 4: Deal Done is present",
+  );
 
   // 6. Pending follow-up count
-  assert.ok(content.includes("Pending Follow-ups"), "Metric 6: Pending Follow-ups is present");
-  assert.ok(content.includes("pendingFollowUpCount"), "Calculates pending follow-up count");
+  assert.ok(
+    content.includes("Pending Follow-ups"),
+    "Metric 6: Pending Follow-ups is present",
+  );
+  assert.ok(
+    content.includes("pendingFollowUpCount"),
+    "Calculates pending follow-up count",
+  );
 
   // 7. Future follow-up count
-  assert.ok(content.includes("Future Follow-ups"), "Metric 7: Future Follow-ups is present");
-  assert.ok(content.includes("futureFollowUpCount"), "Calculates future follow-up count");
+  assert.ok(
+    content.includes("Future Follow-ups"),
+    "Metric 7: Future Follow-ups is present",
+  );
+  assert.ok(
+    content.includes("futureFollowUpCount"),
+    "Calculates future follow-up count",
+  );
 
   // 8. Completed deal count
-  assert.ok(content.includes("Completed Deals"), "Metric 8: Completed Deals is present");
-  assert.ok(content.includes("completedDealCount"), "Calculates completed deal count");
+  assert.ok(
+    content.includes("Completed Deals"),
+    "Metric 8: Completed Deals is present",
+  );
+  assert.ok(
+    content.includes("completedDealCount"),
+    "Calculates completed deal count",
+  );
 });
 
 test("Employee Management: EditEmployeeModal exists and supports editing details", () => {
-  const editModalPath = path.join(__dirname, "../src/features/admin/components/EditEmployeeModal.tsx");
+  const editModalPath = path.join(
+    __dirname,
+    "../src/features/admin/components/EditEmployeeModal.tsx",
+  );
   assert.ok(fs.existsSync(editModalPath), "EditEmployeeModal.tsx must exist");
 
   const content = fs.readFileSync(editModalPath, "utf-8");
-  assert.ok(content.includes("export const EditEmployeeModal"), "Exports EditEmployeeModal");
-  assert.ok(content.includes("userService.updateEmployee"), "Calls userService.updateEmployee");
-  assert.ok(content.includes("Assign to Manager"), "Supports assigning Sales agents to Managers");
-  assert.ok(content.includes("Reset Password"), "Supports resetting temporary password");
+  assert.ok(
+    content.includes("export const EditEmployeeModal"),
+    "Exports EditEmployeeModal",
+  );
+  assert.ok(
+    content.includes("userService.updateEmployee"),
+    "Calls userService.updateEmployee",
+  );
+  assert.ok(
+    content.includes("Assign to Manager"),
+    "Supports assigning Sales agents to Managers",
+  );
+  assert.ok(
+    content.includes("Reset Password"),
+    "Supports resetting temporary password",
+  );
 });
 
 test("Employee Management: AddEmployeeModal supports manager assignment for Sales agents", () => {
-  const addModalPath = path.join(__dirname, "../src/features/admin/components/AddEmployeeModal.tsx");
+  const addModalPath = path.join(
+    __dirname,
+    "../src/features/admin/components/AddEmployeeModal.tsx",
+  );
   const content = fs.readFileSync(addModalPath, "utf-8");
-  assert.ok(content.includes("Assign to Manager"), "AddEmployeeModal supports assigning to manager");
-  assert.ok(content.includes("managerId"), "Passes managerId in creation payload");
+  assert.ok(
+    content.includes("Assign to Manager"),
+    "AddEmployeeModal supports assigning to manager",
+  );
+  assert.ok(
+    content.includes("managerId"),
+    "Passes managerId in creation payload",
+  );
 });
 
 test("Sidebar Navigation: AppSidebar defines the 5 Admin-specific sections", () => {
-  const sidebarPath = path.join(__dirname, "../src/components/layout/AppSidebar.tsx");
+  const sidebarPath = path.join(
+    __dirname,
+    "../src/components/layout/AppSidebar.tsx",
+  );
   const content = fs.readFileSync(sidebarPath, "utf-8");
 
   assert.ok(content.includes('name: "Overview"'), "Admin sidebar has Overview");
-  assert.ok(content.includes('path: "/admin/dashboard"'), "Overview links to /admin/dashboard");
-  assert.ok(content.includes('name: "Employee Management"'), "Admin sidebar has Employee Management");
-  assert.ok(content.includes('path: "/admin/employees"'), "Employee Management links to /admin/employees");
-  assert.ok(content.includes('currentUser.role === "ADMIN" ? adminNavItems : salesNavItems'), "Switches nav items dynamically for ADMIN");
+  assert.ok(
+    content.includes('path: "/admin/dashboard"'),
+    "Overview links to /admin/dashboard",
+  );
+  assert.ok(
+    content.includes('name: "Employee Management"'),
+    "Admin sidebar has Employee Management",
+  );
+  assert.ok(
+    content.includes('path: "/admin/employees"'),
+    "Employee Management links to /admin/employees",
+  );
+  assert.ok(
+    content.includes(
+      'currentUser.role === "ADMIN" ? adminNavItems : salesNavItems',
+    ),
+    "Switches nav items dynamically for ADMIN",
+  );
 });
 
 test("AppRoutes: Registers and protects Admin dashboard and sub-routes", () => {
   const routesPath = path.join(__dirname, "../src/routes/AppRoutes.tsx");
   const content = fs.readFileSync(routesPath, "utf-8");
 
-  assert.ok(content.includes('path="admin/dashboard"'), "Registers /admin/dashboard");
-  assert.ok(content.includes('path="admin/overview"'), "Registers /admin/overview");
-  assert.ok(content.includes('path="admin/employees"'), "Registers /admin/employees");
+  assert.ok(
+    content.includes('path="admin/dashboard"'),
+    "Registers /admin/dashboard",
+  );
+  assert.ok(
+    content.includes('path="admin/overview"'),
+    "Registers /admin/overview",
+  );
+  assert.ok(
+    content.includes('path="admin/employees"'),
+    "Registers /admin/employees",
+  );
   assert.ok(content.includes('path="admin/leads"'), "Registers /admin/leads");
-  assert.ok(content.includes('path="admin/completed-deals"'), "Registers /admin/completed-deals");
-  assert.ok(content.includes('path="admin/activities"'), "Registers /admin/activities");
-  assert.ok(content.includes('path="admin/employees/new"'), "Registers /admin/employees/new dedicated page");
-  assert.ok(content.includes("allowedRoles={['ADMIN']}"), "Enforces allowedRoles={['ADMIN']}");
+  assert.ok(
+    content.includes('path="admin/completed-deals"'),
+    "Registers /admin/completed-deals",
+  );
+  assert.ok(
+    content.includes('path="admin/activities"'),
+    "Registers /admin/activities",
+  );
+  assert.ok(
+    content.includes('path="admin/employees/new"'),
+    "Registers /admin/employees/new dedicated page",
+  );
+  assert.ok(
+    content.includes("allowedRoles={['ADMIN']}"),
+    "Enforces allowedRoles={['ADMIN']}",
+  );
 });
 
 test("Dedicated Add Employee Page: AddEmployeePage component exists with all required fields and actions", () => {
-  const pagePath = path.join(__dirname, "../src/features/admin/AddEmployeePage.tsx");
+  const pagePath = path.join(
+    __dirname,
+    "../src/features/admin/AddEmployeePage.tsx",
+  );
   assert.ok(fs.existsSync(pagePath), "AddEmployeePage.tsx must exist");
 
   const content = fs.readFileSync(pagePath, "utf-8");
-  assert.ok(content.includes("export const AddEmployeePage"), "Exports AddEmployeePage component");
-  assert.ok(content.includes("BackButton") && content.includes('fallbackPath="/admin/employees"'), "Has smart BackButton falling back to /admin/employees");
+  assert.ok(
+    content.includes("export const AddEmployeePage"),
+    "Exports AddEmployeePage component",
+  );
+  assert.ok(
+    content.includes("BackButton") &&
+      content.includes('fallbackPath="/admin/employees"'),
+    "Has smart BackButton falling back to /admin/employees",
+  );
   assert.ok(content.includes("Full Name"), "Has Full Name field");
   assert.ok(content.includes("Email Address"), "Has Email Address field");
   assert.ok(content.includes("Role Selection"), "Has Role Selection cards");
-  assert.ok(content.includes("Assign to Manager"), "Has Manager assignment for Sales agents");
-  assert.ok(content.includes("Initial Temporary Password"), "Has Temporary Password field");
+  assert.ok(
+    content.includes("Assign to Manager"),
+    "Has Manager assignment for Sales agents",
+  );
+  assert.ok(
+    content.includes("Initial Temporary Password"),
+    "Has Temporary Password field",
+  );
   assert.ok(content.includes("Generate"), "Has Password Generator");
-  assert.ok(content.includes("userService.createEmployee"), "Calls userService.createEmployee");
-  assert.ok(content.includes("handleFinishAndReturn"), "Navigates back to /admin/employees on finish");
+  assert.ok(
+    content.includes("userService.createEmployee"),
+    "Calls userService.createEmployee",
+  );
+  assert.ok(
+    content.includes("handleFinishAndReturn"),
+    "Navigates back to /admin/employees on finish",
+  );
 });
 
 test("Employee Management Page: Navigates to /admin/employees/new dedicated page", () => {
-  const empPagePath = path.join(__dirname, "../src/features/admin/EmployeeManagementPage.tsx");
+  const empPagePath = path.join(
+    __dirname,
+    "../src/features/admin/EmployeeManagementPage.tsx",
+  );
   const content = fs.readFileSync(empPagePath, "utf-8");
-  assert.ok(content.includes("navigate('/admin/employees/new')"), "Add button navigates to /admin/employees/new");
+  assert.ok(
+    content.includes("navigate('/admin/employees/new')"),
+    "Add button navigates to /admin/employees/new",
+  );
 });
 
 test("Clickable Dashboard KPI Cards & URL Query Filter Sync", () => {
-  const metricCardPath = path.join(__dirname, "../src/components/ui/MetricCard.tsx");
+  const metricCardPath = path.join(
+    __dirname,
+    "../src/components/ui/MetricCard.tsx",
+  );
   const metricCardContent = fs.readFileSync(metricCardPath, "utf-8");
-  assert.ok(metricCardContent.includes("onClick?: () => void"), "MetricCard supports onClick");
-  assert.ok(metricCardContent.includes("ArrowUpRight"), "MetricCard renders hover ArrowUpRight affordance");
-  assert.ok(metricCardContent.includes("tabIndex={isInteractive ? 0 : undefined}"), "MetricCard supports keyboard focus");
+  assert.ok(
+    metricCardContent.includes("onClick?: () => void"),
+    "MetricCard supports onClick",
+  );
+  assert.ok(
+    metricCardContent.includes("ArrowUpRight"),
+    "MetricCard renders hover ArrowUpRight affordance",
+  );
+  assert.ok(
+    metricCardContent.includes("tabIndex={isInteractive ? 0 : undefined}"),
+    "MetricCard supports keyboard focus",
+  );
 
-  const routesContent = fs.readFileSync(path.join(__dirname, "../src/routes/AppRoutes.tsx"), "utf-8");
-  assert.ok(routesContent.includes('path="completed-deals"'), "AppRoutes registers /completed-deals alias");
-  assert.ok(routesContent.includes('path="completed-deals/:dealId"'), "AppRoutes registers /completed-deals/:dealId alias");
+  const routesContent = fs.readFileSync(
+    path.join(__dirname, "../src/routes/AppRoutes.tsx"),
+    "utf-8",
+  );
+  assert.ok(
+    routesContent.includes('path="completed-deals"'),
+    "AppRoutes registers /completed-deals alias",
+  );
+  assert.ok(
+    routesContent.includes('path="completed-deals/:dealId"'),
+    "AppRoutes registers /completed-deals/:dealId alias",
+  );
 
-  const adminContent = fs.readFileSync(path.join(__dirname, "../src/features/admin/AdminDashboardPage.tsx"), "utf-8");
+  const adminContent = fs.readFileSync(
+    path.join(__dirname, "../src/features/admin/AdminDashboardPage.tsx"),
+    "utf-8",
+  );
   for (const route of [
     "/admin/employees?status=active",
     "/admin/employees?role=MANAGER",
@@ -177,10 +358,16 @@ test("Clickable Dashboard KPI Cards & URL Query Filter Sync", () => {
     "/leads?tab=active&stage=MEETING_PLAN",
     "/leads?tab=active&stage=SITE_VISIT_PLAN",
   ]) {
-    assert.ok(adminContent.includes(route), `AdminDashboardPage wires card route: ${route}`);
+    assert.ok(
+      adminContent.includes(route),
+      `AdminDashboardPage wires card route: ${route}`,
+    );
   }
 
-  const managerContent = fs.readFileSync(path.join(__dirname, "../src/features/manager/ManagerDashboardPage.tsx"), "utf-8");
+  const managerContent = fs.readFileSync(
+    path.join(__dirname, "../src/features/manager/ManagerDashboardPage.tsx"),
+    "utf-8",
+  );
   for (const route of [
     "/manager/team",
     "/manager/leads",
@@ -193,93 +380,186 @@ test("Clickable Dashboard KPI Cards & URL Query Filter Sync", () => {
     "/leads?tab=active&stage=MEETING_PLAN",
     "/leads?tab=active&stage=SITE_VISIT_PLAN",
   ]) {
-    assert.ok(managerContent.includes(route), `ManagerDashboardPage wires preserved route: ${route}`);
+    assert.ok(
+      managerContent.includes(route),
+      `ManagerDashboardPage wires preserved route: ${route}`,
+    );
   }
-  assert.ok(!managerContent.includes("/leads?tab=unassigned"), "ManagerDashboardPage removed Unassigned Leads KPI card route");
+  assert.ok(
+    !managerContent.includes("/leads?tab=unassigned"),
+    "ManagerDashboardPage removed Unassigned Leads KPI card route",
+  );
 
-  const salesKpiPath = path.join(__dirname, "../src/features/sales-dashboard/components/SalesKpiCards.tsx");
-  const scorecardPath = path.join(__dirname, "../src/features/sales-dashboard/components/MyDailyActivityScorecard.tsx");
-  assert.ok(!fs.existsSync(salesKpiPath), "SalesKpiCards.tsx removed from Sales Dashboard");
-  assert.ok(!fs.existsSync(scorecardPath), "MyDailyActivityScorecard.tsx removed from Sales Dashboard");
+  const salesKpiPath = path.join(
+    __dirname,
+    "../src/features/sales-dashboard/components/SalesKpiCards.tsx",
+  );
+  const scorecardPath = path.join(
+    __dirname,
+    "../src/features/sales-dashboard/components/MyDailyActivityScorecard.tsx",
+  );
+  assert.ok(
+    !fs.existsSync(salesKpiPath),
+    "SalesKpiCards.tsx removed from Sales Dashboard",
+  );
+  assert.ok(
+    !fs.existsSync(scorecardPath),
+    "MyDailyActivityScorecard.tsx removed from Sales Dashboard",
+  );
 
   const salesPageContent = fs.readFileSync(
-    path.join(__dirname, "../src/features/sales-dashboard/SalesDashboardPage.tsx"),
-    "utf-8"
+    path.join(
+      __dirname,
+      "../src/features/sales-dashboard/SalesDashboardPage.tsx",
+    ),
+    "utf-8",
   );
-  assert.ok(!salesPageContent.includes("Meetings / Site Visits"), "SalesDashboardPage removed Meetings / Site Visits card");
-  assert.ok(!salesPageContent.includes("Closed & Finalized"), "SalesDashboardPage removed Closed & Finalized card");
-  assert.ok(!salesPageContent.includes("Closed & Disqualified"), "SalesDashboardPage removed Closed & Disqualified card");
-  assert.ok(!salesPageContent.includes("SalesKpiCards"), "SalesDashboardPage removed SalesKpiCards");
-  assert.ok(!salesPageContent.includes("MyDailyActivityScorecard"), "SalesDashboardPage removed MyDailyActivityScorecard");
-  assert.ok(salesPageContent.includes("SalesFollowUpManager"), "SalesDashboardPage mounts simplified SalesFollowUpManager");
-  assert.ok(salesPageContent.includes("includeSummary: false"), "SalesDashboardPage skips unnecessary summary endpoint");
-  assert.ok(salesPageContent.includes("includeFollowUpSchedule: true"), "SalesDashboardPage fetches simplified follow-up schedule");
+  assert.ok(
+    !salesPageContent.includes("Meetings / Site Visits"),
+    "SalesDashboardPage removed Meetings / Site Visits card",
+  );
+  assert.ok(
+    !salesPageContent.includes("Closed & Finalized"),
+    "SalesDashboardPage removed Closed & Finalized card",
+  );
+  assert.ok(
+    !salesPageContent.includes("Closed & Disqualified"),
+    "SalesDashboardPage removed Closed & Disqualified card",
+  );
+  assert.ok(
+    !salesPageContent.includes("SalesKpiCards"),
+    "SalesDashboardPage removed SalesKpiCards",
+  );
+  assert.ok(
+    !salesPageContent.includes("MyDailyActivityScorecard"),
+    "SalesDashboardPage removed MyDailyActivityScorecard",
+  );
+  assert.ok(
+    salesPageContent.includes("SalesFollowUpManager"),
+    "SalesDashboardPage mounts simplified SalesFollowUpManager",
+  );
+  assert.ok(
+    salesPageContent.includes("includeSummary: false"),
+    "SalesDashboardPage skips unnecessary summary endpoint",
+  );
+  assert.ok(
+    salesPageContent.includes("includeFollowUpSchedule: true"),
+    "SalesDashboardPage fetches simplified follow-up schedule",
+  );
 
   const managerUiContent = fs.readFileSync(
-    path.join(__dirname, "../src/features/sales-dashboard/components/SalesFollowUpManager.tsx"),
-    "utf-8"
+    path.join(
+      __dirname,
+      "../src/features/sales-dashboard/components/SalesFollowUpManager.tsx",
+    ),
+    "utf-8",
   );
-  for (const label of ["Pending Follow-ups", "Today's Follow-ups", "Future Follow-ups"]) {
-    assert.ok(managerUiContent.includes(label), `SalesFollowUpManager renders category: ${label}`);
+  for (const label of [
+    "Pending Follow-ups",
+    "Today's Follow-ups",
+    "Future Follow-ups",
+  ]) {
+    assert.ok(
+      managerUiContent.includes(label),
+      `SalesFollowUpManager renders category: ${label}`,
+    );
   }
   assert.ok(
     managerUiContent.includes("/sales/leads/${item.enquiryId}/workflow"),
-    "SalesFollowUpManager wires direct workflow navigation route"
+    "SalesFollowUpManager wires direct workflow navigation route",
   );
 
-  const empContent = fs.readFileSync(path.join(__dirname, "../src/features/admin/EmployeeManagementPage.tsx"), "utf-8");
-  assert.ok(empContent.includes("useSearchParams"), "EmployeeManagementPage uses useSearchParams");
-  assert.ok(empContent.includes("searchParams.get('role')"), "EmployeeManagementPage reads ?role=");
-  assert.ok(empContent.includes("searchParams.get('status')"), "EmployeeManagementPage reads ?status=");
+  const empContent = fs.readFileSync(
+    path.join(__dirname, "../src/features/admin/EmployeeManagementPage.tsx"),
+    "utf-8",
+  );
+  assert.ok(
+    empContent.includes("useSearchParams"),
+    "EmployeeManagementPage uses useSearchParams",
+  );
+  assert.ok(
+    empContent.includes("searchParams.get('role')"),
+    "EmployeeManagementPage reads ?role=",
+  );
+  assert.ok(
+    empContent.includes("searchParams.get('status')"),
+    "EmployeeManagementPage reads ?status=",
+  );
 
-  const leadsContent = fs.readFileSync(path.join(__dirname, "../src/features/leads/LeadsPage.tsx"), "utf-8");
-  assert.ok(leadsContent.includes("searchParams.get('stage')"), "LeadsPage reads ?stage=");
-  assert.ok(leadsContent.includes("initialStageFilter={stageFilter}"), "LeadsPage passes initialStageFilter to NewLeadTable");
+  const leadsContent = fs.readFileSync(
+    path.join(__dirname, "../src/features/leads/LeadsPage.tsx"),
+    "utf-8",
+  );
+  assert.ok(
+    leadsContent.includes("searchParams.get('stage')"),
+    "LeadsPage reads ?stage=",
+  );
+  assert.ok(
+    leadsContent.includes("initialStageFilter={stageFilter}"),
+    "LeadsPage passes initialStageFilter to NewLeadTable",
+  );
 
   const leadTableContent = fs.readFileSync(
-    path.join(__dirname, "../src/features/sales-dashboard/components/NewLeadTable.tsx"),
-    "utf-8"
+    path.join(
+      __dirname,
+      "../src/features/sales-dashboard/components/NewLeadTable.tsx",
+    ),
+    "utf-8",
   );
-  assert.ok(leadTableContent.includes("initialStageFilter?: string"), "NewLeadTable accepts initialStageFilter");
+  assert.ok(
+    leadTableContent.includes("initialStageFilter?: string"),
+    "NewLeadTable accepts initialStageFilter",
+  );
 });
 
 test("Admin Dashboard Layout: Lead Qualification appears directly below Future Leads (SalesFollowUpManager) and above Team Work & Call Accountability", () => {
   const adminContent = fs.readFileSync(
     path.join(__dirname, "../src/features/admin/AdminDashboardPage.tsx"),
-    "utf-8"
+    "utf-8",
   );
 
   const followUpMgrPos = adminContent.indexOf("<SalesFollowUpManager");
   const qualificationPos = adminContent.indexOf("<LeadQualificationMatrix");
-  const accountabilityPos = adminContent.indexOf("<TeamActivityAccountabilityPanel");
+  const accountabilityPos = adminContent.indexOf(
+    "<TeamActivityAccountabilityPanel",
+  );
 
-  assert.ok(followUpMgrPos !== -1, "AdminDashboardPage renders SalesFollowUpManager");
-  assert.ok(qualificationPos !== -1, "AdminDashboardPage renders LeadQualificationMatrix");
-  assert.ok(accountabilityPos !== -1, "AdminDashboardPage renders TeamActivityAccountabilityPanel");
+  assert.ok(
+    followUpMgrPos !== -1,
+    "AdminDashboardPage renders SalesFollowUpManager",
+  );
+  assert.ok(
+    qualificationPos !== -1,
+    "AdminDashboardPage renders LeadQualificationMatrix",
+  );
+  assert.ok(
+    accountabilityPos !== -1,
+    "AdminDashboardPage renders TeamActivityAccountabilityPanel",
+  );
   assert.ok(
     followUpMgrPos < qualificationPos && qualificationPos < accountabilityPos,
-    "Lead Qualification must be positioned directly below SalesFollowUpManager (Future Leads) and before TeamActivityAccountabilityPanel"
+    "Lead Qualification must be positioned directly below SalesFollowUpManager (Future Leads) and before TeamActivityAccountabilityPanel",
   );
   assert.strictEqual(
     adminContent.indexOf("<LeadQualificationMatrix", qualificationPos + 1),
     -1,
-    "LeadQualificationTable must appear only once in AdminDashboardPage"
+    "LeadQualificationTable must appear only once in AdminDashboardPage",
   );
 });
 
 test("Admin Dashboard Follow-up Sections: Displays all 7 lead journey stages across Pending, Today's, and Future Leads", () => {
   const adminContent = fs.readFileSync(
     path.join(__dirname, "../src/features/admin/AdminDashboardPage.tsx"),
-    "utf-8"
+    "utf-8",
   );
   assert.ok(
     adminContent.includes('classificationMode: "manager_activity"') &&
       adminContent.includes('classificationMode="manager_activity"'),
-    "AdminDashboardPage wires classificationMode manager_activity to getFollowUpSchedule and SalesFollowUpManager"
+    "AdminDashboardPage wires classificationMode manager_activity to getFollowUpSchedule and SalesFollowUpManager",
   );
   assert.ok(
     adminContent.includes("sevenStageCounts"),
-    "AdminDashboardPage initializes sevenStageCounts in DEFAULT_ADMIN_SCHEDULE"
+    "AdminDashboardPage initializes sevenStageCounts in DEFAULT_ADMIN_SCHEDULE",
   );
 
   const schedule: SalesFollowUpScheduleData = {
@@ -330,8 +610,8 @@ test("Admin Dashboard Follow-up Sections: Displays all 7 lead journey stages acr
         classificationMode: "manager_activity",
         isLoading: false,
         onRefresh: () => {},
-      })
-    )
+      }),
+    ),
   );
 
   const stageKeys = [
@@ -347,7 +627,7 @@ test("Admin Dashboard Follow-up Sections: Displays all 7 lead journey stages acr
     for (const key of stageKeys) {
       assert.ok(
         html.includes(`data-testid="followup-count-${bucket}-${key}"`),
-        `Admin SalesFollowUpManager renders ${bucket} stage ${key}`
+        `Admin SalesFollowUpManager renders ${bucket} stage ${key}`,
       );
     }
   }
@@ -360,7 +640,10 @@ test("Admin Dashboard Follow-up Sections: Displays all 7 lead journey stages acr
     "Site Visit Done",
     "Deal Done",
   ]) {
-    assert.ok(html.includes(`>${label}<`), `Admin SalesFollowUpManager displays stage label ${label}`);
+    assert.ok(
+      html.includes(`>${label}<`),
+      `Admin SalesFollowUpManager displays stage label ${label}`,
+    );
   }
 });
 
@@ -393,7 +676,9 @@ test("Admin Dashboard Team Work & Call Accountability: Initially displays max 5-
     activityStatus: "ACTIVE_TODAY",
   });
 
-  const twelveEmployees = Array.from({ length: 12 }, (_, i) => buildEmployee(i + 1));
+  const twelveEmployees = Array.from({ length: 12 }, (_, i) =>
+    buildEmployee(i + 1),
+  );
 
   const html = renderToStaticMarkup(
     React.createElement(
@@ -419,8 +704,8 @@ test("Admin Dashboard Team Work & Call Accountability: Initially displays max 5-
             inactiveEmployeesCount: 0,
           },
         },
-      })
-    )
+      }),
+    ),
   );
 
   // Extract rendered employee rows in tbody
@@ -429,23 +714,45 @@ test("Admin Dashboard Team Work & Call Accountability: Initially displays max 5-
   const rowMatches = tbodyMatch![1].match(/<tr\b/g) || [];
   assert.ok(
     rowMatches.length >= 1 && rowMatches.length <= 6,
-    `Must initially render max 5-6 employees (rendered ${rowMatches.length})`
+    `Must initially render max 5-6 employees (rendered ${rowMatches.length})`,
   );
-  assert.strictEqual(rowMatches.length, 5, "Initial display limits to 5 employees per page");
+  assert.strictEqual(
+    rowMatches.length,
+    5,
+    "Initial display limits to 5 employees per page",
+  );
 
   // Top 5 ranked employees appear; employee 6+ does not appear on page 1
   for (let i = 1; i <= 5; i++) {
-    assert.ok(html.includes(`Agent ${String(i).padStart(2, "0")}`), `Page 1 includes Agent 0${i}`);
+    assert.ok(
+      html.includes(`Agent ${String(i).padStart(2, "0")}`),
+      `Page 1 includes Agent 0${i}`,
+    );
   }
   for (let i = 6; i <= 12; i++) {
-    assert.ok(!html.includes(`Agent ${String(i).padStart(2, "0")}`), `Page 1 excludes Agent ${i}`);
+    assert.ok(
+      !html.includes(`Agent ${String(i).padStart(2, "0")}`),
+      `Page 1 excludes Agent ${i}`,
+    );
   }
 
   // Summary metrics across all 12 employees remain intact
-  assert.ok(html.includes("12 Active / 0 Idle"), "Header summary reflects all 12 employees");
-  assert.ok(html.includes("162"), "Summary KPI totalCallsLogged reflects all 12 employees");
-  assert.ok(html.includes('data-testid="team-accountability-pagination"'), "Renders pagination footer");
-  assert.ok(html.includes("12</strong> employees"), "Pagination shows total 12 employees");
+  assert.ok(
+    html.includes("12 Active / 0 Idle"),
+    "Header summary reflects all 12 employees",
+  );
+  assert.ok(
+    html.includes("162"),
+    "Summary KPI totalCallsLogged reflects all 12 employees",
+  );
+  assert.ok(
+    html.includes('data-testid="team-accountability-pagination"'),
+    "Renders pagination footer",
+  );
+  assert.ok(
+    html.includes("12</strong> employees"),
+    "Pagination shows total 12 employees",
+  );
 
   // Small list (3 employees) renders all 3 without pagination footer
   const smallHtml = renderToStaticMarkup(
@@ -459,10 +766,18 @@ test("Admin Dashboard Team Work & Call Accountability: Initially displays max 5-
           managers: [],
           summary: null,
         },
-      })
-    )
+      }),
+    ),
   );
-  const smallRows = /<tbody[^>]*>([\s\S]*?)<\/tbody>/.exec(smallHtml)![1].match(/<tr\b/g) || [];
-  assert.strictEqual(smallRows.length, 3, "When <= 5 employees exist, renders all of them");
-  assert.ok(!smallHtml.includes('data-testid="team-accountability-pagination"'), "No pagination needed for <= 5 employees");
+  const smallRows =
+    /<tbody[^>]*>([\s\S]*?)<\/tbody>/.exec(smallHtml)![1].match(/<tr\b/g) || [];
+  assert.strictEqual(
+    smallRows.length,
+    3,
+    "When <= 5 employees exist, renders all of them",
+  );
+  assert.ok(
+    !smallHtml.includes('data-testid="team-accountability-pagination"'),
+    "No pagination needed for <= 5 employees",
+  );
 });

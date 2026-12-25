@@ -19,7 +19,10 @@ import { Card } from "../../../components/ui/Card.js";
 
 export const WorkflowDiagram: React.FC = () => {
   return (
-    <Card className="mb-6 overflow-hidden border-blue-100 bg-white shadow-sm" noPadding>
+    <Card
+      className="mb-6 overflow-hidden border-blue-100 bg-white shadow-sm"
+      noPadding
+    >
       {/* Header Bar */}
       <div className="p-5 sm:px-6 bg-gradient-to-r from-blue-50/80 via-slate-50 to-white border-b border-edge flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -36,15 +39,18 @@ export const WorkflowDiagram: React.FC = () => {
               </span>
             </div>
             <p className="text-xs text-content-muted mt-0.5">
-              Structured customer engagement lifecycle from initial enquiry follow-up to final deal closure.
+              Structured customer engagement lifecycle from initial enquiry
+              follow-up to final deal closure.
             </p>
           </div>
         </div>
 
         {/* Step Sequence Indicator */}
         <div className="hidden lg:flex items-center gap-1.5 text-xs font-semibold text-content-muted bg-white px-3 py-1.5 rounded-lg border border-edge shadow-xs">
-          <span className="text-brand-primary font-bold">4-Stage Workflow:</span>
-          <span>01. Follow-up</span>
+          <span className="text-brand-primary font-bold">
+            4-Stage Workflow:
+          </span>
+          <span>Follow-up</span>
           <ArrowRight className="h-3 w-3 text-slate-300" />
           <span>02. Meeting Plan</span>
           <ArrowRight className="h-3 w-3 text-slate-300" />
@@ -57,7 +63,6 @@ export const WorkflowDiagram: React.FC = () => {
       {/* 4-Step Diagram Container */}
       <div className="p-5 sm:p-6 bg-slate-50/40">
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 items-stretch">
-          
           {/* =========================================================================
            * STEP 1: FOLLOW-UP (EXPANDED WITH ALL 6 DETAILS)
            * ========================================================================= */}
@@ -79,13 +84,13 @@ export const WorkflowDiagram: React.FC = () => {
                 </h3>
               </div>
               <p className="text-[11px] text-blue-100 mt-1 leading-snug">
-                Engage prospect, understand requirement, schedule callbacks, and log complete conversation history.
+                Engage prospect, understand requirement, schedule callbacks, and
+                log complete conversation history.
               </p>
             </div>
 
             {/* Step 1 Expanded Details (6 Items) */}
             <div className="p-4 flex-1 flex flex-col justify-between space-y-3.5 text-xs text-content-secondary">
-              
               {/* 1. Contact Method */}
               <div className="p-2.5 rounded-lg bg-blue-50/70 border border-blue-100">
                 <div className="flex items-center gap-1.5 font-bold text-blue-950 mb-1.5">
@@ -118,7 +123,9 @@ export const WorkflowDiagram: React.FC = () => {
                   <span>2. Enquiry Detail Update</span>
                 </div>
                 <p className="text-[11px] text-content-secondary leading-relaxed">
-                  Update the latest customer enquiry or requirement details (budget range, preferred configuration, property location, and specific buyer criteria).
+                  Update the latest customer enquiry or requirement details
+                  (budget range, preferred configuration, property location, and
+                  specific buyer criteria).
                 </p>
               </div>
 
@@ -129,7 +136,8 @@ export const WorkflowDiagram: React.FC = () => {
                   <span>3. Remark</span>
                 </div>
                 <p className="text-[11px] text-content-secondary leading-relaxed">
-                  Record the conversation, customer response, buyer sentiment, and next action clearly for team visibility.
+                  Record the conversation, customer response, buyer sentiment,
+                  and next action clearly for team visibility.
                 </p>
               </div>
 
@@ -140,7 +148,9 @@ export const WorkflowDiagram: React.FC = () => {
                   <span>4. Next Follow-up Date & Time</span>
                 </div>
                 <p className="text-[11px] text-content-secondary leading-relaxed">
-                  Specify exact calendar date and time when the next follow-up callback is scheduled. Automatically queues pending follow-up alerts.
+                  Specify exact calendar date and time when the next follow-up
+                  callback is scheduled. Automatically queues pending follow-up
+                  alerts.
                 </p>
               </div>
 
@@ -176,10 +186,11 @@ export const WorkflowDiagram: React.FC = () => {
                   <span>6. Follow-up History</span>
                 </div>
                 <p className="text-[11px] text-indigo-900 leading-relaxed font-medium">
-                  Every new follow-up is saved as a separate immutable record; previous remarks, timestamps, agent identities, and activities remain preserved in full.
+                  Every new follow-up is saved as a separate immutable record;
+                  previous remarks, timestamps, agent identities, and activities
+                  remain preserved in full.
                 </p>
               </div>
-
             </div>
 
             {/* Bottom Status / Next Step Hint */}
@@ -212,7 +223,8 @@ export const WorkflowDiagram: React.FC = () => {
                 </h3>
               </div>
               <p className="text-[11px] text-purple-100 mt-1 leading-snug">
-                Coordinate and conduct structured in-person or virtual consultation with qualified prospects.
+                Coordinate and conduct structured in-person or virtual
+                consultation with qualified prospects.
               </p>
             </div>
 
@@ -223,7 +235,8 @@ export const WorkflowDiagram: React.FC = () => {
                   1. Meeting Scheduling & Venue
                 </div>
                 <p className="text-[11px] text-content-secondary leading-relaxed">
-                  Fix mutually agreed appointment date, time, and mode (office conference, video call, or client location).
+                  Fix mutually agreed appointment date, time, and mode (office
+                  conference, video call, or client location).
                 </p>
               </div>
 
@@ -232,7 +245,8 @@ export const WorkflowDiagram: React.FC = () => {
                   2. Project Presentation & Floor Plans
                 </div>
                 <p className="text-[11px] text-content-secondary leading-relaxed">
-                  Present tailored project brochures, unit inventory, architectural drawings, and customized pricing sheets.
+                  Present tailored project brochures, unit inventory,
+                  architectural drawings, and customized pricing sheets.
                 </p>
               </div>
 
@@ -241,7 +255,8 @@ export const WorkflowDiagram: React.FC = () => {
                   3. Financial & Budget Alignment
                 </div>
                 <p className="text-[11px] text-content-secondary leading-relaxed">
-                  Evaluate client financing options, down-payment readiness, pre-approved bank loans, and purchase timeline.
+                  Evaluate client financing options, down-payment readiness,
+                  pre-approved bank loans, and purchase timeline.
                 </p>
               </div>
 
@@ -250,7 +265,8 @@ export const WorkflowDiagram: React.FC = () => {
                   4. Meeting Minutes & Decisions
                 </div>
                 <p className="text-[11px] text-content-secondary leading-relaxed">
-                  Document key discussion highlights, client preferences, objections addressed, and agreed next milestones.
+                  Document key discussion highlights, client preferences,
+                  objections addressed, and agreed next milestones.
                 </p>
               </div>
             </div>
@@ -285,7 +301,8 @@ export const WorkflowDiagram: React.FC = () => {
                 </h3>
               </div>
               <p className="text-[11px] text-amber-100 mt-1 leading-snug">
-                Organize accompanied property inspections, sample unit walkthroughs, and locality tours.
+                Organize accompanied property inspections, sample unit
+                walkthroughs, and locality tours.
               </p>
             </div>
 
@@ -296,7 +313,8 @@ export const WorkflowDiagram: React.FC = () => {
                   1. Visit Logistics & Agent Escort
                 </div>
                 <p className="text-[11px] text-content-secondary leading-relaxed">
-                  Schedule on-site arrival, designate host sales executive, and arrange property access or cab pickup if required.
+                  Schedule on-site arrival, designate host sales executive, and
+                  arrange property access or cab pickup if required.
                 </p>
               </div>
 
@@ -305,7 +323,8 @@ export const WorkflowDiagram: React.FC = () => {
                   2. Sample Flat & Amenity Walkthrough
                 </div>
                 <p className="text-[11px] text-content-secondary leading-relaxed">
-                  Conduct comprehensive walkthrough of demo flats, clubhouses, parking allocations, and construction progress.
+                  Conduct comprehensive walkthrough of demo flats, clubhouses,
+                  parking allocations, and construction progress.
                 </p>
               </div>
 
@@ -314,7 +333,8 @@ export const WorkflowDiagram: React.FC = () => {
                   3. Locality & Infrastructure Briefing
                 </div>
                 <p className="text-[11px] text-content-secondary leading-relaxed">
-                  Highlight connectivity, nearby metro stations, schools, hospitals, commercial hubs, and future road expansion.
+                  Highlight connectivity, nearby metro stations, schools,
+                  hospitals, commercial hubs, and future road expansion.
                 </p>
               </div>
 
@@ -323,7 +343,8 @@ export const WorkflowDiagram: React.FC = () => {
                   4. Site Visit Feedback & Intent
                 </div>
                 <p className="text-[11px] text-content-secondary leading-relaxed">
-                  Log customer rating, preferred tower and floor number, spot objections, and willingness to initiate booking.
+                  Log customer rating, preferred tower and floor number, spot
+                  objections, and willingness to initiate booking.
                 </p>
               </div>
             </div>
@@ -358,7 +379,8 @@ export const WorkflowDiagram: React.FC = () => {
                 </h3>
               </div>
               <p className="text-[11px] text-emerald-100 mt-1 leading-snug">
-                Finalize commercial negotiation, secure booking deposit, execute agreements, and welcome customer.
+                Finalize commercial negotiation, secure booking deposit, execute
+                agreements, and welcome customer.
               </p>
             </div>
 
@@ -369,7 +391,8 @@ export const WorkflowDiagram: React.FC = () => {
                   1. Commercials & Discounts Approval
                 </div>
                 <p className="text-[11px] text-content-secondary leading-relaxed">
-                  Finalize all-inclusive pricing, payment installment schedule, bank discounts, and obtain management sign-off.
+                  Finalize all-inclusive pricing, payment installment schedule,
+                  bank discounts, and obtain management sign-off.
                 </p>
               </div>
 
@@ -378,7 +401,8 @@ export const WorkflowDiagram: React.FC = () => {
                   2. Token Deposit & Allotment
                 </div>
                 <p className="text-[11px] text-content-secondary leading-relaxed">
-                  Collect booking advance / token payment, generate official receipt, and lock chosen unit against duplicate reservation.
+                  Collect booking advance / token payment, generate official
+                  receipt, and lock chosen unit against duplicate reservation.
                 </p>
               </div>
 
@@ -387,7 +411,8 @@ export const WorkflowDiagram: React.FC = () => {
                   3. Agreement Execution & KYC
                 </div>
                 <p className="text-[11px] text-content-secondary leading-relaxed">
-                  Complete buyer KYC verification, prepare Builder-Buyer Agreement (BBA), and schedule formal execution/registration.
+                  Complete buyer KYC verification, prepare Builder-Buyer
+                  Agreement (BBA), and schedule formal execution/registration.
                 </p>
               </div>
 
@@ -396,7 +421,9 @@ export const WorkflowDiagram: React.FC = () => {
                   4. Post-Sales Handover
                 </div>
                 <p className="text-[11px] text-emerald-900 leading-relaxed font-medium">
-                  Enquiry status successfully marked as CLOSED (Deal Won). Handover lead to customer relationship manager for construction updates.
+                  Enquiry status successfully marked as CLOSED (Deal Won).
+                  Handover lead to customer relationship manager for
+                  construction updates.
                 </p>
               </div>
             </div>
@@ -412,7 +439,6 @@ export const WorkflowDiagram: React.FC = () => {
               </span>
             </div>
           </div>
-
         </div>
       </div>
     </Card>

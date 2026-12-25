@@ -813,7 +813,11 @@ export const LeadWorkflowPage: React.FC = () => {
                     compact
                     autoFocus
                     resetKey={`${lead.id}_min_${editing ? "edit" : "view"}`}
-                    value={detailDraft.value.trim() ? Number(detailDraft.value) : null}
+                    value={
+                      detailDraft.value.trim()
+                        ? Number(detailDraft.value)
+                        : null
+                    }
                     onChange={(rupees, meta) => {
                       const nextVal = rupees !== null ? String(rupees) : "";
                       setDetailError("");
@@ -837,7 +841,11 @@ export const LeadWorkflowPage: React.FC = () => {
                     label="Budget Max (₹)"
                     compact
                     resetKey={`${lead.id}_max_${editing ? "edit" : "view"}`}
-                    value={detailDraft.maximum.trim() ? Number(detailDraft.maximum) : null}
+                    value={
+                      detailDraft.maximum.trim()
+                        ? Number(detailDraft.maximum)
+                        : null
+                    }
                     onChange={(rupees, meta) => {
                       const nextMax = rupees !== null ? String(rupees) : "";
                       setDetailError("");
@@ -856,8 +864,12 @@ export const LeadWorkflowPage: React.FC = () => {
                     error={
                       detailDraft.maximumError ||
                       validateBudgetRange(
-                        detailDraft.value.trim() ? Number(detailDraft.value) : null,
-                        detailDraft.maximum.trim() ? Number(detailDraft.maximum) : null,
+                        detailDraft.value.trim()
+                          ? Number(detailDraft.value)
+                          : null,
+                        detailDraft.maximum.trim()
+                          ? Number(detailDraft.maximum)
+                          : null,
                       ) ||
                       undefined
                     }
@@ -1309,7 +1321,7 @@ export const LeadWorkflowPage: React.FC = () => {
                   <span className="font-bold text-slate-900">
                     {lead.rejection?.previousStage ||
                       lead.currentStage ||
-                      "01. Follow-up"}
+                      "Follow-up"}
                   </span>
                 </div>
 
@@ -1548,7 +1560,9 @@ export const LeadWorkflowPage: React.FC = () => {
                   <AutomationSourceBadge lead={lead} />
                 ) : (
                   <span className="min-w-0">
-                    {lead.source ? formatLeadSourceLabel(lead.source) : "Not provided"}
+                    {lead.source
+                      ? formatLeadSourceLabel(lead.source)
+                      : "Not provided"}
                   </span>
                 )}
               </span>,
@@ -1569,28 +1583,37 @@ export const LeadWorkflowPage: React.FC = () => {
                     {lead.automationMetadata.businessCategory}
                   </span>
                 )}
-                {resolveAutomationLocationDisplay(lead.automationMetadata).combined && (
+                {resolveAutomationLocationDisplay(lead.automationMetadata)
+                  .combined && (
                   <span className="text-slate-700">
-                    <strong className="font-semibold">Business Location:</strong>{" "}
-                    {resolveAutomationLocationDisplay(lead.automationMetadata).combined}
+                    <strong className="font-semibold">
+                      Business Location:
+                    </strong>{" "}
+                    {
+                      resolveAutomationLocationDisplay(lead.automationMetadata)
+                        .combined
+                    }
                   </span>
                 )}
                 {lead.automationMetadata.fetchedAt && (
                   <span className="text-slate-700">
                     <strong className="font-semibold">Fetched:</strong>{" "}
-                    {formatIstDateTimeDisplay(lead.automationMetadata.fetchedAt)}
+                    {formatIstDateTimeDisplay(
+                      lead.automationMetadata.fetchedAt,
+                    )}
                   </span>
                 )}
-                {lead.automationMetadata.website && /^https?:\/\//i.test(lead.automationMetadata.website) && (
-                  <a
-                    href={lead.automationMetadata.website}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-semibold text-blue-600 hover:underline"
-                  >
-                    Website
-                  </a>
-                )}
+                {lead.automationMetadata.website &&
+                  /^https?:\/\//i.test(lead.automationMetadata.website) && (
+                    <a
+                      href={lead.automationMetadata.website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-blue-600 hover:underline"
+                    >
+                      Website
+                    </a>
+                  )}
               </div>
             )}
 
