@@ -67,10 +67,10 @@ test("Admin Dashboard Page: Displays all 8 required organization-wide metrics", 
 
   // 5. Leads grouped by current workflow stage
   assert.ok(content.includes("Leads Grouped by Current Workflow Stage"), "Metric 5: Workflow stage grouping title is present");
-  assert.ok(content.includes("01. Follow-up"), "Stage 1: 01. Follow-up is present");
-  assert.ok(content.includes("02. Meeting Plan"), "Stage 2: 02. Meeting Plan is present");
-  assert.ok(content.includes("03. Site Visit Plan"), "Stage 3: 03. Site Visit Plan is present");
-  assert.ok(content.includes("04. Deal Done"), "Stage 4: 04. Deal Done is present");
+  assert.ok(content.includes("01. Follow-up") || (content.includes("Stage 1") && content.includes("Follow-up")), "Stage 1: Follow-up is present");
+  assert.ok(content.includes("02. Meeting Plan") || (content.includes("Stage 2") && content.includes("Meeting Plan")), "Stage 2: Meeting Plan is present");
+  assert.ok(content.includes("03. Site Visit Plan") || (content.includes("Stage 3") && content.includes("Site Visit Plan")), "Stage 3: Site Visit Plan is present");
+  assert.ok(content.includes("04. Deal Done") || (content.includes("Stage 4") && content.includes("Deal Done")), "Stage 4: Deal Done is present");
 
   // 6. Pending follow-up count
   assert.ok(content.includes("Pending Follow-ups"), "Metric 6: Pending Follow-ups is present");
@@ -250,18 +250,18 @@ test("Admin Dashboard Layout: Lead Qualification appears directly below Future L
   );
 
   const followUpMgrPos = adminContent.indexOf("<SalesFollowUpManager");
-  const qualificationPos = adminContent.indexOf("<LeadQualificationTable");
+  const qualificationPos = adminContent.indexOf("<LeadQualificationMatrix");
   const accountabilityPos = adminContent.indexOf("<TeamActivityAccountabilityPanel");
 
   assert.ok(followUpMgrPos !== -1, "AdminDashboardPage renders SalesFollowUpManager");
-  assert.ok(qualificationPos !== -1, "AdminDashboardPage renders LeadQualificationTable");
+  assert.ok(qualificationPos !== -1, "AdminDashboardPage renders LeadQualificationMatrix");
   assert.ok(accountabilityPos !== -1, "AdminDashboardPage renders TeamActivityAccountabilityPanel");
   assert.ok(
     followUpMgrPos < qualificationPos && qualificationPos < accountabilityPos,
     "Lead Qualification must be positioned directly below SalesFollowUpManager (Future Leads) and before TeamActivityAccountabilityPanel"
   );
   assert.strictEqual(
-    adminContent.indexOf("<LeadQualificationTable", qualificationPos + 1),
+    adminContent.indexOf("<LeadQualificationMatrix", qualificationPos + 1),
     -1,
     "LeadQualificationTable must appear only once in AdminDashboardPage"
   );

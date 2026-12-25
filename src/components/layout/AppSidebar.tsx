@@ -18,6 +18,7 @@ import {
   BarChart3,
   AlarmClock,
   ClipboardList,
+  Bot,
 } from "lucide-react";
 import { UserProfile } from "../../types/auth.types.js";
 import { enquiryService } from "../../services/enquiry.service.js";
@@ -218,6 +219,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       name: "Notifications",
       path: "/notifications",
       icon: Bell,
+      implemented: true,
+    },
+    {
+      name: "Lead Automation",
+      path: "/admin/lead-automation",
+      icon: Bot,
       implemented: true,
     },
   ];

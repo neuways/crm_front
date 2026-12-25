@@ -36,6 +36,14 @@ import { NewLeadTable } from "../sales-dashboard/components/NewLeadTable.js";
 import { QuickCallLogModal } from "../sales-dashboard/components/QuickCallLogModal.js";
 import { NewEnquiryModal } from "../sales-dashboard/components/NewEnquiryModal.js";
 import { AssignLeadModal } from "../leads/components/AssignLeadModal.js";
+import {
+  HierarchyLeadFilter,
+  type HierarchyFilterValue,
+} from "../../components/ui/HierarchyLeadFilter.js";
+import {
+  loadPageViewState,
+  savePageViewState,
+} from "../../utils/navigationHistory.js";
 import { PropertyMappingModal } from "./components/PropertyMappingModal.js";
 import { TeamActivityAccountabilityPanel } from "../reporting/components/TeamActivityAccountabilityPanel.js";
 import { PeriodSelector } from "../../components/ui/PeriodSelector.js";
@@ -178,6 +186,18 @@ export const AdminDashboardPage: React.FC = () => {
   const [projectOptions, setProjectOptions] = useState<string[]>([]);
   const [tableStageFilter, setTableStageFilter] = useState<string>("ALL");
   const [tableProjectFilter, setTableProjectFilter] = useState<string>("ALL");
+  const [hierarchyFilter, setHierarchyFilter] = useState<HierarchyFilterValue>(
+    () => {
+      const saved = loadPageViewState<{
+        hierarchyFilter?: Partial<HierarchyFilterValue>;
+      }>(currentUser?.id ?? null, "admin_dashboard_hierarchy_filter");
+      return {
+        managerId: saved?.hierarchyFilter?.managerId || "ALL",
+        teamLeaderId: saved?.hierarchyFilter?.teamLeaderId || "ALL",
+        salesAgentId: saved?.hierarchyFilter?.salesAgentId || "ALL",
+      };
+    },
+  );
   const [isExportingAdminLeads, setIsExportingAdminLeads] =
     useState<boolean>(false);
   const leadsFetchSeqRef = useRef<number>(0);
@@ -371,6 +391,18 @@ export const AdminDashboardPage: React.FC = () => {
         excludeCompletedDeals: true,
         period: selectedPeriod,
         dateField: "createdAt",
+        managerId:
+          hierarchyFilter.managerId !== "ALL"
+            ? hierarchyFilter.managerId
+            : undefined,
+        teamLeaderId:
+          hierarchyFilter.teamLeaderId !== "ALL"
+            ? hierarchyFilter.teamLeaderId
+            : undefined,
+        assignedTo:
+          hierarchyFilter.salesAgentId !== "ALL"
+            ? hierarchyFilter.salesAgentId
+            : undefined,
         currentStage: tableStageFilter !== "ALL" ? tableStageFilter : undefined,
         project: tableProjectFilter !== "ALL" ? tableProjectFilter : undefined,
         includeProjects: !hasLoadedProjectsRef.current ? true : undefined,
@@ -448,8 +480,17 @@ export const AdminDashboardPage: React.FC = () => {
     selectedPeriod,
     tableStageFilter,
     tableProjectFilter,
+    hierarchyFilter.managerId,
+    hierarchyFilter.teamLeaderId,
+    hierarchyFilter.salesAgentId,
     mergeProjectOptions,
   ]);
+
+  useEffect(() => {
+    savePageViewState(currentUser?.id ?? null, "admin_dashboard_hierarchy_filter", {
+      hierarchyFilter,
+    });
+  }, [currentUser?.id, hierarchyFilter]);
 
   useEffect(() => {
     void fetchDashboardData();
@@ -541,6 +582,18 @@ export const AdminDashboardPage: React.FC = () => {
           excludeCompletedDeals: true,
           period: selectedPeriod,
           dateField: "createdAt",
+          managerId:
+            hierarchyFilter.managerId !== "ALL"
+              ? hierarchyFilter.managerId
+              : undefined,
+          teamLeaderId:
+            hierarchyFilter.teamLeaderId !== "ALL"
+              ? hierarchyFilter.teamLeaderId
+              : undefined,
+          assignedTo:
+            hierarchyFilter.salesAgentId !== "ALL"
+              ? hierarchyFilter.salesAgentId
+              : undefined,
           currentStage: effectiveStage !== "ALL" ? effectiveStage : undefined,
           project: effectiveProject !== "ALL" ? effectiveProject : undefined,
           page: currentPage,
@@ -1206,6 +1259,16 @@ export const AdminDashboardPage: React.FC = () => {
               </button>
             </div>
 
+            <HierarchyLeadFilter
+              role="ADMIN"
+              value={hierarchyFilter}
+              onChange={(next) => {
+                setHierarchyFilter(next);
+                setLeadsPage(1);
+              }}
+              testIdPrefix="admin-hierarchy-filter"
+            />
+
             <NewLeadTable
               title="New Leads"
               leads={adminNewLeads}
@@ -1236,6 +1299,11 @@ export const AdminDashboardPage: React.FC = () => {
               onResetServerFilters={() => {
                 setTableStageFilter("ALL");
                 setTableProjectFilter("ALL");
+                setHierarchyFilter({
+                  managerId: "ALL",
+                  teamLeaderId: "ALL",
+                  salesAgentId: "ALL",
+                });
                 setLeadsPage(1);
               }}
               onExport={handleExportAdminNewLeads}

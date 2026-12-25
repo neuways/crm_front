@@ -112,6 +112,7 @@ export class AuthService {
       statusCode: outcome.statusCode,
       error: outcome.error,
       message: outcome.message,
+      ...(outcome.retryAfterSeconds ? { retryAfterSeconds: outcome.retryAfterSeconds } : {}),
     };
   }
 

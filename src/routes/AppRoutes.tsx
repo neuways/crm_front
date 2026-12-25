@@ -33,6 +33,7 @@ const PersonalRemindersPage = lazyNamed(() => import('../features/reminders/Pers
 const DuplicateDataPage = lazyNamed(() => import('../features/duplicate-data/DuplicateDataPage.js'), 'DuplicateDataPage');
 const BulkUploadPage = lazyNamed(() => import('../features/bulk-upload/BulkUploadPage.js'), 'BulkUploadPage');
 const DailyWorkReportPage = lazyNamed(() => import('../features/daily-work-report/DailyWorkReportPage.js'), 'DailyWorkReportPage');
+const LeadAutomationPage = lazyNamed(() => import('../features/lead-automation/LeadAutomationPage.js'), 'LeadAutomationPage');
 
 const RouteFallback: React.FC = () => (
   <div className="min-h-[45vh] flex items-center justify-center p-6">
@@ -267,6 +268,14 @@ export const AppRoutes: React.FC = () => {
           element={
             <ProtectedRoute allowedRoles={['ADMIN']}>
               <DailyWorkReportPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="admin/lead-automation"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <LeadAutomationPage />
             </ProtectedRoute>
           }
         />

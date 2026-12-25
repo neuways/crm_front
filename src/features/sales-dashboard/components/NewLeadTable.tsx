@@ -31,6 +31,7 @@ import { enquiryService } from "../../../services/enquiry.service.js";
 import { isLeadAssignmentLockedForSupervisor } from "../../../utils/leadAssignment.js";
 import { LeadHierarchyDisplay } from "../../../components/ui/LeadHierarchyDisplay.js";
 import { LeadMobileContactActions } from "../../../components/ui/LeadMobileContactActions.js";
+import { AutomationSourceBadge } from "../../../components/ui/AutomationSourceBadge.js";
 import {
   FOLLOW_UP_OUTCOME_META,
   JOURNEY_STAGE_FILTER_OPTIONS,
@@ -822,6 +823,7 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                               DNC
                             </span>
                           )}
+                          <AutomationSourceBadge lead={lead} />
                         </div>
                         <LeadMobileContactActions
                           displayMobile={lead.mobile}
@@ -1088,12 +1090,13 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-content-muted">
+                            <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-content-muted flex-wrap">
                               {lead.projectName && (
                                 <span className="font-medium text-slate-600">
                                   {lead.projectName}
                                 </span>
                               )}
+                              <AutomationSourceBadge lead={lead} />
                               {lead.assignedTo ? (
                                 <LeadHierarchyDisplay
                                   lead={lead}

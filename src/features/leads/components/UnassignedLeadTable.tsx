@@ -44,6 +44,8 @@ export interface UnassignedLeadTableProps {
   onBulkAssignClick: (selectedLeads: IEnquiry[]) => void;
   onFollowUpClick?: (lead: IEnquiry) => void;
   onLogCallClick?: (lead: IEnquiry) => void;
+  selectedIds?: Set<string>;
+  onSelectedIdsChange?: (next: Set<string>) => void;
   serverPagination?: UnassignedLeadServerPagination;
 }
 
@@ -56,11 +58,19 @@ export const UnassignedLeadTable: React.FC<UnassignedLeadTableProps> = ({
   onBulkAssignClick,
   onFollowUpClick,
   onLogCallClick,
+  selectedIds,
+  onSelectedIdsChange,
   serverPagination,
 }) => {
   const [localSearchTerm, setLocalSearchTerm] = useState<string>('');
   const [localSelectedReason, setLocalSelectedReason] = useState<string>('ALL');
-  const [selectedLeadIds, setSelectedLeadIds] = useState<Set<string>>(new Set());
+  const [localSelectedLeadIds, setLocalSelectedLeadIds] = useState<Set<string>>(new Set());
+  const selectedLeadIds = selectedIds ?? localSelectedLeadIds;
+  const setSelectedLeadIds = (next: Set<string> | ((prev: Set<string>) => Set<string>)) => {
+    const resolved = typeof next === 'function' ? next(selectedLeadIds) : next;
+    if (onSelectedIdsChange) onSelectedIdsChange(resolved);
+    else setLocalSelectedLeadIds(resolved);
+  };
   const [currentPage, setCurrentPage] = useState<number>(1);
   const pageSize = serverPagination ? serverPagination.limit : 15;
 
@@ -121,8 +131,10 @@ export const UnassignedLeadTable: React.FC<UnassignedLeadTableProps> = ({
   }, [filteredLeads, activePage, pageSize, serverPagination]);
 
   useEffect(() => {
-    setSelectedLeadIds(new Set());
-  }, [leads]);
+    if (!onSelectedIdsChange) {
+      setLocalSelectedLeadIds(new Set());
+    }
+  }, [leads, onSelectedIdsChange]);
 
   const handlePageChange = (nextPage: number) => {
     const clamped = Math.max(1, Math.min(totalPages, nextPage));
@@ -301,11 +313,11 @@ export const UnassignedLeadTable: React.FC<UnassignedLeadTableProps> = ({
               <Inbox className="w-6 h-6 stroke-[1.5]" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-sm font-bold text-content-primary">No Unassigned Leads</h3>
+              <h3 className="text-sm font-bold text-content-primary">No manual unassigned leads found.</h3>
               <p className="text-xs text-content-muted max-w-sm">
                 {searchTerm || selectedReason !== 'ALL'
-                  ? 'No unassigned leads match your current search and filter criteria.'
-                  : 'All leads are currently assigned to sales agents or teams.'}
+                  ? 'No manual unassigned leads match your current search and filter criteria.'
+                  : 'All manual leads are currently assigned to sales agents or teams.'}
               </p>
             </div>
           </div>

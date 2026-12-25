@@ -20,6 +20,23 @@ export const AUTO_CURRENT_TIMESTAMP_OUTCOMES = new Set<FollowUpOutcome>([
   'SWITCHED_OFF',
 ]);
 
+export const AUTO_RETRY_DELAY_MINUTES = 60;
+
+export function getAutoRetryFollowUpParts(
+  now: Date = new Date(),
+  delayMinutes: number = AUTO_RETRY_DELAY_MINUTES,
+): { dateKey: string; time24: string; utcDate: Date } {
+  const safeBase =
+    now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const utcDate = new Date(safeBase.getTime() + delayMinutes * 60_000);
+  const parts = getIstNowParts(utcDate);
+  return {
+    dateKey: parts.dateKey,
+    time24: parts.time24,
+    utcDate,
+  };
+}
+
 export const CLOSURE_CURRENT_TIMESTAMP_OUTCOMES = new Set<FollowUpOutcome>([
   'NOT_INTERESTED',
   'JUNK',

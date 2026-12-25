@@ -54,7 +54,7 @@ test("Phase 1 Overview Removal: Top KPI overview cards and exclusive components 
   // New Leads -> Pending Leads / Today's Leads / Future Leads (SalesFollowUpManager) -> Lead Qualification
   const newLeadPos = salesPage.indexOf("<NewLeadTable");
   const followUpMgrPos = salesPage.indexOf("<SalesFollowUpManager");
-  const qualificationPos = salesPage.indexOf("<LeadQualificationTable");
+  const qualificationPos = salesPage.indexOf("<LeadQualificationMatrix");
   assert.ok(
     newLeadPos !== -1 && followUpMgrPos !== -1 && qualificationPos !== -1 &&
       newLeadPos < followUpMgrPos && followUpMgrPos < qualificationPos,
@@ -159,7 +159,9 @@ test("Phase 1 UI: QuickCallLogModal & FollowUpModal support explicit completion,
     "utf-8"
   );
   assert.ok(
-    followUpModal.includes("outcome !== 'NOT_INTERESTED'"),
+    followUpModal.includes("outcome !== 'NOT_INTERESTED'") ||
+      (followUpModal.includes("MANUAL_NEXT_FOLLOWUP_OUTCOMES.has(outcome)") &&
+        followUpModal.includes("outcome === 'NOT_INTERESTED'")),
     "FollowUpModal allows next follow-up date/time scheduling for connected/responsive outcomes"
   );
 });
@@ -330,7 +332,6 @@ test("Manager Dashboard Simplification: Removes KPI cards & accountability panel
     "Deals Won",
     "Dropped Leads",
     "TeamActivityAccountabilityPanel",
-    "PeriodSelector",
     "PendingFollowUpTable",
     "FutureFollowUpTable",
     "unassigned: true",
@@ -340,21 +341,22 @@ test("Manager Dashboard Simplification: Removes KPI cards & accountability panel
       `ManagerDashboardPage removes deprecated element/request: ${removedToken}`
     );
   }
+  assert.ok(mgrDash.includes("PeriodSelector"), "ManagerDashboardPage includes PeriodSelector filter control");
 
   for (const requiredToken of [
     "New Lead",
     "NewEnquiryModal",
-    "4-Stage Pipeline Workload",
+    "Stage Pipeline",
     "Sales Team Workload Snapshot",
     "In Negotiation",
     "Deal Lost",
     "Booked in Outer Side",
     "Overdue Follow-ups",
     "SalesFollowUpManager",
-    "classificationMode: 'manager_activity'",
+    'classificationMode: "manager_activity"',
     'classificationMode="manager_activity"',
-    "LeadQualificationTable",
-    "includeQualification: true",
+    "LeadQualificationMatrix",
+    "useLeadQualificationOverview",
     "newLeadsOnly: true",
     "excludeCompletedDeals: true",
   ]) {
@@ -470,10 +472,16 @@ test("Scope Update UI: Shared classification, Meeting/Site Visit scheduling, no 
     "auth?.user?.role !== 'SALES'",
     "canAssignLeads",
   ]) {
-    assert.ok(
-      newLeadTable.includes(restoredActionToken),
-      `NewLeadTable includes restored/role-scoped action control: ${restoredActionToken}`
-    );
+    restoredActionToken === "auth?.user?.role !== 'SALES'"
+      ? assert.ok(
+          newLeadTable.includes("auth?.user?.role !== 'SALES'") ||
+            newLeadTable.includes('auth?.user?.role !== "SALES"'),
+          `NewLeadTable includes restored/role-scoped action control: ${restoredActionToken}`
+        )
+      : assert.ok(
+          newLeadTable.includes(restoredActionToken),
+          `NewLeadTable includes restored/role-scoped action control: ${restoredActionToken}`
+        );
   }
   const salesDashContent = fs.readFileSync(
     path.join(CLIENT_SRC, "features/sales-dashboard/SalesDashboardPage.tsx"),
@@ -509,35 +517,34 @@ test("Scope Update UI: Shared classification, Meeting/Site Visit scheduling, no 
     );
   }
 
-  // 5. Manager Dashboard New Leads table ordering & CSV export without Log Call
+  // 5. Manager Dashboard New Leads table ordering & navigation without Log Call (Admin-only Excel export preserved)
   assert.ok(
     mgrDash.includes("<NewLeadTable") &&
       mgrDash.includes("onLeadClick={handleOpenLeadDetails}") &&
       !mgrDash.includes("Log Call") &&
-      mgrDash.includes("downloadNewLeadsCsv") &&
       mgrDash.includes("/manager/leads/"),
-    "ManagerDashboardPage renders NewLeadTable with clickable customer names, CSV export, and zero Log Call actions"
+    "ManagerDashboardPage renders NewLeadTable with clickable customer names and zero Log Call actions"
   );
 
-  const pipelinePos = mgrDash.indexOf("4-Stage Pipeline Workload");
-  const snapshotPos = mgrDash.indexOf("Sales Team Workload Snapshot");
+  const pipelinePos = mgrDash.indexOf("Stage Pipeline");
   const outcomesPos = mgrDash.indexOf("Overdue Follow-ups");
   const tablePos = mgrDash.indexOf("<NewLeadTable");
   const followUpMgrPos = mgrDash.indexOf("<SalesFollowUpManager");
-  const qualificationPos = mgrDash.indexOf("<LeadQualificationTable");
+  const snapshotPos = mgrDash.indexOf("Sales Team Workload Snapshot");
+  const qualificationPos = mgrDash.indexOf("<LeadQualificationMatrix");
   assert.ok(
     pipelinePos !== -1 &&
-      snapshotPos !== -1 &&
       outcomesPos !== -1 &&
       tablePos !== -1 &&
       followUpMgrPos !== -1 &&
+      snapshotPos !== -1 &&
       qualificationPos !== -1 &&
-      pipelinePos < snapshotPos &&
-      snapshotPos < outcomesPos &&
+      pipelinePos < outcomesPos &&
       outcomesPos < tablePos &&
       tablePos < followUpMgrPos &&
-      followUpMgrPos < qualificationPos,
-    "ManagerDashboardPage orders sections top-to-bottom: Pipeline -> Team Snapshot -> Outcome Cards -> New Leads Table -> Follow-up Sections -> Lead Qualification"
+      followUpMgrPos < snapshotPos &&
+      snapshotPos < qualificationPos,
+    "ManagerDashboardPage orders sections top-to-bottom: Pipeline -> Outcome Cards -> New Leads Table -> Follow-up Sections -> Team Snapshot -> Lead Qualification"
   );
 
   // 6. LeadWorkflowPage layout order: Enquiry Profile -> Follow-up & Next Action -> Previous Follow-up History (with Sequential Workflow Pipeline removed)

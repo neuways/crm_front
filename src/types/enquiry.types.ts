@@ -4,6 +4,7 @@
  */
 
 export const DATA_CALLING_LEAD_SOURCE = "DATA_CALLING" as const;
+export const SERPAPI_LEAD_SOURCE = "SerpApi" as const;
 export const DEFAULT_LEAD_SOURCE = "Website Enquiry" as const;
 
 export const LEAD_SOURCE_OPTIONS = [
@@ -15,6 +16,7 @@ export const LEAD_SOURCE_OPTIONS = [
   { value: "Digital Campaign", label: "Digital Ad Campaign" },
   { value: "Social Media", label: "Social Media" },
   { value: DATA_CALLING_LEAD_SOURCE, label: "Data Calling" },
+  { value: SERPAPI_LEAD_SOURCE, label: "SerpApi" },
 ] as const;
 
 export const KNOWN_LEAD_SOURCE_VALUES = [
@@ -26,6 +28,7 @@ export const KNOWN_LEAD_SOURCE_VALUES = [
   "Digital Campaign",
   "Social Media",
   DATA_CALLING_LEAD_SOURCE,
+  SERPAPI_LEAD_SOURCE,
 ] as const;
 
 export type KnownLeadSource = (typeof KNOWN_LEAD_SOURCE_VALUES)[number];
@@ -40,7 +43,121 @@ export const LEAD_SOURCE_LABELS: Record<KnownLeadSource, string> = {
   "Digital Campaign": "Digital Ad Campaign",
   "Social Media": "Social Media",
   DATA_CALLING: "Data Calling",
+  SerpApi: "SerpApi",
 };
+
+export type LeadOrigin = "MANUAL" | "AUTOMATION";
+
+export interface EnquiryAutomationMetadata {
+  provider: string;
+  searchEngine: "Google Maps" | "Google Search" | string;
+  externalRecordId?: string;
+  automationProspectId?: string;
+  automationRunId?: string;
+  businessName?: string;
+  businessLocality?: string;
+  requestedLocation?: string;
+  googlePlaceId?: string;
+  importedAt?: string;
+  prospectType?: string;
+  leadType?: string;
+  sourceSubtype?: string;
+  propertyType?: string;
+  requirementType?: string;
+  originalSourceUrl?: string;
+  sourceDomain?: string;
+  evidenceExcerpt?: string;
+  publishedDate?: string;
+  verificationStatus?: string;
+  email?: string;
+  placeId?: string;
+  dataId?: string;
+  cid?: string;
+  businessCategory?: string;
+  businessAddress?: string;
+  city?: string;
+  state?: string;
+  website?: string;
+  googleMapsUrl?: string;
+  rating?: number;
+  reviewCount?: number;
+  searchKeyword?: string;
+  searchLocation?: string;
+  originalPhone?: string;
+  fetchedAt?: string;
+  runId?: string;
+  prospectId?: string;
+}
+
+const AUTOMATION_PROVIDER_LABELS: Record<string, string> = {
+  serpapi: "SerpApi",
+  outscraper: "Outscraper",
+  apify: "Apify",
+};
+
+export function formatAutomationProviderLabel(provider?: string | null): string {
+  if (!provider || typeof provider !== "string") return "Automation";
+  const key = provider.trim().toLowerCase();
+  if (!key) return "Automation";
+  return AUTOMATION_PROVIDER_LABELS[key] || provider.trim();
+}
+
+export function isAutomationEnquiry(
+  lead?: Partial<IEnquiry> | { leadOrigin?: string; source?: string; automationMetadata?: EnquiryAutomationMetadata } | null,
+): boolean {
+  if (!lead) return false;
+  if (lead.leadOrigin === "AUTOMATION") return true;
+  if (lead.automationMetadata?.provider || lead.automationMetadata?.prospectId || lead.automationMetadata?.automationProspectId) {
+    return true;
+  }
+  if (typeof lead.source === "string" && /^(serpapi|outscraper|apify)$/i.test(lead.source.trim())) {
+    return true;
+  }
+  if (
+    typeof (lead as Partial<IEnquiry>).unassignedReason === "string" &&
+    /^lead automation/i.test((lead as Partial<IEnquiry>).unassignedReason!.trim())
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function formatLeadSourceBadgeText(
+  lead?: Partial<IEnquiry> | { leadOrigin?: string; source?: string; automationMetadata?: EnquiryAutomationMetadata } | null,
+): string {
+  if (!lead) return "";
+  const meta = lead.automationMetadata;
+  if (isAutomationEnquiry(lead)) {
+    const providerLabel = meta?.provider
+      ? formatAutomationProviderLabel(meta.provider)
+      : formatLeadSourceLabel(lead.source) || "Automation";
+    const engine = typeof meta?.searchEngine === "string" ? meta.searchEngine.trim() : "";
+    return engine ? `${providerLabel} · ${engine}` : providerLabel;
+  }
+  return lead.source ? formatLeadSourceLabel(lead.source) : "";
+}
+
+export function resolveAutomationLocationDisplay(
+  meta?: EnquiryAutomationMetadata | null,
+): { city: string; locality: string; combined: string } {
+  if (!meta) return { city: "", locality: "", combined: "" };
+  const city = (meta.city || "").trim();
+  let locality = (meta.businessLocality || "").trim();
+  if (!locality) {
+    const rawLoc = (meta.requestedLocation || meta.searchLocation || "").trim();
+    if (rawLoc.includes(",")) {
+      locality = rawLoc.split(",")[0].trim();
+    } else if (rawLoc && city && rawLoc.toLowerCase() !== city.toLowerCase()) {
+      locality = rawLoc;
+    }
+  }
+  if (locality && city && locality.toLowerCase() === city.toLowerCase()) {
+    locality = "";
+  }
+  const combined =
+    locality && city ? `${locality}, ${city}` : city || locality || (meta.businessAddress || "").trim();
+  return { city, locality, combined };
+}
 
 /**
  * Formats stored lead source values (e.g. DATA_CALLING -> "Data Calling")
@@ -314,6 +431,8 @@ export interface IEnquiry {
   description?: string;
   remark?: string;
   source?: LeadSource;
+  leadOrigin?: LeadOrigin;
+  automationMetadata?: EnquiryAutomationMetadata;
   preferredContactMethod?: PreferredContactMethod;
   preferredContactTiming?: string;
   status: EnquiryStatus;
@@ -394,6 +513,8 @@ export interface CreateEnquiryInput {
   description?: string;
   remark?: string;
   source?: LeadSource;
+  leadOrigin?: LeadOrigin;
+  automationMetadata?: EnquiryAutomationMetadata;
   preferredContactMethod?: PreferredContactMethod;
   preferredContactTiming?: string;
   assignedToId?: string | null;
@@ -683,6 +804,7 @@ export interface PaginationMeta {
 export interface ApiResponse<T> {
   success: boolean;
   statusCode?: number;
+  retryAfterSeconds?: number;
   message?: string;
   data?: T;
   error?: string;

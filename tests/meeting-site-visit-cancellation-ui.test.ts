@@ -36,7 +36,11 @@ test('REQ-31 Client Types: ICancellationHistoryItem and Plan interfaces', () => 
   assert.ok(content.includes('cancellationHistory?: ICancellationHistoryItem[];'), 'Plan includes cancellationHistory array');
 
   // WorkflowStepInput
-  assert.ok(content.includes("action?: 'SAVE' | 'CANCEL' | 'RESCHEDULE';"), 'WorkflowStepInput includes action union');
+  assert.ok(
+    content.includes("action?: 'SAVE' | 'CANCEL' | 'RESCHEDULE';") ||
+      content.includes('action?: "SAVE" | "CANCEL" | "RESCHEDULE";'),
+    'WorkflowStepInput includes action union'
+  );
 });
 
 test('REQ-31 Client Service: enquiryService cancellation methods', () => {

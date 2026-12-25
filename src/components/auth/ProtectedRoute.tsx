@@ -20,6 +20,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     isInitializing,
     isLoading,
     sessionError,
+    retryAfterSeconds = 0,
     retrySessionVerification,
   } = useAuth();
   const location = useLocation();
@@ -52,17 +53,22 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
             </h2>
             <p className="text-xs text-content-muted leading-relaxed">
               {sessionError}
+              {retryAfterSeconds > 0 ? ` Retry available in ${retryAfterSeconds}s.` : ''}
             </p>
           </div>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
             <button
               type="button"
+              disabled={retryAfterSeconds > 0}
               onClick={() => {
+                if (retryAfterSeconds > 0) return;
                 void retrySessionVerification?.();
               }}
-              className="min-h-[40px] w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 border border-transparent text-xs font-semibold rounded-lg shadow-sm text-white bg-brand-primary hover:bg-brand-secondary focus:outline-none cursor-pointer"
+              className="min-h-[40px] w-full sm:w-auto inline-flex items-center justify-center px-4 py-2 border border-transparent text-xs font-semibold rounded-lg shadow-sm text-white bg-brand-primary hover:bg-brand-secondary disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none cursor-pointer"
             >
-              Retry Verification
+              {retryAfterSeconds > 0
+                ? `Retry Verification (${retryAfterSeconds}s)`
+                : 'Retry Verification'}
             </button>
             <Link
               to="/login"

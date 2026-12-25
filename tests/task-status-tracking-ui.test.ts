@@ -26,7 +26,10 @@ test('REQ-22 Client Types: TaskStatus and TaskStatusCounts definitions', () => {
 
   const content = fs.readFileSync(typesPath, 'utf-8');
   assert.ok(content.includes('export type TaskStatus'), 'Exports TaskStatus union');
-  assert.ok(content.includes("'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'RESCHEDULED'"), 'Includes all 5 required statuses');
+  assert.ok(
+    /export type TaskStatus\s*=\s*(?:\|\s*)?['"]PENDING['"]\s*\|\s*['"]IN_PROGRESS['"]\s*\|\s*['"]COMPLETED['"]\s*\|\s*['"]CANCELLED['"]\s*\|\s*['"]RESCHEDULED['"]/.test(content),
+    'Includes all 5 required statuses'
+  );
   assert.ok(content.includes('export interface TaskStatusCounts'), 'Exports TaskStatusCounts interface');
   assert.ok(content.includes('export interface IFollowUpTaskClient'), 'Exports IFollowUpTaskClient interface');
   assert.ok(content.includes('export interface UpdateTaskStatusPayload'), 'Exports UpdateTaskStatusPayload interface');

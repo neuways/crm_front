@@ -20,7 +20,8 @@ import { Button } from "../../components/ui/Button.js";
 import { BackButton } from "../../components/ui/BackButton.js";
 import { formatBudgetRangeINR } from "../../utils/budgetFormatter.js";
 import { enquiryService } from "../../services/enquiry.service.js";
-import { IEnquiry, IDealDone, formatLeadSourceLabel } from "../../types/enquiry.types.js";
+import { IEnquiry, IDealDone, formatLeadSourceLabel, isAutomationEnquiry } from "../../types/enquiry.types.js";
+import { AutomationSourceBadge } from "../../components/ui/AutomationSourceBadge.js";
 import { resolveLeadHierarchyDisplay } from "../../utils/leadHierarchy.js";
 import { formatIstDateTimeDisplay } from "../../utils/followUpValidation.js";
 
@@ -388,9 +389,13 @@ export const CompletedDealDetailPage: React.FC = () => {
             <span className="text-content-muted block text-[11px] font-semibold mb-0.5">
               Enquiry Source
             </span>
-            <span className="font-semibold text-content-primary flex items-center gap-1">
+            <span className="font-semibold text-content-primary flex items-center gap-1.5 flex-wrap">
               <Tag className="w-3.5 h-3.5 text-content-muted" />
-              {deal.source ? formatLeadSourceLabel(deal.source) : "Direct Walk-in / Website"}
+              {isAutomationEnquiry(deal) ? (
+                <AutomationSourceBadge lead={deal} />
+              ) : (
+                deal.source ? formatLeadSourceLabel(deal.source) : "Direct Walk-in / Website"
+              )}
             </span>
           </div>
 

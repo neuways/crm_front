@@ -32,10 +32,17 @@ import {
   DashboardDatePeriod,
 } from "../types/enquiry.types.js";
 
+export interface UnassignedOriginCounts {
+  total: number;
+  manual: number;
+  automation: number;
+}
+
 export interface GetEnquiriesResponseData {
   enquiries: IEnquiry[];
   pagination: PaginationMeta;
   availableProjects?: string[];
+  unassignedCounts?: UnassignedOriginCounts;
 }
 
 export const DAILY_WORK_REPORT_SYNC_STORAGE_KEY = "nueways:daily-work-report-sync";
@@ -135,11 +142,23 @@ export class EnquiryService {
     assignedTo?: string;
     excludeAssignedTo?: string;
     managerId?: string;
+    teamLeaderId?: string;
     project?: string;
     includeProjects?: boolean;
     compact?: "dropdown";
+    leadOrigin?: "MANUAL" | "AUTOMATION" | "ALL";
+    automationProvider?: string;
+    automationSearchEngine?: string;
+    automationCategory?: string;
+    automationLocation?: string;
+    automationVerificationStatus?: string;
+    fetchedDateFrom?: string;
+    fetchedDateTo?: string;
+    importedDateFrom?: string;
+    importedDateTo?: string;
     sortBy?: "updatedAt" | "createdAt" | "lastFollowUpAt" | "importRowNumber";
     sortOrder?: "asc" | "desc";
+    sortMode?: "MIXED" | "LATEST" | "OLDEST" | "CATEGORY" | "LOCATION";
     period?: DashboardDatePeriod;
     dateField?: "createdAt" | "updatedAt" | "nextFollowUpDate";
     startDate?: string;
@@ -204,6 +223,9 @@ export class EnquiryService {
     if (params?.managerId && params.managerId !== "ALL") {
       searchParams.set("managerId", params.managerId);
     }
+    if (params?.teamLeaderId && params.teamLeaderId !== "ALL") {
+      searchParams.set("teamLeaderId", params.teamLeaderId);
+    }
     if (params?.project && params.project !== "ALL") {
       searchParams.set("project", params.project);
     }
@@ -213,11 +235,44 @@ export class EnquiryService {
     if (params?.compact) {
       searchParams.set("compact", params.compact);
     }
+    if (params?.leadOrigin && params.leadOrigin !== "ALL") {
+      searchParams.set("leadOrigin", params.leadOrigin);
+    }
+    if (params?.automationProvider && params.automationProvider !== "ALL") {
+      searchParams.set("automationProvider", params.automationProvider);
+    }
+    if (params?.automationSearchEngine && params.automationSearchEngine !== "ALL") {
+      searchParams.set("automationSearchEngine", params.automationSearchEngine);
+    }
+    if (params?.automationCategory && params.automationCategory !== "ALL") {
+      searchParams.set("automationCategory", params.automationCategory);
+    }
+    if (params?.automationLocation && params.automationLocation !== "ALL") {
+      searchParams.set("automationLocation", params.automationLocation);
+    }
+    if (params?.automationVerificationStatus && params.automationVerificationStatus !== "ALL") {
+      searchParams.set("automationVerificationStatus", params.automationVerificationStatus);
+    }
+    if (params?.fetchedDateFrom) {
+      searchParams.set("fetchedDateFrom", params.fetchedDateFrom);
+    }
+    if (params?.fetchedDateTo) {
+      searchParams.set("fetchedDateTo", params.fetchedDateTo);
+    }
+    if (params?.importedDateFrom) {
+      searchParams.set("importedDateFrom", params.importedDateFrom);
+    }
+    if (params?.importedDateTo) {
+      searchParams.set("importedDateTo", params.importedDateTo);
+    }
     if (params?.sortBy) {
       searchParams.set("sortBy", params.sortBy);
     }
     if (params?.sortOrder) {
       searchParams.set("sortOrder", params.sortOrder);
+    }
+    if (params?.sortMode) {
+      searchParams.set("sortMode", params.sortMode);
     }
     if (params?.period) {
       searchParams.set("period", params.period);
@@ -234,6 +289,34 @@ export class EnquiryService {
 
     const query = searchParams.toString() ? `?${searchParams.toString()}` : "";
     return api.get<GetEnquiriesResponseData>(`/enquiries${query}`);
+  }
+
+  /**
+   * Fetches role-scoped Managers, Team Leaders, and Sales Agents from the authoritative
+   * employee directory for dashboard hierarchy filtering (includes employees with zero leads).
+   */
+  async getHierarchyFilterOptions(): Promise<
+    ApiResponse<{
+      rootRole: "ADMIN" | "MANAGER" | "TEAM_LEADER";
+      rootId: string;
+      managers: Array<{ id: string; name: string; role: "MANAGER" }>;
+      teamLeaders: Array<{
+        id: string;
+        name: string;
+        role: "TEAM_LEADER";
+        managerId: string | null;
+      }>;
+      salesAgents: Array<{
+        id: string;
+        name: string;
+        role: "SALES";
+        managerId: string | null;
+        teamLeaderId: string | null;
+        topManagerId: string | null;
+      }>;
+    }>
+  > {
+    return api.get("/enquiries/hierarchy-filter-options");
   }
 
   /**
@@ -1345,6 +1428,112 @@ export class EnquiryService {
     URL.revokeObjectURL(url);
 
     return { exportedCount, filename };
+  }
+
+  /**
+   * ADMIN-only export for Unassigned Leads (All, Manual, Automation, Filtered, or Selected).
+   * Uses POST /api/v1/enquiries/export/unassigned so large cross-page selections are safe.
+   */
+  async exportUnassignedLeadsExcel(payload: {
+    scope: "ALL" | "MANUAL" | "AUTOMATION" | "FILTERED" | "SELECTED";
+    selectedIds?: string[];
+    filters?: {
+      origin?: "MANUAL" | "AUTOMATION";
+      search?: string;
+      unassignedReason?: string;
+      sortBy?: "createdAt" | "updatedAt";
+      sortOrder?: "asc" | "desc";
+      dateField?: "createdAt" | "updatedAt";
+      startDate?: string;
+      endDate?: string;
+      automationCategory?: string;
+      automationLocation?: string;
+      automationProvider?: string;
+      automationSearchEngine?: string;
+      automationVerificationStatus?: string;
+      fetchedDateFrom?: string;
+      fetchedDateTo?: string;
+      importedDateFrom?: string;
+      importedDateTo?: string;
+    };
+  }): Promise<{
+    empty: boolean;
+    exportedCount: number;
+    manualCount: number;
+    automationCount: number;
+    filename: string;
+    message?: string;
+  }> {
+    const response = await api.authorizedFetch("/enquiries/export/unassigned", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
+
+    if (!response.ok) {
+      let msg = "Failed to export unassigned leads to Excel. Please try again.";
+      try {
+        const errBody = await response.json();
+        if (errBody?.message) msg = errBody.message;
+      } catch {
+        if (response.status === 403) msg = "Only Administrators can export unassigned leads.";
+        else if (response.status === 401) msg = "Your session has expired. Please sign in again.";
+      }
+      throw new Error(msg);
+    }
+
+    if (contentType.includes("application/json")) {
+      const json = (await response.json()) as {
+        empty?: boolean;
+        exportedCount?: number;
+        message?: string;
+      };
+      if (json.empty || json.exportedCount === 0) {
+        return {
+          empty: true,
+          exportedCount: 0,
+          manualCount: 0,
+          automationCount: 0,
+          filename: "",
+          message: json.message || "There are no unassigned leads available for export.",
+        };
+      }
+      throw new Error(json.message || "Unexpected response while exporting unassigned leads.");
+    }
+
+    const blob = await response.blob();
+    if (!blob || blob.size === 0) {
+      throw new Error("Received an empty Excel file from the server.");
+    }
+
+    const exportedCount = Number(response.headers.get("X-Export-Count")) || 0;
+    const manualCount = Number(response.headers.get("X-Export-Manual-Count")) || 0;
+    const automationCount = Number(response.headers.get("X-Export-Automation-Count")) || 0;
+    const disposition = response.headers.get("Content-Disposition") || "";
+    const filenameMatch = /filename="?([^";]+)"?/i.exec(disposition);
+    const headerFilename = response.headers.get("X-Export-Filename") || "";
+    const filename =
+      (filenameMatch?.[1] || headerFilename || "").trim() ||
+      `Neuways_${payload.scope === "ALL" ? "All" : payload.scope}_Unassigned_Leads.xlsx`;
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+
+    return {
+      empty: false,
+      exportedCount,
+      manualCount,
+      automationCount,
+      filename,
+    };
   }
 }
 

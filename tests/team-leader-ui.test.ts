@@ -27,7 +27,7 @@ test('Types: UserRole and User payloads include TEAM_LEADER and hierarchy fields
   const userTypes = readSrc('types/user.types.ts');
   const enquiryTypes = readSrc('types/enquiry.types.ts');
 
-  assert.ok(authTypes.includes("'TEAM_LEADER'"), 'auth.types.ts defines TEAM_LEADER');
+  assert.ok(authTypes.includes("'TEAM_LEADER'") || authTypes.includes('"TEAM_LEADER"'), 'auth.types.ts defines TEAM_LEADER');
   assert.ok(userTypes.includes("'TEAM_LEADER'"), 'user.types.ts defines TEAM_LEADER');
   assert.ok(enquiryTypes.includes('teamLeaders?: EligibleAgentSummary[]'), 'GetTeamRosterResponse exposes teamLeaders');
   assert.ok(enquiryTypes.includes('managerRole?: string | null'), 'EligibleAgentSummary exposes managerRole');
@@ -106,7 +106,9 @@ test('Team Leader Non-Reassignment & Hierarchy Controls: UI prevents TL reassign
     'ManagerDashboardPage supports both TEAM_LEADER and MANAGER views cleanly'
   );
   assert.ok(
-    newLeadTable.includes("auth?.user?.role === 'TEAM_LEADER'") && newLeadTable.includes('isLeadAssignableForViewer'),
+    (newLeadTable.includes("auth?.user?.role === 'TEAM_LEADER'") ||
+      newLeadTable.includes('auth?.user?.role === "TEAM_LEADER"')) &&
+      newLeadTable.includes('isLeadAssignableForViewer'),
     'NewLeadTable hides assign action from TEAM_LEADER on already-assigned leads'
   );
   assert.ok(

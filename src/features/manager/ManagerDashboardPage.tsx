@@ -40,6 +40,14 @@ import { WorkloadRecordsDrilldown } from "./components/WorkloadRecordsDrilldown.
 import { NewEnquiryModal } from "../sales-dashboard/components/NewEnquiryModal.js";
 import { QuickCallLogModal } from "../sales-dashboard/components/QuickCallLogModal.js";
 import { AssignLeadModal } from "../leads/components/AssignLeadModal.js";
+import {
+  HierarchyLeadFilter,
+  type HierarchyFilterValue,
+} from "../../components/ui/HierarchyLeadFilter.js";
+import {
+  loadPageViewState,
+  savePageViewState,
+} from "../../utils/navigationHistory.js";
 import { mapEnquiryToNewLeadItem } from "../sales-dashboard/hooks/useSalesDashboard.js";
 import { NewLeadItem, DashboardPeriod } from "../sales-dashboard/types/dashboard.types.js";
 import { PeriodSelector } from "../../components/ui/PeriodSelector.js";
@@ -204,6 +212,23 @@ export const ManagerDashboardPage: React.FC = () => {
   const [projectOptions, setProjectOptions] = useState<string[]>([]);
   const [tableStageFilter, setTableStageFilter] = useState<string>("ALL");
   const [tableProjectFilter, setTableProjectFilter] = useState<string>("ALL");
+  const hierarchyStateKey = isTeamLeader
+    ? "tl_dashboard_hierarchy_filter"
+    : "manager_dashboard_hierarchy_filter";
+  const [hierarchyFilter, setHierarchyFilter] = useState<HierarchyFilterValue>(
+    () => {
+      const saved = loadPageViewState<{
+        hierarchyFilter?: Partial<HierarchyFilterValue>;
+      }>(currentUser?.id ?? null, hierarchyStateKey);
+      return {
+        managerId: "ALL",
+        teamLeaderId: isTeamLeader
+          ? "ALL"
+          : saved?.hierarchyFilter?.teamLeaderId || "ALL",
+        salesAgentId: saved?.hierarchyFilter?.salesAgentId || "ALL",
+      };
+    },
+  );
   const leadsFetchSeqRef = useRef<number>(0);
   const hasLoadedProjectsRef = useRef<boolean>(false);
 
@@ -387,6 +412,14 @@ export const ManagerDashboardPage: React.FC = () => {
           excludeCompletedDeals: true,
           period: selectedPeriod,
           dateField: "createdAt",
+          teamLeaderId:
+            !isTeamLeader && hierarchyFilter.teamLeaderId !== "ALL"
+              ? hierarchyFilter.teamLeaderId
+              : undefined,
+          assignedTo:
+            hierarchyFilter.salesAgentId !== "ALL"
+              ? hierarchyFilter.salesAgentId
+              : undefined,
           currentStage:
             tableStageFilter !== "ALL" ? tableStageFilter : undefined,
           project:
@@ -473,9 +506,18 @@ export const ManagerDashboardPage: React.FC = () => {
       selectedPeriod,
       tableStageFilter,
       tableProjectFilter,
+      isTeamLeader,
+      hierarchyFilter.teamLeaderId,
+      hierarchyFilter.salesAgentId,
       mergeProjectOptions,
     ],
   );
+
+  useEffect(() => {
+    savePageViewState(currentUser?.id ?? null, hierarchyStateKey, {
+      hierarchyFilter,
+    });
+  }, [currentUser?.id, hierarchyStateKey, hierarchyFilter]);
 
   useEffect(() => {
     fetchManagerData();
@@ -958,6 +1000,18 @@ export const ManagerDashboardPage: React.FC = () => {
             {/* -------------------------------------------------------------
              * Dedicated Team New Leads Table (Above Pending Leads)
              * ------------------------------------------------------------- */}
+            <HierarchyLeadFilter
+              role={isTeamLeader ? "TEAM_LEADER" : "MANAGER"}
+              value={hierarchyFilter}
+              onChange={(next) => {
+                setHierarchyFilter(next);
+                setLeadsPage(1);
+              }}
+              testIdPrefix={
+                isTeamLeader ? "tl-hierarchy-filter" : "manager-hierarchy-filter"
+              }
+            />
+
             <NewLeadTable
               title="New Leads"
               leads={managerNewLeads}
@@ -986,6 +1040,11 @@ export const ManagerDashboardPage: React.FC = () => {
               onResetServerFilters={() => {
                 setTableStageFilter("ALL");
                 setTableProjectFilter("ALL");
+                setHierarchyFilter({
+                  managerId: "ALL",
+                  teamLeaderId: "ALL",
+                  salesAgentId: "ALL",
+                });
                 setLeadsPage(1);
               }}
               serverPagination={{

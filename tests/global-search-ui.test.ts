@@ -46,8 +46,9 @@ test('Global Search UI: AppHeader integrates GlobalSearchBar and removes placeho
 
   // Must preserve desktop container styling and dimension
   assert.ok(
-    headerContent.includes('flex-1 max-w-md hidden sm:block'),
-    'Preserves desktop container max-w-md hidden sm:block'
+    headerContent.includes('flex-1 max-w-md hidden lg:block') ||
+      headerContent.includes('flex-1 max-w-md hidden sm:block'),
+    'Preserves responsive desktop search container in AppHeader'
   );
 });
 
@@ -102,7 +103,7 @@ test('Global Search UI: enquiryService defines searchLeads API method with param
   );
   const content = fs.readFileSync(servicePath, 'utf-8');
   assert.ok(
-    content.includes('searchLeads(query: string'),
+    /async\s+searchLeads\(\s*query:\s*string/.test(content),
     'enquiryService defines searchLeads method'
   );
   assert.ok(

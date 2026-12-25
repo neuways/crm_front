@@ -88,5 +88,5 @@ test('ManagerPendingFollowUpsPage: Removes 5 KPI summary cards and starts direct
       routes.includes('<ManagerPendingFollowUpsPage />'),
     'AppRoutes routes manager/follow-ups/pending to ManagerPendingFollowUpsPage'
   );
-  assert.ok(sharedPending.includes("user?.role === 'MANAGER'"), 'PendingFollowUpsPage cleanly delegates Manager role while keeping Sales intact');
+  assert.ok(sharedPending.includes("user?.role === 'MANAGER'") || sharedPending.includes('user?.role === "MANAGER"'), 'PendingFollowUpsPage cleanly delegates Manager role while keeping Sales intact');
 });

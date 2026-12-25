@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import {
   FOLLOW_UP_ALERT_COPY,
   formatIstDateTimeDisplay,
+  getAutoRetryFollowUpParts,
   getIstNowParts,
   validateDealCompletionDateTimeClient,
   validateManualNextFollowUp,
@@ -177,5 +178,48 @@ test("Authorized views display Deal Completion timestamp in IST and respect hier
   assert.ok(
     drilldown.includes("!row.isAccessRestricted && row.dealCompletionAt"),
     "Team Performance drilldown gates Deal Completion Time on !isAccessRestricted",
+  );
+});
+
+test("Auto +1h retry helper supports IST 24/7 midnight, month, and year rollovers and UI shows read-only fields + exact message", () => {
+  // Normal daytime: 2026-12-24 14:30 IST (09:00Z) -> 2026-12-24 15:30 IST
+  const day = getAutoRetryFollowUpParts(new Date("2026-12-24T09:00:00.000Z"));
+  assert.strictEqual(day.dateKey, "2026-12-24");
+  assert.strictEqual(day.time24, "15:30");
+
+  // Midnight rollover: 2026-12-24 23:30 IST (18:00Z) -> 2026-12-25 00:30 IST
+  const midnight = getAutoRetryFollowUpParts(new Date("2026-12-24T18:00:00.000Z"));
+  assert.strictEqual(midnight.dateKey, "2026-12-25");
+  assert.strictEqual(midnight.time24, "00:30");
+
+  // Month & Year rollover: 2026-12-31 23:30 IST (18:00Z) -> 2027-01-01 00:30 IST
+  const yearRoll = getAutoRetryFollowUpParts(new Date("2026-12-31T18:00:00.000Z"));
+  assert.strictEqual(yearRoll.dateKey, "2027-01-01");
+  assert.strictEqual(yearRoll.time24, "00:30");
+
+  const formSrc = fs.readFileSync(
+    path.join(CLIENT_SRC, "features/sales-dashboard/components/FollowUpUpdateForm.tsx"),
+    "utf-8",
+  );
+  assert.ok(
+    formSrc.includes("Next follow-up will be automatically scheduled 1 hour after submission."),
+    "FollowUpUpdateForm renders exact +1 hour auto-schedule message",
+  );
+  assert.ok(
+    formSrc.includes("readOnly={isAutoCurrentOutcome}"),
+    "FollowUpUpdateForm makes auto-calculated date and time fields read-only",
+  );
+
+  const modalSrc = fs.readFileSync(
+    path.join(CLIENT_SRC, "features/sales-dashboard/components/FollowUpModal.tsx"),
+    "utf-8",
+  );
+  assert.ok(
+    modalSrc.includes("Next follow-up will be automatically scheduled 1 hour after submission."),
+    "FollowUpModal renders exact +1 hour auto-schedule message",
+  );
+  assert.ok(
+    modalSrc.includes("readOnly={isModalAutoRetry}"),
+    "FollowUpModal makes auto-calculated date and time fields read-only",
   );
 });

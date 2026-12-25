@@ -77,11 +77,50 @@ const isAbortError = (err: unknown): boolean => {
   );
 };
 
+export const RATE_LIMIT_FRIENDLY_MESSAGE =
+  "Too many requests. Please wait before trying again.";
+const DEFAULT_RATE_LIMIT_COOLDOWN_SEC = 15;
+const MAX_RATE_LIMIT_COOLDOWN_SEC = 120;
+
+export const parseRetryAfterSeconds = (
+  headers?: Headers | null,
+  bodyRetryAfterSeconds?: unknown,
+): number | undefined => {
+  if (
+    typeof bodyRetryAfterSeconds === "number" &&
+    Number.isFinite(bodyRetryAfterSeconds) &&
+    bodyRetryAfterSeconds > 0
+  ) {
+    return Math.min(3600, Math.max(1, Math.ceil(bodyRetryAfterSeconds)));
+  }
+
+  const rawHeader = headers?.get?.("Retry-After") || headers?.get?.("retry-after");
+  if (!rawHeader) return undefined;
+  const trimmed = rawHeader.trim();
+  if (!trimmed) return undefined;
+
+  if (/^\d+$/.test(trimmed)) {
+    const secs = parseInt(trimmed, 10);
+    return Number.isFinite(secs) && secs > 0
+      ? Math.min(3600, Math.max(1, secs))
+      : undefined;
+  }
+
+  const dateMs = Date.parse(trimmed);
+  if (Number.isFinite(dateMs)) {
+    const diffSec = Math.ceil((dateMs - Date.now()) / 1000);
+    return diffSec > 0 ? Math.min(3600, diffSec) : 1;
+  }
+  return undefined;
+};
+
 interface AuthSyncMessage {
-  type: "TOKEN_REFRESHED" | "LOGOUT" | "LOGIN";
+  type: "TOKEN_REFRESHED" | "LOGOUT" | "LOGIN" | "RATE_LIMIT_COOLDOWN";
   token?: string | null;
   user?: UserProfile | null;
   refreshedAt?: number;
+  cooldownKey?: string;
+  cooldownUntilMs?: number;
   senderId?: string;
 }
 
@@ -93,6 +132,7 @@ type RefreshOutcome =
       statusCode: number;
       error: string;
       message: string;
+      retryAfterSeconds?: number;
     };
 
 interface ParsedResponseBody {
@@ -157,6 +197,8 @@ class ApiClient {
   private inMemoryToken: string | null = null;
   private inflightGets = new Map<string, Promise<ApiResponse<unknown>>>();
   private shortCache = new Map<string, CacheEntry<unknown>>();
+  private rateLimitCooldownUntil = new Map<string, number>();
+  private rateLimitHitCounts = new Map<string, number>();
   private refreshPromise: Promise<RefreshOutcome> | null = null;
   private lastRefreshTimestamp = 0;
   private lastRefreshedFromBroadcastAt = 0;
@@ -200,6 +242,15 @@ class ApiClient {
           this.inflightGets.clear();
           this.shortCache.clear();
           this.onRemoteLogoutHandler?.();
+        } else if (
+          msg.type === "RATE_LIMIT_COOLDOWN" &&
+          msg.cooldownKey &&
+          typeof msg.cooldownUntilMs === "number"
+        ) {
+          const existingUntil = this.rateLimitCooldownUntil.get(msg.cooldownKey) || 0;
+          if (msg.cooldownUntilMs > existingUntil) {
+            this.rateLimitCooldownUntil.set(msg.cooldownKey, msg.cooldownUntilMs);
+          }
         }
       };
     } catch {
@@ -227,6 +278,57 @@ class ApiClient {
   clearReadCache(): void {
     this.shortCache.clear();
     this.inflightGets.clear();
+  }
+
+  private normalizeCooldownKey(endpoint: string): string {
+    const clean = endpoint.split("?")[0];
+    if (clean.includes("/auth/me")) return "/auth/me";
+    if (clean.includes("/auth/refresh")) return "/auth/refresh";
+    if (clean.includes("/auth/login")) return "/auth/login";
+    return clean;
+  }
+
+  getRateLimitCooldownSeconds(endpoint: string): number {
+    const key = this.normalizeCooldownKey(endpoint);
+    const until = this.rateLimitCooldownUntil.get(key) || 0;
+    const remainingMs = until - Date.now();
+    if (remainingMs <= 0) {
+      if (until > 0) {
+        this.rateLimitCooldownUntil.delete(key);
+      }
+      return 0;
+    }
+    return Math.max(1, Math.ceil(remainingMs / 1000));
+  }
+
+  private recordRateLimitCooldown(
+    endpoint: string,
+    explicitRetryAfterSec?: number,
+  ): number {
+    const key = this.normalizeCooldownKey(endpoint);
+    const prevHits = this.rateLimitHitCounts.get(key) || 0;
+    const waitSec =
+      explicitRetryAfterSec !== undefined
+        ? explicitRetryAfterSec
+        : Math.min(
+            MAX_RATE_LIMIT_COOLDOWN_SEC,
+            DEFAULT_RATE_LIMIT_COOLDOWN_SEC * Math.pow(2, Math.min(3, prevHits)),
+          );
+    this.rateLimitHitCounts.set(key, prevHits + 1);
+    const untilMs = Date.now() + waitSec * 1000;
+    this.rateLimitCooldownUntil.set(key, untilMs);
+    this.postAuthSync({
+      type: "RATE_LIMIT_COOLDOWN",
+      cooldownKey: key,
+      cooldownUntilMs: untilMs,
+    });
+    return waitSec;
+  }
+
+  private clearRateLimitCooldown(endpoint: string): void {
+    const key = this.normalizeCooldownKey(endpoint);
+    this.rateLimitCooldownUntil.delete(key);
+    this.rateLimitHitCounts.delete(key);
   }
 
   setToken(token: string | null): void {
@@ -334,6 +436,17 @@ class ApiClient {
           return { status: "refreshed", token: this.inMemoryToken };
         }
 
+        const refreshCooldownSec = this.getRateLimitCooldownSeconds("/auth/refresh");
+        if (refreshCooldownSec > 0) {
+          return {
+            status: "transient_error",
+            statusCode: 429,
+            error: "TooManyRequests",
+            message: RATE_LIMIT_FRIENDLY_MESSAGE,
+            retryAfterSeconds: refreshCooldownSec,
+          };
+        }
+
         const bounded = createBoundedAbortSignal(timeoutMs);
         try {
           const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
@@ -354,6 +467,21 @@ class ApiClient {
           if (!response.ok) {
             if (response.status === 401) {
               return { status: "unauthorized" };
+            }
+
+            if (response.status === 429) {
+              const headerRetrySec = parseRetryAfterSeconds(
+                response.headers,
+                body.retryAfterSeconds,
+              );
+              const waitSec = this.recordRateLimitCooldown("/auth/refresh", headerRetrySec);
+              return {
+                status: "transient_error",
+                statusCode: 429,
+                error: "TooManyRequests",
+                message: RATE_LIMIT_FRIENDLY_MESSAGE,
+                retryAfterSeconds: waitSec,
+              };
             }
 
             if (
@@ -380,6 +508,8 @@ class ApiClient {
                 `Refresh failed with HTTP status ${response.status}`,
             };
           }
+
+          this.clearRateLimitCooldown("/auth/refresh");
 
           const payloadData = body.data as
             | { token?: string; user?: UserProfile }
@@ -491,26 +621,38 @@ class ApiClient {
     status: number,
     data: ParsedResponseBody,
     defaultNotFound?: string,
+    retryAfterSeconds?: number,
   ): ApiResponse<T> {
+    const rawMsg = typeof data?.message === "string" ? data.message.trim() : "";
+    const resolvedMessage =
+      status === 429
+        ? !rawMsg || /^request failed with http status 429$/i.test(rawMsg)
+          ? RATE_LIMIT_FRIENDLY_MESSAGE
+          : rawMsg
+        : rawMsg || `Request failed with HTTP status ${status}`;
+
     return {
       success: false,
       statusCode: status,
+      ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
       error:
-        data?.error ||
-        (status === 400
-          ? "BadRequest"
-          : status === 401
-            ? "Unauthorized"
-            : status === 403
-              ? "Forbidden"
-              : status === 404 && defaultNotFound
-                ? defaultNotFound
-                : status === 409
-                  ? "Conflict"
-                  : status === 503
-                    ? "DatabaseUnavailable"
-                    : "HTTP Error"),
-      message: data?.message || `Request failed with HTTP status ${status}`,
+        status === 429
+          ? "TooManyRequests"
+          : data?.error ||
+            (status === 400
+              ? "BadRequest"
+              : status === 401
+                ? "Unauthorized"
+                : status === 403
+                  ? "Forbidden"
+                  : status === 404 && defaultNotFound
+                    ? defaultNotFound
+                    : status === 409
+                      ? "Conflict"
+                      : status === 503
+                        ? "DatabaseUnavailable"
+                        : "HTTP Error"),
+      message: resolvedMessage,
       data: data?.data as T | undefined,
       isDuplicate: Boolean(data?.isDuplicate),
       duplicateType: data?.duplicateType,
@@ -567,6 +709,16 @@ class ApiClient {
       signal?: AbortSignal;
     },
   ): Promise<ApiResponse<T>> {
+    const activeCooldownSec = this.getRateLimitCooldownSeconds(endpoint);
+    if (activeCooldownSec > 0) {
+      return this.buildErrorResponse<T>(
+        429,
+        { error: "TooManyRequests", message: RATE_LIMIT_FRIENDLY_MESSAGE },
+        options?.notFoundLabel,
+        activeCooldownSec,
+      );
+    }
+
     await this.ensureFreshTokenIfExpiring(endpoint);
     const tokenSnapshot = this.inMemoryToken;
     const defaultTimeout = endpoint.includes("/auth/")
@@ -593,6 +745,20 @@ class ApiClient {
       }
 
       if (!response.ok) {
+        if (response.status === 429) {
+          const parsedRetrySec = parseRetryAfterSeconds(
+            response.headers,
+            data?.retryAfterSeconds,
+          );
+          const waitSec = this.recordRateLimitCooldown(endpoint, parsedRetrySec);
+          return this.buildErrorResponse<T>(
+            429,
+            data,
+            options?.notFoundLabel,
+            waitSec,
+          );
+        }
+
         if (response.status === 401 && !isAuthBypassEndpoint(endpoint)) {
           if (!options?.hasRetried && !endpoint.includes("/auth/me")) {
             const refreshOutcome =
@@ -609,6 +775,9 @@ class ApiClient {
               return {
                 success: false,
                 statusCode: refreshOutcome.statusCode,
+                ...(refreshOutcome.retryAfterSeconds !== undefined
+                  ? { retryAfterSeconds: refreshOutcome.retryAfterSeconds }
+                  : {}),
                 error: refreshOutcome.error,
                 message: refreshOutcome.message,
               };
@@ -641,6 +810,7 @@ class ApiClient {
         );
       }
 
+      this.clearRateLimitCooldown(endpoint);
       this.dispatchWindowEvent("nueways:network-online", { endpoint });
 
       return {
@@ -686,20 +856,34 @@ class ApiClient {
    */
   async authorizedFetch(
     endpoint: string,
-    hasRetried = false,
+    initOrRetried?: RequestInit | boolean,
+    hasRetriedArg = false,
   ): Promise<Response> {
+    const isLegacyBool = typeof initOrRetried === "boolean";
+    const init: RequestInit | undefined = isLegacyBool ? undefined : initOrRetried;
+    const hasRetried = isLegacyBool ? initOrRetried : hasRetriedArg;
+    const method = init?.method || "GET";
+    const hasJsonBody = Boolean(init?.body);
     await this.ensureFreshTokenIfExpiring(endpoint);
     const tokenSnapshot = this.inMemoryToken;
+    const baseHeaders = this.getHeaders(hasJsonBody);
+    const mergedHeaders: Record<string, string> = {
+      ...baseHeaders,
+      ...(init?.headers && !(init.headers instanceof Headers) && !Array.isArray(init.headers)
+        ? (init.headers as Record<string, string>)
+        : {}),
+    };
     const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-      method: "GET",
-      headers: this.getHeaders(false),
+      ...init,
+      method,
+      headers: mergedHeaders,
       credentials: "include",
     });
 
     if (response.status === 401 && !hasRetried) {
       const outcome = await this.refreshSessionSingleFlight(tokenSnapshot);
       if (outcome.status === "refreshed") {
-        return this.authorizedFetch(endpoint, true);
+        return this.authorizedFetch(endpoint, init, true);
       }
       if (outcome.status === "unauthorized") {
         this.onUnauthorizedHandler?.();

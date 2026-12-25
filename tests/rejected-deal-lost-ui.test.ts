@@ -12,7 +12,10 @@ test('REQ-36 UI: enquiry.types.ts exports ClosureType, reasons, and DealLost int
   assert.ok(fs.existsSync(typesPath), 'enquiry.types.ts must exist');
 
   const content = fs.readFileSync(typesPath, 'utf-8');
-  assert.ok(content.includes("export type ClosureType = 'REJECTED' | 'DEAL_LOST'"), 'Defines ClosureType union');
+  assert.ok(
+    /export type ClosureType\s*=\s*(?:\|\s*)?['"]REJECTED['"]\s*\|\s*['"]DEAL_LOST['"]/.test(content),
+    'Defines ClosureType union'
+  );
   assert.ok(content.includes('export const REJECTED_REASONS'), 'Exports REJECTED_REASONS array');
   assert.ok(content.includes('export const DEAL_LOST_REASONS'), 'Exports DEAL_LOST_REASONS array');
   assert.ok(content.includes('export interface DealLostInput'), 'Exports DealLostInput interface');
@@ -60,7 +63,10 @@ test('REQ-36 UI: LeadWorkflowPage implements separate Rejected and Deal Lost act
   assert.ok(!content.includes('Mark Deal as Lost'), 'Sequential Step 4 Mark Deal as Lost button is removed while header Mark as Deal Lost action remains');
 
   // Distinct Closed Card Banners
-  assert.ok(content.includes('closureType === \'DEAL_LOST\''), 'Renders dedicated styling for DEAL_LOST leads');
+  assert.ok(
+    content.includes("closureType === 'DEAL_LOST'") || content.includes('closureType === "DEAL_LOST"'),
+    'Renders dedicated styling for DEAL_LOST leads'
+  );
   assert.ok(content.includes('DEAL LOST'), 'Displays DEAL LOST badge for lost deals');
   assert.ok(content.includes('REJECTED'), 'Displays REJECTED badge for rejected leads');
 });

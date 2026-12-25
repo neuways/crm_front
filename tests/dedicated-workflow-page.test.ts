@@ -67,7 +67,7 @@ test("Enquiry Display: Complete original enquiry fields rendered from backend re
 
   // Required enquiry fields:
   assert.ok(content.includes("lead.name"), "Renders prospect customer name");
-  assert.ok(content.includes("lead.mobile"), "Renders unmasked primary mobile number for authorized view");
+  assert.ok(content.includes("lead.mobile") || content.includes("lead?.mobile"), "Renders unmasked primary mobile number for authorized view");
   assert.ok(content.includes("lead.email"), "Renders email address");
   assert.ok(content.includes("lead.preferredContactMethod"), "Renders customer preferred contact method");
   assert.ok(content.includes("lead.preferredContactTiming"), "Renders preferred contact timing");

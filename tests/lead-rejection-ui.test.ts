@@ -84,7 +84,8 @@ test("Lead Rejection UI: LeadWorkflowPage implements Mark Rejected / Lost action
 
   // Closed/Rejected guard in inline Follow-up & Next Action section
   assert.ok(
-    content.includes("isRejectedLead || lead.status === 'CLOSED'") &&
+    (content.includes("isRejectedLead || lead.status === 'CLOSED'") ||
+      content.includes('isRejectedLead || lead.status === "CLOSED"')) &&
       content.includes("New follow-up updates are disabled."),
     "Disables new follow-up updates when lead is closed or rejected"
   );
@@ -124,7 +125,7 @@ test("Lead Rejection UI: LeadsPage persists Rejected / Lost tab count on initial
     content.indexOf("// Synchronize on reconnection")
   );
   assert.ok(
-    mountEffectSection.includes("fetchRejectedLeads()"),
+    mountEffectSection.includes("fetchRejectedLeads("),
     "Mount useEffect immediately calls fetchRejectedLeads() on page load"
   );
   assert.ok(
@@ -170,7 +171,7 @@ test("Lead Rejection UI: LeadsPage persists Rejected / Lost tab count on initial
     content.indexOf("const isGlobalLoading =")
   );
   assert.ok(
-    refreshAllSection.includes("fetchRejectedLeads()"),
+    refreshAllSection.includes("fetchRejectedLeads("),
     "handleRefreshAll re-fetches rejected leads and count"
   );
 

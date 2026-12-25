@@ -479,3 +479,56 @@ test('Session Verification Resilience: AuthContext & ProtectedRoute eliminate 15
   assert.ok(protectedRouteSrc.includes('Retry Verification'), 'ProtectedRoute renders Retry Verification button on temporary failure');
   assert.ok(mainSrc.includes("addEventListener('load'") && mainSrc.includes('setTimeout(registerSw, 0)'), 'Service worker registration is deferred until load/idle');
 });
+
+test('HTTP 429 Handling: Respects Retry-After, suppresses repeated network calls during cooldown, never fires 401 logout, and exposes friendly message + countdown', async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCalls = 0;
+  let unauthorizedCount = 0;
+
+  api.setUnauthorizedHandler(() => {
+    unauthorizedCount += 1;
+  });
+
+  globalThis.fetch = async (): Promise<Response> => {
+    fetchCalls += 1;
+    return new Response('<html><body>429 Too Many Requests</body></html>', {
+      status: 429,
+      headers: {
+        'Content-Type': 'text/html',
+        'Retry-After': '25',
+      },
+    });
+  };
+
+  try {
+    const first = await authService.getMe();
+    assert.strictEqual(first.success, false, '429 fails cleanly');
+    assert.strictEqual(first.statusCode, 429, 'Preserves statusCode 429');
+    assert.strictEqual(first.retryAfterSeconds, 25, 'Parses Retry-After seconds from response header');
+    assert.strictEqual(
+      first.message,
+      'Too many requests. Please wait before trying again.',
+      'Replaces technical HTTP 429 status text with user-friendly message',
+    );
+    assert.strictEqual(unauthorizedCount, 0, 'Does not treat HTTP 429 as HTTP 401 logout');
+
+    // Immediate repeated call during active cooldown must NOT hammer network fetch
+    const second = await authService.getMe();
+    assert.strictEqual(second.statusCode, 429);
+    assert.strictEqual(fetchCalls, 1, 'Suppresses duplicate /auth/me network call during active 429 cooldown');
+    assert.ok((second.retryAfterSeconds ?? 0) >= 1, 'Reports remaining cooldown seconds');
+
+    const __filename = fileURLToPath(import.meta.url);
+    const __dirname = path.dirname(__filename);
+    const authContextSrc = fs.readFileSync(path.join(__dirname, '../src/context/AuthContext.tsx'), 'utf-8');
+    const loginPageSrc = fs.readFileSync(path.join(__dirname, '../src/features/auth/LoginPage.tsx'), 'utf-8');
+    const protectedRouteSrc = fs.readFileSync(path.join(__dirname, '../src/components/auth/ProtectedRoute.tsx'), 'utf-8');
+
+    assert.ok(authContextSrc.includes('refreshed.statusCode === 429'), 'AuthContext stops retry loop immediately on /auth/refresh 429');
+    assert.ok(loginPageSrc.includes('disabled={retryAfterSeconds > 0'), 'LoginPage disables repeated Retry clicks during cooldown');
+    assert.ok(protectedRouteSrc.includes('disabled={retryAfterSeconds > 0}'), 'ProtectedRoute disables Retry Verification during cooldown');
+  } finally {
+    globalThis.fetch = originalFetch;
+    api.setUnauthorizedHandler(() => {});
+  }
+});

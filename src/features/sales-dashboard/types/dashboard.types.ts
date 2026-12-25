@@ -1,5 +1,7 @@
 import {
   FollowUpOutcome,
+  EnquiryAutomationMetadata,
+  LeadOrigin,
   IDealDone,
   IJourneyMilestoneRecord,
   IMeetingPlan,
@@ -72,6 +74,8 @@ export interface NewLeadItem {
   siteVisitPlan?: ISiteVisitPlan;
   projectName?: string;
   source?: string;
+  leadOrigin?: LeadOrigin;
+  automationMetadata?: EnquiryAutomationMetadata;
   preferredContactMethod?: PreferredContactMethod;
   isDoNotContact?: boolean;
 }

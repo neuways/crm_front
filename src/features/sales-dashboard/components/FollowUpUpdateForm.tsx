@@ -37,6 +37,7 @@ import {
 } from '../../../utils/followUpOutcome.js';
 import {
   AUTO_CURRENT_TIMESTAMP_OUTCOMES,
+  getAutoRetryFollowUpParts,
   MANUAL_NEXT_FOLLOWUP_OUTCOMES,
   formatIstDateTimeDisplay,
   getIstNowParts,
@@ -292,6 +293,11 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
       setOutcome(resolvedOutcome);
       setNotes('');
       setDurationSeconds(undefined);
+      if (isAutoCurrentOutcome) {
+        const retry = getAutoRetryFollowUpParts();
+        setNextFollowUpDate(retry.dateKey);
+        setNextFollowUpTime(retry.time24);
+      }
       const preNextDate = formatDateInputIso(initialNextFollowUpDate);
       const preNextTime = formatTimeInput24(initialNextFollowUpTime, '');
       const hasValidFutureInitialNext =
@@ -416,6 +422,18 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
   const showAdvanceToggle =
     outcome === 'MEETING_SCHEDULED' && (!lead.currentStage || lead.currentStage === 'FOLLOW_UP');
 
+  useEffect(() => {
+    if (!isAutoCurrentOutcome) return;
+    const syncAutoRetryFields = () => {
+      const retry = getAutoRetryFollowUpParts();
+      setNextFollowUpDate(retry.dateKey);
+      setNextFollowUpTime(retry.time24);
+    };
+    syncAutoRetryFields();
+    const timerId = setInterval(syncAutoRetryFields, 15_000);
+    return () => clearInterval(timerId);
+  }, [isAutoCurrentOutcome]);
+
   const handleOutcomeSelect = (code: FollowUpOutcome) => {
     if (disabled || isSubmitting || stageState.isDealDoneCompleted || stageState.lockedOutcomes.has(code)) {
       return;
@@ -424,7 +442,13 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
     hasUserInteractedRef.current = true;
     setOutcome(code);
     setMarkCompleted(!(code === 'NO_ANSWER' || code === 'SWITCHED_OFF'));
-    if (isChangingOutcome) {
+    if (AUTO_CURRENT_TIMESTAMP_OUTCOMES.has(code)) {
+      const retry = getAutoRetryFollowUpParts();
+      setNextFollowUpDate(retry.dateKey);
+      setNextFollowUpTime(retry.time24);
+      setDealCompletionDate('');
+      setDealCompletionTime('');
+    } else if (isChangingOutcome) {
       // Never reuse stale date/time values from an earlier outcome
       setNextFollowUpDate('');
       setNextFollowUpTime('');
@@ -760,6 +784,11 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
 
       setNotes('');
       setDurationSeconds(undefined);
+      if (isAutoCurrentOutcome) {
+        const retry = getAutoRetryFollowUpParts();
+        setNextFollowUpDate(retry.dateKey);
+        setNextFollowUpTime(retry.time24);
+      }
 
       if (typeof window !== 'undefined') {
         window.dispatchEvent(
@@ -1399,7 +1428,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
             </p>
           </div>
 
-          {/* 4. Conditional Next Follow-up Date & Time / Auto Server Timestamp Notice */}
+          {/* 4. Conditional Next Follow-up Date & Time / Auto +1 Hour Retry Notice */}
           {isAutoCurrentOutcome && (
             <div
               data-testid="auto-current-timestamp-notice"
@@ -1407,34 +1436,41 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
             >
               <div className="flex items-center gap-1.5 text-xs font-bold text-blue-950">
                 <Clock className="w-3.5 h-3.5 text-brand-primary shrink-0" />
-                <span>Automatic Follow-up Timestamp (IST)</span>
+                <span>Automatic +1 Hour Retry Follow-up (IST)</span>
               </div>
               <p className="text-[11px] text-blue-900 leading-relaxed">
-                Exact current server date &amp; time in IST (around{' '}
-                <strong>{formatIstDateTimeDisplay(new Date())}</strong>) will be recorded automatically when you submit this update. No manual date/time selection or overdue reminder will be created.
+                Next follow-up will be automatically scheduled 1 hour after submission.
               </p>
             </div>
           )}
 
           {!isTerminalOutcome &&
-            !isAutoCurrentOutcome &&
             !isMeetingPlannedOutcome &&
             !isSiteVisitPlannedOutcome && (
               <div
                 className={`p-3 rounded-lg border space-y-2 ${
-                  isCallbackRequired || isManualNextFollowUpRequired
-                    ? 'bg-amber-50/70 border-amber-300'
-                    : 'bg-surface-subtle/50 border-edge'
+                  isAutoCurrentOutcome
+                    ? 'bg-blue-50/40 border-blue-200'
+                    : isCallbackRequired || isManualNextFollowUpRequired
+                      ? 'bg-amber-50/70 border-amber-300'
+                      : 'bg-surface-subtle/50 border-edge'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-content-primary">
                   <span className="flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-brand-primary shrink-0" />
                     <span>
-                      Next Follow-up Date &amp; Time <span className="text-red-500">*</span>
+                      Next Follow-up Date &amp; Time{' '}
+                      {isAutoCurrentOutcome ? (
+                        <span className="ml-1 inline-flex items-center px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-semibold">
+                          Auto (+1 hr, Read-only)
+                        </span>
+                      ) : (
+                        <span className="text-red-500">*</span>
+                      )}
                     </span>
                   </span>
-                  {(nextFollowUpDate || nextFollowUpTime) && (
+                  {!isAutoCurrentOutcome && (nextFollowUpDate || nextFollowUpTime) && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1453,7 +1489,7 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                       htmlFor="quick-next-followup-date"
                       className="block text-[11px] font-semibold text-content-secondary mb-1"
                     >
-                      Next Follow-up Date <span className="text-red-500">*</span>
+                      Next Follow-up Date {!isAutoCurrentOutcome && <span className="text-red-500">*</span>}
                     </label>
                     <input
                       ref={nextFollowUpDateRef}
@@ -1461,11 +1497,18 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                       type="date"
                       min={getIstNowParts().dateKey}
                       value={nextFollowUpDate}
+                      readOnly={isAutoCurrentOutcome}
+                      aria-readonly={isAutoCurrentOutcome}
                       onChange={(e) => {
+                        if (isAutoCurrentOutcome) return;
                         hasUserInteractedRef.current = true;
                         setNextFollowUpDate(e.target.value);
                       }}
-                      className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-[34px] p-2 sm:p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
+                      className={`w-full min-w-0 max-w-full min-h-[40px] sm:min-h-[34px] p-2 sm:p-1.5 border border-edge rounded text-xs ${
+                        isAutoCurrentOutcome
+                          ? 'bg-surface-subtle text-content-secondary cursor-not-allowed'
+                          : 'bg-white text-content-primary'
+                      }`}
                     />
                   </div>
                   <div className="min-w-0">
@@ -1473,18 +1516,25 @@ export const FollowUpUpdateForm: React.FC<FollowUpUpdateFormProps> = ({
                       htmlFor="quick-next-followup-time"
                       className="block text-[11px] font-semibold text-content-secondary mb-1"
                     >
-                      Next Follow-up Time <span className="text-red-500">*</span>
+                      Next Follow-up Time {!isAutoCurrentOutcome && <span className="text-red-500">*</span>}
                     </label>
                     <input
                       ref={nextFollowUpTimeRef}
                       id="quick-next-followup-time"
                       type="time"
                       value={nextFollowUpTime}
+                      readOnly={isAutoCurrentOutcome}
+                      aria-readonly={isAutoCurrentOutcome}
                       onChange={(e) => {
+                        if (isAutoCurrentOutcome) return;
                         hasUserInteractedRef.current = true;
                         setNextFollowUpTime(e.target.value);
                       }}
-                      className="w-full min-w-0 max-w-full min-h-[40px] sm:min-h-[34px] p-2 sm:p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
+                      className={`w-full min-w-0 max-w-full min-h-[40px] sm:min-h-[34px] p-2 sm:p-1.5 border border-edge rounded text-xs ${
+                        isAutoCurrentOutcome
+                          ? 'bg-surface-subtle text-content-secondary cursor-not-allowed'
+                          : 'bg-white text-content-primary'
+                      }`}
                     />
                   </div>
                 </div>

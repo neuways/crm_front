@@ -43,6 +43,7 @@ const fireSwal = async (
 import { FollowUpUpdateForm } from "./components/FollowUpUpdateForm.js";
 import { PreviousFollowUpHistorySection } from "./components/PreviousFollowUpHistorySection.js";
 import { CustomerJourneyBreadcrumb } from "./components/CustomerJourneyBreadcrumb.js";
+import { AssignLeadModal } from "../leads/components/AssignLeadModal.js";
 import { mapEnquiryToNewLeadItem } from "./hooks/useSalesDashboard.js";
 import { resolveLeadHierarchyDisplay } from "../../utils/leadHierarchy.js";
 import { LeadHierarchyDisplay } from "../../components/ui/LeadHierarchyDisplay.js";
@@ -61,7 +62,11 @@ import {
   DncActivationReason,
   DncDetails,
   formatLeadSourceLabel,
+  formatLeadSourceBadgeText,
+  isAutomationEnquiry,
+  resolveAutomationLocationDisplay,
 } from "../../types/enquiry.types.js";
+import { AutomationSourceBadge } from "../../components/ui/AutomationSourceBadge.js";
 import {
   getFollowUpOutcomeMeta,
   formatFollowUpScheduleLabel,
@@ -85,6 +90,8 @@ export const LeadWorkflowPage: React.FC = () => {
   const { leadId } = useParams<{ leadId: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const [isAdminAssignModalOpen, setIsAdminAssignModalOpen] =
+    useState<boolean>(false);
 
   // Data State
   const [lead, setLead] = useState<IEnquiry | null>(null);
@@ -1535,20 +1542,81 @@ export const LeadWorkflowPage: React.FC = () => {
 
             {renderDetail(
               "source",
-              <span className="flex items-center gap-1 break-words">
+              <span className="flex items-center gap-1.5 flex-wrap break-words">
                 <Tag className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                <span className="min-w-0">
-                  {lead.source ? formatLeadSourceLabel(lead.source) : "Not provided"}
-                </span>
+                {isAutomationEnquiry(lead) ? (
+                  <AutomationSourceBadge lead={lead} />
+                ) : (
+                  <span className="min-w-0">
+                    {lead.source ? formatLeadSourceLabel(lead.source) : "Not provided"}
+                  </span>
+                )}
               </span>,
+            )}
+
+            {isAutomationEnquiry(lead) && lead.automationMetadata && (
+              <div
+                data-testid="lead-details-automation-info"
+                className="sm:col-span-2 lg:col-span-3 rounded-xl border border-indigo-200/70 bg-indigo-50/40 p-3 text-xs flex flex-wrap gap-x-5 gap-y-1.5"
+              >
+                <span className="text-indigo-900">
+                  <strong className="font-semibold">Source:</strong>{" "}
+                  {formatLeadSourceBadgeText(lead)}
+                </span>
+                {lead.automationMetadata.businessCategory && (
+                  <span className="text-slate-700">
+                    <strong className="font-semibold">Category:</strong>{" "}
+                    {lead.automationMetadata.businessCategory}
+                  </span>
+                )}
+                {resolveAutomationLocationDisplay(lead.automationMetadata).combined && (
+                  <span className="text-slate-700">
+                    <strong className="font-semibold">Business Location:</strong>{" "}
+                    {resolveAutomationLocationDisplay(lead.automationMetadata).combined}
+                  </span>
+                )}
+                {lead.automationMetadata.fetchedAt && (
+                  <span className="text-slate-700">
+                    <strong className="font-semibold">Fetched:</strong>{" "}
+                    {formatIstDateTimeDisplay(lead.automationMetadata.fetchedAt)}
+                  </span>
+                )}
+                {lead.automationMetadata.website && /^https?:\/\//i.test(lead.automationMetadata.website) && (
+                  <a
+                    href={lead.automationMetadata.website}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-blue-600 hover:underline"
+                  >
+                    Website
+                  </a>
+                )}
+              </div>
             )}
 
             {/* 10. Assigned Owner & Reporting Hierarchy */}
             <div className="space-y-1 min-w-0">
-              <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
-                {resolveLeadHierarchyDisplay(lead).primaryOwnerLabel ||
-                  "Assigned Owner"}
-              </span>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="font-semibold text-content-muted uppercase tracking-wider text-[10px]">
+                  {resolveLeadHierarchyDisplay(lead).primaryOwnerLabel ||
+                    "Assigned Owner"}
+                </span>
+                {user?.role === "ADMIN" && (
+                  <button
+                    type="button"
+                    data-testid="admin-lead-details-assign-btn"
+                    onClick={() => setIsAdminAssignModalOpen(true)}
+                    className="inline-flex items-center gap-1 min-h-[30px] px-2 py-0.5 rounded-md border border-blue-200 bg-blue-50 text-[11px] font-semibold text-brand-primary hover:bg-blue-100 transition-colors cursor-pointer shrink-0"
+                  >
+                    <RefreshCw className="w-3 h-3 shrink-0" />
+                    <span>
+                      {lead.assignedTo || lead.assignedToName
+                        ? "Reassign"
+                        : "Assign"}
+                    </span>
+                  </button>
+                )}
+              </div>
               <div className="font-semibold flex items-start gap-1.5 min-w-0">
                 <Briefcase className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
                 {lead.assignedTo || lead.assignedToName ? (
@@ -2393,6 +2461,21 @@ export const LeadWorkflowPage: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {user?.role === "ADMIN" && isAdminAssignModalOpen && lead && (
+        <AssignLeadModal
+          isOpen={isAdminAssignModalOpen}
+          onClose={() => setIsAdminAssignModalOpen(false)}
+          selectedLeads={[lead]}
+          currentUser={user}
+          isReassignment={Boolean(lead.assignedTo || lead.assignedToName)}
+          onSuccess={() => {
+            setIsAdminAssignModalOpen(false);
+            void loadLeadData(false);
+            showSuccessPopup("Lead assignment updated successfully.");
+          }}
+        />
       )}
     </div>
   );

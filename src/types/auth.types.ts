@@ -41,10 +41,11 @@ export interface AuthContextType {
   isInitializing?: boolean;
   isLoading: boolean;
   sessionError?: string | null;
+  retryAfterSeconds?: number;
   retrySessionVerification?: () => Promise<void>;
   login: (
     credentials: LoginCredentials,
-  ) => Promise<{ success: boolean; error?: string }>;
+  ) => Promise<{ success: boolean; error?: string; retryAfterSeconds?: number }>;
   logout: () => void;
   clearMustChangePassword: (newToken?: string) => void;
   enterDemoMode: () => void;

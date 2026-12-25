@@ -124,6 +124,8 @@ export const mapEnquiryToNewLeadItem = (
       (e as any).dealDone?.project?.trim() ||
       undefined,
     source: typeof e.source === "string" && e.source.trim() ? e.source.trim() : undefined,
+    leadOrigin: (e as any).leadOrigin,
+    automationMetadata: (e as any).automationMetadata,
     isDoNotContact: e.isDoNotContact,
   };
 };

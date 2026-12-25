@@ -93,22 +93,22 @@ test('Lead Qualification UI: QualifyLeadModal implements BANT 4-dimension scorin
   );
 });
 
-test('Lead Qualification UI: SalesDashboardPage mounts LeadQualificationTable with activeLeads', () => {
+test('Lead Qualification UI: SalesDashboardPage mounts LeadQualificationMatrix with overview data', () => {
   const dashboardPath = path.join(
     __dirname,
     '../src/features/sales-dashboard/SalesDashboardPage.tsx'
   );
   const content = fs.readFileSync(dashboardPath, 'utf-8');
   assert.ok(
-    content.includes('<LeadQualificationTable'),
-    'SalesDashboardPage mounts LeadQualificationTable'
+    content.includes('<LeadQualificationMatrix'),
+    'SalesDashboardPage mounts LeadQualificationMatrix'
   );
   assert.ok(
-    content.includes('activeLeads={newLeads}'),
-    'Passes activeLeads to LeadQualificationTable for dynamic lead qualification'
+    content.includes('overview={qualificationOverview}'),
+    'Passes qualificationOverview to LeadQualificationMatrix for dynamic lead qualification'
   );
   assert.ok(
-    content.includes('onQualificationSaved={refreshLeads}'),
-    'Refreshes dashboard on qualification update'
+    content.includes('useLeadQualificationOverview'),
+    'Refreshes qualification overview via shared hook'
   );
 });

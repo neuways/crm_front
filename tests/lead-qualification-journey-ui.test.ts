@@ -24,7 +24,11 @@ test('LeadQualification Journey Integration UI: Integrated directly across Admin
 
   // Shared API & Hook
   assert.ok(service.includes('/enquiries/qualification/journey-overview'), 'Service queries shared /qualification/journey-overview endpoint');
-  assert.ok(hook.includes("['0%', '5%', '10%', '20%', '30%', '40%', '50%', '60%', '80%']"), 'Hook uses exact 9 matrix percentage columns');
+  assert.ok(
+    hook.includes("['0%', '5%', '10%', '20%', '30%', '40%', '50%', '60%', '80%']") ||
+      hook.includes('["0%", "5%", "10%", "20%", "30%", "40%", "50%", "60%", "80%"]'),
+    'Hook uses exact 9 matrix percentage columns'
+  );
   assert.ok(hook.includes('nueways:followup-updated'), 'Hook syncs automatically when follow-up updates occur');
 
   const matrixSrc = fs.readFileSync(

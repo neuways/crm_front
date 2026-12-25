@@ -55,10 +55,56 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const [isInitializing, setIsInitializing] = useState<boolean>(true);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
+  const [cooldownUntilMs, setCooldownUntilMs] = useState<number | null>(null);
+  const [retryAfterSeconds, setRetryAfterSeconds] = useState<number>(0);
 
+  const userRef = useRef<UserProfile | null>(null);
+  userRef.current = user;
+  const lastRestoreUnauthAtRef = useRef<number>(0);
   const pendingReverifyRef = useRef<boolean>(false);
   const restoreInFlight = useRef<Promise<void> | null>(null);
   const sessionGeneration = useRef(0);
+
+  const startRateLimitCooldown = useCallback((seconds?: number) => {
+    const safeSec =
+      typeof seconds === "number" && Number.isFinite(seconds) && seconds > 0
+        ? Math.min(3600, Math.ceil(seconds))
+        : 15;
+    const targetMs = Date.now() + safeSec * 1000;
+    setCooldownUntilMs((prev) => (prev && prev > targetMs ? prev : targetMs));
+    setRetryAfterSeconds((prev) => Math.max(prev, safeSec));
+  }, []);
+
+  const clearRateLimitCooldownState = useCallback(() => {
+    setCooldownUntilMs(null);
+    setRetryAfterSeconds(0);
+  }, []);
+
+  useEffect(() => {
+    if (cooldownUntilMs === null) {
+      setRetryAfterSeconds(0);
+      return;
+    }
+
+    const updateRemaining = () => {
+      const remMs = cooldownUntilMs - Date.now();
+      if (remMs <= 0) {
+        setCooldownUntilMs(null);
+        setRetryAfterSeconds(0);
+        return false;
+      }
+      setRetryAfterSeconds(Math.ceil(remMs / 1000));
+      return true;
+    };
+
+    if (!updateRemaining()) return;
+    const timer = setInterval(() => {
+      if (!updateRemaining()) {
+        clearInterval(timer);
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldownUntilMs]);
 
   const clearClientSession = useCallback(() => {
     sessionGeneration.current += 1;
@@ -106,14 +152,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       }
 
       setUser(normalizedUser);
+      userRef.current = normalizedUser;
       localStorage.setItem(USER_KEY, JSON.stringify(normalizedUser));
       // Never keep long-lived tokens in localStorage
       localStorage.removeItem(TOKEN_KEY);
+      lastRestoreUnauthAtRef.current = 0;
       pendingReverifyRef.current = false;
+      clearRateLimitCooldownState();
       setSessionError(null);
       setIsInitializing(false);
     },
-    [],
+    [clearRateLimitCooldownState],
   );
 
   const restoreSession = useCallback((): Promise<void> => {
@@ -123,21 +172,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       setIsInitializing(false);
       return Promise.resolve();
     }
+    // Prevent React StrictMode immediate double-probe right after a terminal unauthenticated check
+    if (
+      !userRef.current &&
+      !pendingReverifyRef.current &&
+      lastRestoreUnauthAtRef.current > 0 &&
+      Date.now() - lastRestoreUnauthAtRef.current < 1500
+    ) {
+      setIsInitializing(false);
+      return Promise.resolve();
+    }
 
     const generation = sessionGeneration.current;
     const isCurrent = () => generation === sessionGeneration.current;
     setSessionError(null);
     setIsInitializing(true);
 
-    const stopWithTemporaryError = (message?: string) => {
+    const stopWithTemporaryError = (
+      message?: string,
+      options?: { isRateLimit?: boolean; retryAfterSec?: number },
+    ) => {
       if (!isCurrent()) return;
-      pendingReverifyRef.current = true;
-      // Do not expose protected routes using an unverified cached profile.
-      setUser(null);
-      setSessionError(
-        message ||
-          "Unable to verify your session because the server is unreachable or starting up. Please retry.",
-      );
+      if (options?.isRateLimit) {
+        pendingReverifyRef.current = false;
+        startRateLimitCooldown(options.retryAfterSec);
+        // Never log out an already-authenticated employee solely because of HTTP 429
+        if (!userRef.current) {
+          setUser(null);
+        }
+        setSessionError(
+          message || "Too many requests. Please wait before trying again.",
+        );
+      } else {
+        pendingReverifyRef.current = true;
+        // Do not expose protected routes using an unverified cached profile.
+        setUser(null);
+        setSessionError(
+          message ||
+            "Unable to verify your session because the server is unreachable or starting up. Please retry.",
+        );
+      }
       setIsInitializing(false);
     };
 
@@ -160,6 +234,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
             return;
           }
 
+          if (res.statusCode === 429) {
+            stopWithTemporaryError(res.message, {
+              isRateLimit: true,
+              retryAfterSec: res.retryAfterSeconds,
+            });
+            return;
+          }
+
           if (res.statusCode === 401) {
             const refreshed = await authService.refresh();
             if (!isCurrent()) return;
@@ -168,7 +250,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
               applyVerifiedUser(refreshed.data.user, refreshed.data.token);
               return;
             }
+            if (refreshed.statusCode === 429) {
+              stopWithTemporaryError(refreshed.message, {
+                isRateLimit: true,
+                retryAfterSec: refreshed.retryAfterSeconds,
+              });
+              return;
+            }
             if (refreshed.statusCode === 401) {
+              lastRestoreUnauthAtRef.current = Date.now();
               clearClientSession();
               return;
             }
@@ -187,10 +277,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
         const isOffline =
           typeof navigator !== "undefined" && navigator.onLine === false;
-        if (
-          isOffline ||
-          attempt >= SESSION_VERIFY_RETRY_DELAYS_MS.length
-        ) {
+        if (isOffline || attempt >= SESSION_VERIFY_RETRY_DELAYS_MS.length) {
           break;
         }
 
@@ -205,7 +292,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       restoreInFlight.current = null;
     });
     return restoreInFlight.current;
-  }, [applyVerifiedUser, clearClientSession]);
+  }, [applyVerifiedUser, clearClientSession, startRateLimitCooldown]);
 
   const retrySessionVerification = useCallback(async (): Promise<void> => {
     await restoreSession();
@@ -350,12 +437,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const login = async (
     credentials: LoginCredentials,
-  ): Promise<{ success: boolean; error?: string }> => {
+  ): Promise<{ success: boolean; error?: string; retryAfterSeconds?: number }> => {
     setIsLoading(true);
     try {
       const res = await authService.login(credentials);
 
       if (!res.success || !res.data) {
+        if (res.statusCode === 429) {
+          const waitSec = res.retryAfterSeconds ?? 15;
+          startRateLimitCooldown(waitSec);
+          return {
+            success: false,
+            error:
+              res.message ||
+              "Too many requests. Please wait before trying again.",
+            retryAfterSeconds: waitSec,
+          };
+        }
         return {
           success: false,
           error:
@@ -446,6 +544,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         isInitializing,
         isLoading,
         sessionError,
+        retryAfterSeconds,
         retrySessionVerification,
         login,
         logout,

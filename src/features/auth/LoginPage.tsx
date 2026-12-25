@@ -44,7 +44,14 @@ export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const { login, isLoading, user, sessionError, retrySessionVerification } = useAuth();
+  const {
+    login,
+    isLoading,
+    user,
+    sessionError,
+    retryAfterSeconds = 0,
+    retrySessionVerification,
+  } = useAuth();
 
   const [email, setEmail] = useState<string>("");
   const [password, setPassword] = useState<string>("");
@@ -170,6 +177,7 @@ export const LoginPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (isLoading || retryAfterSeconds > 0) return;
     if (!validateForm()) return;
 
     setFormError(null);
@@ -230,17 +238,22 @@ export const LoginPage: React.FC = () => {
             >
               <div className="flex items-start gap-2">
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
-                <span className="leading-relaxed font-medium">{sessionError}</span>
+                <span className="leading-relaxed font-medium">
+                  {sessionError}
+                  {retryAfterSeconds > 0 ? ` Retry available in ${retryAfterSeconds}s.` : ""}
+                </span>
               </div>
               {retrySessionVerification && (
                 <button
                   type="button"
+                  disabled={retryAfterSeconds > 0 || isLoading}
                   onClick={() => {
+                    if (retryAfterSeconds > 0) return;
                     void retrySessionVerification();
                   }}
-                  className="shrink-0 px-2.5 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold text-[11px] cursor-pointer transition-colors"
+                  className="shrink-0 px-2.5 py-1 rounded bg-amber-100 hover:bg-amber-200 disabled:opacity-50 disabled:cursor-not-allowed text-amber-900 font-semibold text-[11px] cursor-pointer transition-colors"
                 >
-                  Retry
+                  {retryAfterSeconds > 0 ? `Wait ${retryAfterSeconds}s` : "Retry"}
                 </button>
               )}
             </div>
@@ -253,7 +266,12 @@ export const LoginPage: React.FC = () => {
               role="alert"
             >
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-              <span className="leading-relaxed font-medium">{formError}</span>
+              <span className="leading-relaxed font-medium">
+                {formError}
+                {retryAfterSeconds > 0 && /too many requests/i.test(formError)
+                  ? ` (${retryAfterSeconds}s)`
+                  : ""}
+              </span>
             </div>
           )}
 
@@ -334,9 +352,12 @@ export const LoginPage: React.FC = () => {
                 variant="primary"
                 size="md"
                 isLoading={isLoading}
+                disabled={retryAfterSeconds > 0 && Boolean(formError && /too many requests/i.test(formError))}
                 className="min-h-[44px] w-full shadow-sm shadow-blue-500/25"
               >
-                Sign In
+                {retryAfterSeconds > 0 && formError && /too many requests/i.test(formError)
+                  ? `Wait ${retryAfterSeconds}s`
+                  : "Sign In"}
               </Button>
             </div>
           </form>

@@ -505,11 +505,12 @@ test('Lead Source: Data Calling constant, dropdown option, and label formatting 
     'Digital Campaign',
     'Social Media',
     'DATA_CALLING',
+    'SerpApi',
   ];
   assert.deepStrictEqual(
     LEAD_SOURCE_OPTIONS.map((o) => o.value),
     expectedValues,
-    'Preserves all existing lead source options and adds DATA_CALLING',
+    'Preserves all existing lead source options and adds DATA_CALLING and SerpApi',
   );
   const dataCallingOpt = LEAD_SOURCE_OPTIONS.find((o) => o.value === 'DATA_CALLING');
   assert.strictEqual(dataCallingOpt?.label, 'Data Calling');

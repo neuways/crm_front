@@ -119,17 +119,17 @@ test("Manager Components: ManagerDashboardPage and ManagerTeamPage exist and exp
   ]) {
     assert.ok(!dashboardContent.includes(removed), `ManagerDashboardPage removes ${removed}`);
   }
-  assert.ok(dashboardContent.includes("Stage Pipeline Workload"), "Overview includes 4-stage sequential breakdown");
+  assert.ok(dashboardContent.includes("Stage Pipeline Workload") || (dashboardContent.includes("Stage Pipeline") && dashboardContent.includes("4-Stage Sequential Pipeline Workload Breakdown")), "Overview includes 4-stage sequential breakdown");
   assert.ok(dashboardContent.includes("Sales Team Workload Snapshot"), "Overview includes Sales Team Workload Snapshot");
   assert.ok(dashboardContent.includes("<NewLeadTable"), "Overview includes dedicated team NewLeadTable");
   assert.ok(dashboardContent.includes("onLeadClick={handleOpenLeadDetails}"), "Manager NewLeadTable opens lead details on customer name click");
   assert.ok(!dashboardContent.includes("Log Call"), "ManagerDashboardPage contains no Log Call action inside New Leads");
-  assert.ok(dashboardContent.includes("LeadQualificationTable"), "Overview includes LeadQualificationTable");
+  assert.ok(dashboardContent.includes("LeadQualificationMatrix"), "Overview includes LeadQualificationMatrix");
   assert.ok(dashboardContent.includes("SalesFollowUpManager"), "Overview includes simplified SalesFollowUpManager");
   assert.ok(dashboardContent.includes("New Lead"), "Overview includes + New Lead button");
   assert.ok(
     dashboardContent.indexOf("<NewLeadTable") < dashboardContent.indexOf("<SalesFollowUpManager") &&
-      dashboardContent.indexOf("<SalesFollowUpManager") < dashboardContent.indexOf("<LeadQualificationTable"),
+      dashboardContent.indexOf("<SalesFollowUpManager") < dashboardContent.indexOf("<LeadQualificationMatrix"),
     "ManagerDashboardPage places New Leads Table immediately above Pending/Today/Future Follow-up sections and Lead Qualification"
   );
 
@@ -161,7 +161,7 @@ test("Enquiry Service: getTeamPerformance and assignLead methods exist", () => {
   assert.ok(fs.existsSync(servicePath), "enquiry.service.ts must exist");
   const serviceContent = fs.readFileSync(servicePath, "utf-8");
 
-  assert.ok(serviceContent.includes("async getTeamPerformance()"), "enquiryService.getTeamPerformance exists");
+  assert.ok(serviceContent.includes("async getTeamPerformance("), "enquiryService.getTeamPerformance exists");
   assert.ok(serviceContent.includes("/enquiries/team"), "getTeamPerformance queries /enquiries/team");
   assert.ok(serviceContent.includes("async assignLead("), "enquiryService.assignLead exists");
   assert.ok(serviceContent.includes("/assign"), "assignLead queries /enquiries/:id/assign");
@@ -262,7 +262,7 @@ test("Manager Lead Assignment Enhancements: ReassignLeadModal, AssignLeadsPage &
   assert.ok(leadsPageContent.includes("assignedOnly: false"), "LeadsPage enforces assignedOnly: false on Unassigned Leads");
   assert.ok(leadsPageContent.includes("hasValidAssignedUser"), "LeadsPage applies defensive assignedTo user guard on Assigned Leads");
   assert.ok(leadsPageContent.includes("fetchTabBadgeCounts"), "LeadsPage fetches independent limit=1 tab badge counts");
-  assert.ok(leadsPageContent.includes("unassignedTotalCount") && leadsPageContent.includes("assignedTotalCount"), "LeadsPage tracks independent unassigned and assigned badge totals");
+  assert.ok((leadsPageContent.includes("unassignedCounts") || leadsPageContent.includes("unassignedTotalCount")) && leadsPageContent.includes("assignedTotalCount"), "LeadsPage tracks independent unassigned and assigned badge totals");
   assert.ok(leadsPageContent.includes("serverPagination"), "LeadsPage wires server pagination for Unassigned & Assigned queues");
   assert.ok(!leadsPageContent.includes("ReassignLeadModal"), "LeadsPage removes ReassignLeadModal from Assigned Leads tab");
   assert.ok(!leadsPageContent.includes("onBulkReassignClick"), "LeadsPage removes bulk reassign from Assigned Leads tab");

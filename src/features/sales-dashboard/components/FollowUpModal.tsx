@@ -29,6 +29,7 @@ import {
 } from '../../../utils/followUpOutcome.js';
 import {
   AUTO_CURRENT_TIMESTAMP_OUTCOMES,
+  getAutoRetryFollowUpParts,
   MANUAL_NEXT_FOLLOWUP_OUTCOMES,
   formatIstDateTimeDisplay,
   getIstNowParts,
@@ -84,6 +85,18 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
   const followUpTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const [nextFollowUpDate, setNextFollowUpDate] = useState<string>('');
   const [nextFollowUpTime, setNextFollowUpTime] = useState<string>('');
+
+  useEffect(() => {
+    if (!isOpen || !AUTO_CURRENT_TIMESTAMP_OUTCOMES.has(outcome as any)) return;
+    const syncAutoRetryFields = () => {
+      const retry = getAutoRetryFollowUpParts();
+      setNextFollowUpDate(retry.dateKey);
+      setNextFollowUpTime(retry.time24);
+    };
+    syncAutoRetryFields();
+    const timerId = setInterval(syncAutoRetryFields, 15_000);
+    return () => clearInterval(timerId);
+  }, [isOpen, outcome]);
   const [notes, setNotes] = useState<string>('');
   const [enquiryProjectName, setEnquiryProjectName] = useState<string>('');
   const [enquiryRequirement, setEnquiryRequirement] = useState<string>('');
@@ -1392,7 +1405,11 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
                       value={outcome}
                       onChange={(e) => {
                         const nextVal = e.target.value as any;
-                        if (nextVal !== outcome) {
+                        if (AUTO_CURRENT_TIMESTAMP_OUTCOMES.has(nextVal)) {
+                          const retry = getAutoRetryFollowUpParts();
+                          setNextFollowUpDate(retry.dateKey);
+                          setNextFollowUpTime(retry.time24);
+                        } else if (nextVal !== outcome) {
                           setNextFollowUpDate('');
                           setNextFollowUpTime('');
                         }
@@ -1421,22 +1438,39 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
                   </div>
 
                   {/* Conditional Next Follow-Up Schedule / Auto Server Timestamp Notice */}
-                  {(AUTO_CURRENT_TIMESTAMP_OUTCOMES.has(outcome) || outcome === 'NOT_INTERESTED') && (
+                  {AUTO_CURRENT_TIMESTAMP_OUTCOMES.has(outcome) && (
+                    <div
+                      data-testid="auto-retry-timestamp-notice"
+                      className="p-3 rounded-lg border bg-blue-50/70 border-blue-200 text-[11px] text-blue-900"
+                    >
+                      Next follow-up will be automatically scheduled 1 hour after submission.
+                    </div>
+                  )}
+                  {outcome === 'NOT_INTERESTED' && (
                     <div className="p-3 rounded-lg border bg-blue-50/70 border-blue-200 text-[11px] text-blue-900">
                       Exact current server date &amp; time (IST: <strong>{formatIstDateTimeDisplay(new Date())}</strong>) will be recorded automatically. No manual date/time selection or follow-up reminder is created.
                     </div>
                   )}
 
-                  {MANUAL_NEXT_FOLLOWUP_OUTCOMES.has(outcome) && (
+                  {(MANUAL_NEXT_FOLLOWUP_OUTCOMES.has(outcome) || AUTO_CURRENT_TIMESTAMP_OUTCOMES.has(outcome)) && (() => {
+                    const isModalAutoRetry = AUTO_CURRENT_TIMESTAMP_OUTCOMES.has(outcome);
+                    return (
                     <div className="p-3 rounded-lg border space-y-2 bg-blue-50/60 border-blue-200">
                       <div className="flex items-center justify-between gap-2 text-xs font-bold text-brand-primary">
                         <div className="flex items-center gap-1.5">
                           <Calendar className="h-3.5 w-3.5" />
                           <span>
-                            Next Follow-Up Date &amp; Time <span className="text-red-500">*</span>
+                            Next Follow-Up Date &amp; Time{' '}
+                            {isModalAutoRetry ? (
+                              <span className="ml-1 inline-flex items-center px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-semibold">
+                                Auto (+1 hr, Read-only)
+                              </span>
+                            ) : (
+                              <span className="text-red-500">*</span>
+                            )}
                           </span>
                         </div>
-                        {(nextFollowUpDate || nextFollowUpTime) && (
+                        {!isModalAutoRetry && (nextFollowUpDate || nextFollowUpTime) && (
                           <button
                             type="button"
                             onClick={() => {
@@ -1452,32 +1486,49 @@ export const FollowUpModal: React.FC<FollowUpModalProps> = ({
                       <div className="grid grid-cols-2 gap-3">
                         <div>
                           <label className="block text-[11px] font-semibold text-content-secondary mb-1">
-                            Next Follow-Up Date <span className="text-red-500">*</span>
+                            Next Follow-Up Date {!isModalAutoRetry && <span className="text-red-500">*</span>}
                           </label>
                           <input
                             id="modal-next-follow-up-date"
                             type="date"
                             min={getIstNowParts().dateKey}
                             value={nextFollowUpDate}
-                            onChange={(e) => setNextFollowUpDate(e.target.value)}
-                            className="w-full p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
+                            readOnly={isModalAutoRetry}
+                            aria-readonly={isModalAutoRetry}
+                            onChange={(e) => {
+                              if (!isModalAutoRetry) setNextFollowUpDate(e.target.value);
+                            }}
+                            className={`w-full p-1.5 border border-edge rounded text-xs ${
+                              isModalAutoRetry
+                                ? 'bg-surface-subtle text-content-secondary cursor-not-allowed'
+                                : 'bg-white text-content-primary'
+                            }`}
                           />
                         </div>
                         <div>
                           <label className="block text-[11px] font-semibold text-content-secondary mb-1">
-                            Next Follow-Up Time <span className="text-red-500">*</span>
+                            Next Follow-Up Time {!isModalAutoRetry && <span className="text-red-500">*</span>}
                           </label>
                           <input
                             id="modal-next-follow-up-time"
                             type="time"
                             value={nextFollowUpTime}
-                            onChange={(e) => setNextFollowUpTime(e.target.value)}
-                            className="w-full p-1.5 bg-white border border-edge rounded text-xs text-content-primary"
+                            readOnly={isModalAutoRetry}
+                            aria-readonly={isModalAutoRetry}
+                            onChange={(e) => {
+                              if (!isModalAutoRetry) setNextFollowUpTime(e.target.value);
+                            }}
+                            className={`w-full p-1.5 border border-edge rounded text-xs ${
+                              isModalAutoRetry
+                                ? 'bg-surface-subtle text-content-secondary cursor-not-allowed'
+                                : 'bg-white text-content-primary'
+                            }`}
                           />
                         </div>
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Remark / Notes (Required) */}
                   <div>

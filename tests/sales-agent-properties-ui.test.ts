@@ -69,8 +69,8 @@ test('AddEmployeePage: Integrates PropertiesSelect in dedicated provisioning pag
 
   const content = fs.readFileSync(pagePath, 'utf-8');
   assert.ok(content.includes('PropertiesSelect'), 'Imports PropertiesSelect in AddEmployeePage');
-  assert.ok(content.includes("role === 'SALES' && ("), 'Guards PropertiesSelect with role === SALES');
-  assert.ok(content.includes('propertyIds: role === \'SALES\' ? propertyIds : undefined'), 'Submits propertyIds in create payload');
+  assert.ok(content.includes("role === 'SALES' && (") || content.includes('role === "SALES" && ('), 'Guards PropertiesSelect with role === SALES');
+  assert.ok(content.includes("propertyIds: role === 'SALES' ? propertyIds : undefined") || content.includes('propertyIds: role === "SALES" ? propertyIds : undefined'), 'Submits propertyIds in create payload');
 });
 
 test('EmployeeManagementPage: Displays assigned properties in employee directory', () => {
