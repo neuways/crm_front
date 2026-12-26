@@ -243,7 +243,7 @@ export const FutureFollowUpsPage: React.FC = () => {
         selection={selectedCell}
         items={modalItems}
         businessTimezone={businessTimezone}
-        viewerRole={viewerRole}
+        viewerRole={viewerRole === 'MARKETING_MANAGER' ? undefined : viewerRole}
         isLoading={isLoadingModal}
         error={modalError}
         onClose={() => {

@@ -31,7 +31,7 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [phoneError, setPhoneError] = useState<string | null>(null);
-  const [role, setRole] = useState<'MANAGER' | 'TEAM_LEADER' | 'SALES'>('SALES');
+  const [role, setRole] = useState<'MANAGER' | 'TEAM_LEADER' | 'SALES' | 'MARKETING_MANAGER'>('SALES');
   const [managerId, setManagerId] = useState<string>('');
   const [propertyIds, setPropertyIds] = useState<string[]>([]);
   const [resetPassword, setResetPassword] = useState('');
@@ -44,7 +44,11 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({
       setName(employee.name);
       setPhone(employee.phone || '');
       setPhoneError(null);
-      setRole(employee.role === 'ADMIN' ? 'MANAGER' : (employee.role as 'MANAGER' | 'TEAM_LEADER' | 'SALES'));
+      setRole(
+        employee.role === 'ADMIN'
+          ? 'MANAGER'
+          : (employee.role as 'MANAGER' | 'TEAM_LEADER' | 'SALES' | 'MARKETING_MANAGER')
+      );
       if (!employee.managerId) {
         setManagerId(employee.role === 'TEAM_LEADER' ? '' : 'UNASSIGNED');
       } else if (employee.managerId === currentUser?.id) {
@@ -239,7 +243,7 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({
               <label className="block text-xs font-semibold text-content-primary mb-1">
                 Account Role <span className="text-status-danger">*</span>
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => setRole('SALES')}
@@ -291,6 +295,26 @@ export const EditEmployeeModal: React.FC<EditEmployeeModalProps> = ({
                   <div>
                     <span className="block text-xs font-bold text-content-primary">Manager</span>
                     <span className="text-[10px] text-content-muted">Team supervision &amp; approvals</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRole('MARKETING_MANAGER');
+                    setManagerId('');
+                    setPropertyIds([]);
+                  }}
+                  className={`p-3 rounded-lg border text-left flex items-start gap-2.5 transition-colors ${
+                    role === 'MARKETING_MANAGER'
+                      ? 'border-brand-primary bg-blue-50/50 ring-1 ring-brand-primary'
+                      : 'border-edge bg-surface-card hover:bg-surface-subtle'
+                  }`}
+                >
+                  <Shield className={`h-4 w-4 mt-0.5 shrink-0 ${role === 'MARKETING_MANAGER' ? 'text-brand-primary' : 'text-content-subtle'}`} />
+                  <div>
+                    <span className="block text-xs font-bold text-content-primary">Marketing Manager</span>
+                    <span className="text-[10px] text-content-muted">Restricted metrics &amp; lead distribution</span>
                   </div>
                 </button>
               </div>

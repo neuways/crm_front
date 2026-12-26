@@ -123,7 +123,10 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
   const isTeamLeader = auth?.user?.role === "TEAM_LEADER";
   const isSupervisor = auth?.user?.role === "MANAGER" || isTeamLeader;
   const canAssignLeads =
-    auth?.user?.role !== "SALES" && !isSalesUser && Boolean(onAssignLeadClick);
+    auth?.user?.role !== "SALES" &&
+    auth?.user?.role !== "MARKETING_MANAGER" &&
+    !isSalesUser &&
+    Boolean(onAssignLeadClick);
   const isLeadAssignableForViewer = (item: NewLeadItem): boolean => {
     if (!canAssignLeads) return false;
     if (!isSupervisor) return true;

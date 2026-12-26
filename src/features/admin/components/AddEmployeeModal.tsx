@@ -28,7 +28,7 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [phoneError, setPhoneError] = useState<string | null>(null);
-  const [role, setRole] = useState<'MANAGER' | 'TEAM_LEADER' | 'SALES'>('SALES');
+  const [role, setRole] = useState<'MANAGER' | 'TEAM_LEADER' | 'SALES' | 'MARKETING_MANAGER'>('SALES');
   const [managerId, setManagerId] = useState<string>('');
   const [propertyIds, setPropertyIds] = useState<string[]>([]);
   const [temporaryPassword, setTemporaryPassword] = useState('');
@@ -378,7 +378,7 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
               <label className="block text-xs font-semibold text-content-primary mb-1.5">
                 Role Assignment <span className="text-status-danger">*</span>
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <label
                   className={`flex flex-col p-3 border rounded-xl cursor-pointer transition-all ${
                     role === 'SALES'
@@ -454,6 +454,33 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({
                   </div>
                   <span className="text-[11px] text-content-muted">
                     Hierarchy supervision, TL organization & analytics.
+                  </span>
+                </label>
+
+                <label
+                  className={`flex flex-col p-3 border rounded-xl cursor-pointer transition-all ${
+                    role === 'MARKETING_MANAGER'
+                      ? 'border-brand-primary bg-blue-50/50 ring-1 ring-brand-primary'
+                      : 'border-edge hover:bg-surface-subtle'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-bold text-content-primary">Marketing Manager</span>
+                    <input
+                      type="radio"
+                      name="role"
+                      value="MARKETING_MANAGER"
+                      checked={role === 'MARKETING_MANAGER'}
+                      onChange={() => {
+                        setRole('MARKETING_MANAGER');
+                        setManagerId('');
+                        setPropertyIds([]);
+                      }}
+                      className="text-brand-primary focus:ring-brand-primary"
+                    />
+                  </div>
+                  <span className="text-[11px] text-content-muted">
+                    Restricted performance matrix, lead uploads &amp; unassigned lead distribution.
                   </span>
                 </label>
               </div>

@@ -3,7 +3,7 @@
  * (server/src/types/auth.types.ts and models/user.model.ts)
  */
 
-export type UserRole = "ADMIN" | "MANAGER" | "TEAM_LEADER" | "SALES";
+export type UserRole = "ADMIN" | "MANAGER" | "TEAM_LEADER" | "SALES" | "MARKETING_MANAGER";
 
 export interface UserProfile {
   id: string;

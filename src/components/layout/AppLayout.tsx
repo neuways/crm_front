@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Outlet, useNavigate } from "react-router-dom";
+import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { AppSidebar } from "./AppSidebar.js";
 import { AppHeader } from "./AppHeader.js";
 import { UserProfile } from "../../types/auth.types.js";
@@ -15,6 +15,7 @@ import { clearAllNavigationData } from "../../utils/navigationHistory.js";
 export const AppLayout: React.FC = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [isOpenMobile, setIsOpenMobile] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [pushToast, setPushToast] = useState<{
@@ -52,8 +53,10 @@ export const AppLayout: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [pushToast]);
 
+  const isMarketingManager = currentUser.role === "MARKETING_MANAGER";
+
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || isMarketingManager) return;
 
     const handlePushToast = (event: Event) => {
       const detail = (
@@ -117,17 +120,21 @@ export const AppLayout: React.FC = () => {
           onShowPlaceholderNotice={handleShowPlaceholderNotice}
         />
 
-        {/* Post-login Push Permission Onboarding Banner */}
-        <PushOnboardingBanner userId={user?.id} />
+        {/* Post-login Push Permission Onboarding Banner (hidden for Marketing Manager) */}
+        {!isMarketingManager && <PushOnboardingBanner userId={user?.id} />}
 
-        {/* Content Outlet */}
+        {/* Content Outlet (defense-in-depth route isolation for Marketing Manager) */}
         <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full min-w-0 mx-auto">
-          <Outlet
-            context={{
-              currentUser,
-              onShowPlaceholderNotice: handleShowPlaceholderNotice,
-            }}
-          />
+          {isMarketingManager && !location.pathname.startsWith("/marketing-manager") ? (
+            <Navigate to="/marketing-manager/dashboard" replace />
+          ) : (
+            <Outlet
+              context={{
+                currentUser,
+                onShowPlaceholderNotice: handleShowPlaceholderNotice,
+              }}
+            />
+          )}
         </main>
       </div>
 

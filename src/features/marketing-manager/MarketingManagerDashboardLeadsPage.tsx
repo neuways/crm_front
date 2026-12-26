@@ -1,0 +1,223 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Card } from '../../components/ui/Card.js';
+import { Button } from '../../components/ui/Button.js';
+import { BackButton } from '../../components/ui/BackButton.js';
+import { LoadingState } from '../../components/ui/LoadingState.js';
+import { ErrorState } from '../../components/ui/ErrorState.js';
+import {
+  marketingManagerService,
+  MmDashboardLeadsResponse,
+  MmDashboardMetric,
+  MmDatePreset,
+} from '../../services/marketing-manager.service.js';
+
+const formatIst = (iso: string | null) => {
+  if (!iso) return '—';
+  const dt = new Date(iso);
+  if (isNaN(dt.getTime())) return iso;
+  return dt.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+};
+
+const formatRole = (role: string) =>
+  role === 'TEAM_LEADER'
+    ? 'Team Leader'
+    : role === 'SALES'
+      ? 'Sales Agent'
+      : role === 'MANAGER'
+        ? 'Manager'
+        : 'Unassigned';
+
+export const MarketingManagerDashboardLeadsPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const metric = (searchParams.get('metric') || 'NEW_LEADS') as MmDashboardMetric;
+  const outcome = searchParams.get('outcome') || undefined;
+  const qualCategory = searchParams.get('qualCategory') || undefined;
+  const qualPct = searchParams.get('qualPct') || undefined;
+  const employeeId = searchParams.get('employeeId') || undefined;
+  const period = (searchParams.get('period') as MmDatePreset) || 'month';
+  const dateFrom = searchParams.get('dateFrom') || undefined;
+  const dateTo = searchParams.get('dateTo') || undefined;
+  const managerId = searchParams.get('managerId') || undefined;
+  const teamLeaderId = searchParams.get('teamLeaderId') || undefined;
+  const assignedTo = searchParams.get('assignedTo') || undefined;
+  const page = Math.max(1, Number(searchParams.get('page') || '1') || 1);
+  const rawLimit = Number(searchParams.get('limit') || '10');
+  const limit: 10 | 25 | 50 = rawLimit === 25 || rawLimit === 50 ? rawLimit : 10;
+
+  const [data, setData] = useState<MmDashboardLeadsResponse | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadLeads = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await marketingManagerService.getDashboardLeads({
+        metric,
+        outcome,
+        qualCategory,
+        qualPct,
+        employeeId,
+        period,
+        dateFrom,
+        dateTo,
+        managerId,
+        teamLeaderId,
+        assignedTo,
+        page,
+        limit,
+      });
+      if (!res.success || !res.data) {
+        setData(null);
+        setError(res.message || 'Failed to load matching leads.');
+        return;
+      }
+      setData(res.data);
+    } catch (err: unknown) {
+      setData(null);
+      setError(err instanceof Error ? err.message : 'Unable to fetch filtered leads.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [metric, outcome, qualCategory, qualPct, employeeId, period, dateFrom, dateTo, managerId, teamLeaderId, assignedTo, page, limit]);
+
+  useEffect(() => {
+    void loadLeads();
+  }, [loadLeads]);
+
+  const updateParam = (updates: Record<string, string>) => {
+    const next = new URLSearchParams(searchParams);
+    for (const [k, v] of Object.entries(updates)) next.set(k, v);
+    setSearchParams(next, { replace: true });
+  };
+
+  const heading = data
+    ? data.employeeName
+      ? `${data.employeeName} — ${data.metricLabel} — ${data.outcomeLabel} (${data.total})`
+      : `${data.metricLabel} — ${data.outcomeLabel} (${data.total})`
+    : 'Matching Leads';
+
+  return (
+    <div className="space-y-4 w-full max-w-full min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-2 border-b border-edge">
+        <div>
+          <BackButton fallbackPath="/marketing-manager/dashboard/breakdown" className="mb-2" />
+          <h1 className="text-xl sm:text-2xl font-black text-content-primary tracking-tight">
+            {heading}
+          </h1>
+        </div>
+
+        <div className="flex items-center gap-2 text-xs">
+          <span className="text-content-muted">Rows per page:</span>
+          <select
+            aria-label="Rows per page"
+            value={limit}
+            onChange={(e) => updateParam({ limit: e.target.value, page: '1' })}
+            className="px-2.5 py-1.5 border border-edge rounded-lg bg-surface-card text-xs"
+          >
+            <option value={10}>10</option>
+            <option value={25}>25</option>
+            <option value={50}>50</option>
+          </select>
+        </div>
+      </div>
+
+      {isLoading ? (
+        <LoadingState message="Loading matching leads..." />
+      ) : error ? (
+        <ErrorState title="Unable to Load Leads" message={error} onRetry={() => void loadLeads()} />
+      ) : (
+        <Card className="p-0 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[1150px] border-collapse text-left text-xs">
+              <thead className="bg-slate-50 border-b border-edge text-[11px] font-bold uppercase text-content-primary">
+                <tr>
+                  <th className="px-3 py-3 text-center">Sr. No.</th>
+                  <th className="px-3 py-3">Lead ID</th>
+                  <th className="px-3 py-3">Customer / Business Name</th>
+                  <th className="px-3 py-3">Masked Mobile Number</th>
+                  <th className="px-3 py-3">Masked Email Address</th>
+                  <th className="px-3 py-3">Assigned Employee</th>
+                  <th className="px-3 py-3">Employee Role</th>
+                  <th className="px-3 py-3">Interaction Outcome</th>
+                  <th className="px-3 py-3">Current Stage</th>
+                  <th className="px-3 py-3">Lead Status</th>
+                  <th className="px-3 py-3">Assigned Date</th>
+                  <th className="px-3 py-3">Follow-up Date &amp; Time</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-edge-subtle bg-white">
+                {!data?.rows.length ? (
+                  <tr>
+                    <td colSpan={12} className="px-4 py-8 text-center text-content-muted">
+                      No matching leads found for the selected filter.
+                    </td>
+                  </tr>
+                ) : (
+                  data.rows.map((r) => (
+                    <tr key={`${r.srNo}-${r.id}`} className="hover:bg-slate-50/70">
+                      <td className="px-3 py-2.5 text-center tabular-nums text-content-muted">{r.srNo}</td>
+                      <td className="px-3 py-2.5 font-mono font-semibold text-content-primary">{r.leadId}</td>
+                      <td className="px-3 py-2.5 font-medium text-content-primary">{r.customerName}</td>
+                      <td className="px-3 py-2.5 font-mono text-content-muted">**********</td>
+                      <td className="px-3 py-2.5 font-mono text-content-muted">****</td>
+                      <td className="px-3 py-2.5">
+                        <div className="font-medium text-content-primary">{r.assignedEmployee}</div>
+                        {r.performedByName && (
+                          <div className="text-[10px] text-content-muted">
+                            Action by: {r.performedByName}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-content-secondary">{formatRole(r.employeeRole)}</td>
+                      <td className="px-3 py-2.5 font-semibold text-content-primary">{r.interactionOutcomeLabel}</td>
+                      <td className="px-3 py-2.5 text-content-secondary">{r.currentStageLabel}</td>
+                      <td className="px-3 py-2.5">{r.leadStatus}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">{formatIst(r.assignedDate)}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">{r.followUpDateTime || '—'}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {data && data.total > 0 && (
+            <div className="px-4 py-3 border-t border-edge flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-content-muted">
+                Showing {data.rows.length} of {data.total} record(s) — Page {data.page} of {data.totalPages}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page <= 1}
+                  onClick={() => updateParam({ page: String(Math.max(1, page - 1)) })}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={page >= data.totalPages}
+                  onClick={() => updateParam({ page: String(Math.min(data.totalPages, page + 1)) })}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+};

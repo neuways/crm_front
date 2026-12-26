@@ -30,6 +30,7 @@ import {
 import { useAuth } from '../../context/AuthContext.js';
 import { BackButton } from '../../components/ui/BackButton.js';
 import { bulkImportClientService } from '../../services/bulk-import.service.js';
+import { marketingManagerService } from '../../services/marketing-manager.service.js';
 import { userService } from '../../services/user.service.js';
 import { enquiryService } from '../../services/enquiry.service.js';
 import {
@@ -226,10 +227,11 @@ export const BulkUploadPage: React.FC = () => {
   const [previewData, setPreviewData] = useState<PreviewImportResult | null>(null);
 
   const isSupervisor = user?.role === 'MANAGER' || user?.role === 'TEAM_LEADER';
+  const isMarketingManager = user?.role === 'MARKETING_MANAGER';
 
   // Assignment Configuration
   const [assignmentMethod, setAssignmentMethod] = useState<'ROUND_ROBIN' | 'MANUAL' | 'SELF'>(
-    user?.role === 'SALES' ? 'SELF' : isSupervisor ? 'MANUAL' : 'ROUND_ROBIN'
+    user?.role === 'SALES' ? 'SELF' : isSupervisor || isMarketingManager ? 'MANUAL' : 'ROUND_ROBIN'
   );
   const [assignedToId, setAssignedToId] = useState<string>('');
   const [availableAgents, setAvailableAgents] = useState<Array<{ id: string; name: string }>>([]);
@@ -240,12 +242,14 @@ export const BulkUploadPage: React.FC = () => {
 
   // Load available sales agents and existing history on mount
   useEffect(() => {
-    if (isSupervisor) {
+    if (isSupervisor || isMarketingManager) {
       setAssignmentMethod('MANUAL');
     } else if (user?.role === 'SALES') {
       setAssignmentMethod('SELF');
     }
-    loadEligibleAgents();
+    if (!isMarketingManager) {
+      loadEligibleAgents();
+    }
     loadHistory();
   }, [user?.role, user?.id]);
 
@@ -256,7 +260,9 @@ export const BulkUploadPage: React.FC = () => {
       if (['QUEUED', 'PROCESSING'].includes(currentJob.status)) {
         timer = setInterval(async () => {
           try {
-            const res = await bulkImportClientService.getStatus(currentJob.importId);
+            const res = isMarketingManager
+              ? await marketingManagerService.getBulkImportStatus(currentJob.importId)
+              : await bulkImportClientService.getStatus(currentJob.importId);
             if (res.success && res.data) {
               setCurrentJob(res.data);
               if (
@@ -323,7 +329,9 @@ export const BulkUploadPage: React.FC = () => {
 
   const loadHistory = async () => {
     try {
-      const res = await bulkImportClientService.listHistory();
+      const res = isMarketingManager
+        ? await marketingManagerService.listBulkImportHistory()
+        : await bulkImportClientService.listHistory();
       if (res.success && res.data) {
         setHistoryList(res.data);
         const ongoing = res.data.find((j) => ['QUEUED', 'PROCESSING'].includes(j.status));
@@ -372,12 +380,42 @@ export const BulkUploadPage: React.FC = () => {
 
     setIsLoading(true);
     setErrorMessage(null);
+    setStagedData(null);
+    setPreviewData(null);
 
     try {
-      const res = await bulkImportClientService.uploadFile(selectedFile);
+      const res = isMarketingManager
+        ? await marketingManagerService.uploadBulkFile(selectedFile)
+        : await bulkImportClientService.uploadFile(selectedFile);
       if (res.success && res.data) {
-        setStagedData(res.data);
-        setColumnMapping(res.data.suggestedMapping || {});
+        const headers = res.data.detectedHeaders;
+        if (!Array.isArray(headers) || headers.length === 0) {
+          setErrorMessage('The uploaded file did not return valid column headers. Please verify the file format and try again.');
+          return;
+        }
+        const safeSuggestedMapping =
+          res.data.suggestedMapping &&
+          typeof res.data.suggestedMapping === 'object' &&
+          !Array.isArray(res.data.suggestedMapping)
+            ? res.data.suggestedMapping
+            : {};
+        const returnedPreviewRows = res.data.previewRows;
+        if (
+          Number(res.data.totalRows || 0) > 0 &&
+          (!Array.isArray(returnedPreviewRows) || returnedPreviewRows.length === 0)
+        ) {
+          setErrorMessage(
+            'Column headers were detected, but sample preview rows were missing from the server response. Please retry or verify the backend server is up to date.'
+          );
+          return;
+        }
+        setStagedData({
+          ...res.data,
+          detectedHeaders: headers,
+          suggestedMapping: safeSuggestedMapping,
+          previewRows: Array.isArray(returnedPreviewRows) ? returnedPreviewRows : [],
+        });
+        setColumnMapping(safeSuggestedMapping);
         setStep('MAPPING');
       } else {
         setErrorMessage(res.message || 'Failed to upload and analyze file.');
@@ -434,15 +472,22 @@ export const BulkUploadPage: React.FC = () => {
     setErrorMessage(null);
 
     try {
-      const res = await bulkImportClientService.previewImport(
-        stagedData.importId,
-        columnMapping,
-        assignmentMethod,
-        user?.role === 'SALES' ? undefined : assignedToId
-      );
+      const res = isMarketingManager
+        ? await marketingManagerService.previewBulkImport(stagedData.importId, columnMapping)
+        : await bulkImportClientService.previewImport(
+            stagedData.importId,
+            columnMapping,
+            assignmentMethod,
+            user?.role === 'SALES' ? undefined : assignedToId
+          );
 
       if (res.success && res.data) {
-        setPreviewData(res.data);
+        setPreviewData({
+          ...res.data,
+          sampleValidatedRows: Array.isArray(res.data.sampleValidatedRows)
+            ? res.data.sampleValidatedRows
+            : [],
+        });
         setStep('PREVIEW');
       } else {
         setErrorMessage(res.message || 'Failed to generate preview.');
@@ -473,15 +518,17 @@ export const BulkUploadPage: React.FC = () => {
 
     try {
       const config = {
-        method: user?.role === 'SALES' ? ('SELF' as const) : assignmentMethod,
-        assignedToId: user?.role === 'SALES' ? null : assignedToId || null
+        method: user?.role === 'SALES' ? ('SELF' as const) : isMarketingManager ? ('MANUAL' as const) : assignmentMethod,
+        assignedToId: user?.role === 'SALES' || isMarketingManager ? null : assignedToId || null
       };
 
-      const res = await bulkImportClientService.confirmImport(
-        stagedData.importId,
-        columnMapping,
-        config
-      );
+      const res = isMarketingManager
+        ? await marketingManagerService.confirmBulkImport(stagedData.importId, columnMapping)
+        : await bulkImportClientService.confirmImport(
+            stagedData.importId,
+            columnMapping,
+            config
+          );
 
       if (res.success && res.data) {
         const initialJobStatus: BulkImportJobStatus = {
@@ -502,6 +549,8 @@ export const BulkUploadPage: React.FC = () => {
           rowErrors: []
         };
         setCurrentJob(initialJobStatus);
+        setStagedData(null);
+        setPreviewData(null);
         setStep('PROCESSING');
       } else {
         setErrorMessage(res.message || 'Failed to start import.');
@@ -517,8 +566,12 @@ export const BulkUploadPage: React.FC = () => {
   const handleCancelImport = async () => {
     if (!currentJob?.importId) return;
     try {
-      const res = await bulkImportClientService.cancelImport(currentJob.importId);
+      const res = isMarketingManager
+        ? await marketingManagerService.cancelBulkImport(currentJob.importId)
+        : await bulkImportClientService.cancelImport(currentJob.importId);
       if (res.success) {
+        setStagedData(null);
+        setPreviewData(null);
         setCurrentJob((prev) => (prev ? { ...prev, status: 'CANCELLED' } : null));
       }
     } catch (err: any) {
@@ -1007,9 +1060,17 @@ export const BulkUploadPage: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-edge">
                 {stagedData.detectedHeaders.map((header) => {
-                  const sampleValues = stagedData.previewRows
-                    .map((r) => r[header])
-                    .filter(Boolean)
+                  const safePreviewRows = Array.isArray(stagedData.previewRows)
+                    ? stagedData.previewRows
+                    : [];
+                  const sampleValues = safePreviewRows
+                    .map((r) =>
+                      r && typeof r === 'object' && Object.prototype.hasOwnProperty.call(r, header)
+                        ? r[header]
+                        : ''
+                    )
+                    .map((v) => (v !== undefined && v !== null ? String(v).trim() : ''))
+                    .filter((v) => v.length > 0)
                     .slice(0, 3)
                     .join(' | ');
 
@@ -1020,7 +1081,10 @@ export const BulkUploadPage: React.FC = () => {
                       <td className="py-3.5 px-4 font-bold text-content-primary">
                         {header}
                       </td>
-                      <td className="py-3.5 px-4 text-content-secondary truncate max-w-xs font-mono text-[11px]">
+                      <td
+                        className="py-3.5 px-4 text-content-secondary truncate max-w-xs font-mono text-[11px]"
+                        title={sampleValues || undefined}
+                      >
                         {sampleValues || <span className="text-content-tertiary italic">Empty</span>}
                       </td>
                       <td className="py-3.5 px-4">
@@ -1051,7 +1115,11 @@ export const BulkUploadPage: React.FC = () => {
 
           <div className="flex items-center justify-between pt-4 border-t border-edge">
             <button
-              onClick={() => setStep('UPLOAD')}
+              onClick={() => {
+                setStagedData(null);
+                setPreviewData(null);
+                setStep('UPLOAD');
+              }}
               className="flex items-center gap-2 px-4 py-2.5 border border-edge text-content-secondary hover:text-content-primary rounded-xl text-xs font-semibold transition"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -1116,6 +1184,12 @@ export const BulkUploadPage: React.FC = () => {
                 Role-Based Assignment Configuration
               </h3>
             </div>
+
+            {isMarketingManager && (
+              <div className="p-4 bg-blue-50/80 border border-blue-200 rounded-xl text-xs sm:text-sm text-blue-900">
+                <span className="font-bold">Marketing Manager Unassigned Pool:</span> All valid leads imported by you will be placed into the Bulk Uploaded Unassigned Leads pool for authorized distribution. Customer contact details remain masked after submission.
+              </div>
+            )}
 
             {user?.role === 'SALES' && (
               <div className="p-4 bg-blue-50/80 border border-blue-200 rounded-xl text-xs sm:text-sm text-blue-900">
@@ -1242,32 +1316,40 @@ export const BulkUploadPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-edge">
-                  {previewData.sampleValidatedRows.map((r) => (
-                    <tr key={r.rowNumber} className="hover:bg-surface-hover/50 transition">
-                      <td className="py-3 px-3.5 font-mono font-medium">{r.rowNumber}</td>
-                      <td className="py-3 px-3.5 font-semibold text-content-primary">{r.name}</td>
-                      <td className="py-3 px-3.5 font-mono">{r.mobile}</td>
-                      <td className="py-3 px-3.5">
-                        {r.projectName || <span className="text-amber-600 italic font-medium">None (Unassigned)</span>}
-                      </td>
-                      <td className="py-3 px-3.5">
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                            r.status === 'VALID'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : r.status === 'DUPLICATE'
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-rose-100 text-rose-800'
-                          }`}
-                        >
-                          {r.status}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3.5 text-content-secondary">
-                        {r.status === 'VALID' ? 'Ready to import' : r.reason}
+                  {previewData.sampleValidatedRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-6 px-4 text-center text-content-muted italic">
+                        No sample rows available for preview. Validation counts above remain accurate.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    previewData.sampleValidatedRows.map((r) => (
+                      <tr key={r.rowNumber} className="hover:bg-surface-hover/50 transition">
+                        <td className="py-3 px-3.5 font-mono font-medium">{r.rowNumber}</td>
+                        <td className="py-3 px-3.5 font-semibold text-content-primary">{r.name}</td>
+                        <td className="py-3 px-3.5 font-mono">{r.mobile}</td>
+                        <td className="py-3 px-3.5">
+                          {r.projectName || <span className="text-amber-600 italic font-medium">None (Unassigned)</span>}
+                        </td>
+                        <td className="py-3 px-3.5">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                              r.status === 'VALID'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : r.status === 'DUPLICATE'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-rose-100 text-rose-800'
+                            }`}
+                          >
+                            {r.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3.5 text-content-secondary">
+                          {r.status === 'VALID' ? 'Ready to import' : r.reason}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -1575,8 +1657,8 @@ export const BulkUploadPage: React.FC = () => {
             </button>
           </div>
 
-          {/* TAB 1: Audit Reports Download */}
-          {summaryViewTab === 'METRICS' && (
+          {/* TAB 1: Audit Reports Download (disabled for Marketing Manager to prevent rejected-contact exports) */}
+          {summaryViewTab === 'METRICS' && !isMarketingManager && (
             <div className="bg-surface-card rounded-2xl p-6 sm:p-7 border border-edge shadow-sm space-y-4">
               <div className="flex items-center gap-2">
                 <Download className="w-5 h-5 text-brand-primary" />
@@ -1599,7 +1681,7 @@ export const BulkUploadPage: React.FC = () => {
                   </button>
                 )}
 
-                {currentJob.invalidCount > 0 && (
+                {!isMarketingManager && currentJob.invalidCount > 0 && (
                   <button
                     onClick={() => bulkImportClientService.downloadReport(currentJob.importId, 'INVALID')}
                     className="flex items-center gap-2 px-4 py-2.5 text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-900 border border-rose-200 rounded-xl transition shadow-sm cursor-pointer"
@@ -1648,7 +1730,7 @@ export const BulkUploadPage: React.FC = () => {
                   </p>
                 </div>
 
-                {currentJob.invalidCount > 0 && (
+                {!isMarketingManager && currentJob.invalidCount > 0 && (
                   <button
                     onClick={() => bulkImportClientService.downloadReport(currentJob.importId, 'INVALID')}
                     className="flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-xl transition shadow-sm cursor-pointer shrink-0"
@@ -1698,7 +1780,7 @@ export const BulkUploadPage: React.FC = () => {
                               #{err.rowNumber}
                             </td>
                             <td className="py-2.5 px-4 font-medium text-content-primary">
-                              {err.customerIdentifier || 'N/A'}
+                              {isMarketingManager ? 'Masked' : err.customerIdentifier || 'N/A'}
                             </td>
                             <td className="py-2.5 px-4">
                               <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">

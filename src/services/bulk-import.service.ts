@@ -59,7 +59,7 @@ export class BulkImportClientService {
   }
 
   /**
-   * Requests cancellation of an in-progress or queued import.
+   * Requests cancellation of an in-progress or queued import job.
    */
   async cancelImport(importId: string): Promise<ApiResponse<{ importId: string; status: string }>> {
     return api.post(`/bulk-import/cancel/${importId}`, {});

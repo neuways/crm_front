@@ -11,10 +11,12 @@ export interface AppHeaderProps {
   onShowPlaceholderNotice?: (featureName: string) => void;
 }
 
-const ROLE_ROOT_PREFIXES = new Set(["manager", "team-leader", "sales", "admin"]);
+const ROLE_ROOT_PREFIXES = new Set(["manager", "team-leader", "sales", "admin", "marketing-manager"]);
 
 const EXPLICIT_SUBPATH_BREADCRUMBS: Record<string, readonly string[]> = {
   dashboard: ["Dashboard"],
+  "dashboard/breakdown": ["Dashboard", "Employee Breakdown"],
+  "dashboard/leads": ["Dashboard", "Filtered Leads"],
   overview: ["Dashboard"],
   leads: ["Leads"],
   activities: ["Activities"],
@@ -22,6 +24,9 @@ const EXPLICIT_SUBPATH_BREADCRUMBS: Record<string, readonly string[]> = {
   "my-performance": ["My Performance"],
   "daily-work-report": ["Daily Work Report"],
   "assign-leads": ["Assign Leads"],
+  "team-performance/stage": ["Team Performance", "Stage Details"],
+  "unassigned-leads": ["Unassigned Leads"],
+  "new-lead": ["Add New Lead"],
   "bulk-upload": ["Bulk Upload"],
   "follow-ups/pending": ["Pending Follow-ups"],
   "follow-ups/future": ["Future Follow-ups"],
@@ -64,7 +69,12 @@ export function resolveHeaderBreadcrumb(pathname: string): string[] {
   }
 
   const firstLower = rawSegments[0].toLowerCase();
-  const rootLabel = firstLower === "admin" ? "Admin" : "Sales";
+  const rootLabel =
+    firstLower === "admin"
+      ? "Admin"
+      : firstLower === "marketing-manager"
+      ? "Marketing Manager"
+      : "Sales";
   const subSegments = ROLE_ROOT_PREFIXES.has(firstLower)
     ? rawSegments.slice(1)
     : rawSegments;
@@ -129,6 +139,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     day: "numeric",
   });
 
+  const isMarketingManager = currentUser.role === "MARKETING_MANAGER";
+
   return (
     <header className="sticky top-0 z-30 h-16 w-full max-w-full bg-surface-header border-b border-edge px-2.5 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4">
       {/* Left: Mobile hamburger & dynamic breadcrumb */}
@@ -176,30 +188,36 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </div>
       </div>
 
-      {/* Center: Functional Global CRM Search (lg+ inline; <lg uses compact header toggle + slide-down bar) */}
-      <div className="flex-1 max-w-md hidden lg:block min-w-0">
-        <GlobalSearchBar currentUser={currentUser} />
-      </div>
+      {/* Center: Functional Global CRM Search (hidden for Marketing Manager) */}
+      {!isMarketingManager && (
+        <div className="flex-1 max-w-md hidden lg:block min-w-0">
+          <GlobalSearchBar currentUser={currentUser} />
+        </div>
+      )}
 
       {/* Right: Mobile/Tablet Search Icon, Notifications & User profile */}
       <div className="flex items-center gap-1 sm:gap-3 shrink-0">
-        {/* Mobile & Tablet Search Toggle (<1024px) */}
-        <button
-          type="button"
-          onClick={() => setIsMobileSearchOpen(!isMobileSearchOpen)}
-          className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-content-secondary hover:bg-surface-subtle lg:hidden transition-colors shrink-0"
-          aria-label="Toggle search"
-          aria-expanded={isMobileSearchOpen}
-        >
-          {isMobileSearchOpen ? (
-            <X className="h-4 w-4" />
-          ) : (
-            <Search className="h-4 w-4" />
-          )}
-        </button>
+        {!isMarketingManager && (
+          <>
+            {/* Mobile & Tablet Search Toggle (<1024px) */}
+            <button
+              type="button"
+              onClick={() => setIsMobileSearchOpen(!isMobileSearchOpen)}
+              className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-content-secondary hover:bg-surface-subtle lg:hidden transition-colors shrink-0"
+              aria-label="Toggle search"
+              aria-expanded={isMobileSearchOpen}
+            >
+              {isMobileSearchOpen ? (
+                <X className="h-4 w-4" />
+              ) : (
+                <Search className="h-4 w-4" />
+              )}
+            </button>
 
-        {/* Functional Notification Bell & Dropdown */}
-        <NotificationBellDropdown />
+            {/* Functional Notification Bell & Dropdown */}
+            <NotificationBellDropdown />
+          </>
+        )}
 
         <div className="h-4 w-px bg-edge hidden lg:block" />
 
@@ -222,6 +240,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 ? "Sales Agent"
                 : currentUser.role === "TEAM_LEADER"
                 ? "Team Leader"
+                : currentUser.role === "MARKETING_MANAGER"
+                ? "Marketing Manager"
                 : currentUser.role}
             </span>
           </div>
@@ -229,7 +249,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       </div>
 
       {/* Mobile & Tablet Slide-down Search Bar (<1024px) */}
-      {isMobileSearchOpen && (
+      {!isMarketingManager && isMobileSearchOpen && (
         <div className="absolute top-16 left-0 right-0 bg-surface-header border-b border-edge p-3 lg:hidden z-30 shadow-dropdown">
           <GlobalSearchBar
             currentUser={currentUser}

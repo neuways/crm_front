@@ -34,6 +34,7 @@ import {
 import { enquiryService } from "../../../services/enquiry.service.js";
 import { userService } from "../../../services/user.service.js";
 import { propertyMappingService } from "../../../services/property-mapping.service.js";
+import { marketingManagerService } from "../../../services/marketing-manager.service.js";
 import { useAuth } from "../../../context/AuthContext.js";
 import {
   ApiResponse,
@@ -218,6 +219,49 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
   // Fetch properties and role-relevant assignment pools on modal open
   useEffect(() => {
     if (!isOpen) return;
+
+    if (role === "MARKETING_MANAGER") {
+      marketingManagerService
+        .getPropertyOptions()
+        .then((res) => {
+          if (res.success && Array.isArray(res.data?.properties)) {
+            setPropertyMappings(
+              res.data.properties.map((p) => ({
+                _id: p.id,
+                id: p.id,
+                propertyName: p.propertyName,
+                agentIds: [],
+                isActive: true,
+              })) as unknown as IPropertyMappingItem[],
+            );
+          }
+        })
+        .catch(() => {});
+
+      marketingManagerService
+        .getHierarchyOptions()
+        .then((res) => {
+          if (res.success && res.data) {
+            const combined = [
+              ...(res.data.managers || []),
+              ...(res.data.teamLeaders || []),
+              ...(res.data.salesAgents || []),
+            ].map((e) => ({
+              id: e.id,
+              name: e.name,
+              email: "",
+              role: e.role,
+              isActive: e.isActive !== false,
+              mustChangePassword: false,
+              hasGoogleLinked: false,
+              createdAt: "",
+            })) as EmployeeProfile[];
+            setEligibleEmployees(combined);
+          }
+        })
+        .catch(() => {});
+      return;
+    }
 
     propertyMappingService
       .listMappings()
@@ -455,7 +499,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
         managerAssignOption === "SELF"
           ? user?.id
           : managerSelectedAgentId || user?.id;
-    } else if (role === "ADMIN") {
+    } else if (role === "ADMIN" || role === "MARKETING_MANAGER") {
       if (adminAssignOption === "ROUND_ROBIN") {
         assignmentMethod = "ROUND_ROBIN";
       } else {
@@ -701,6 +745,11 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
 
       setIsCheckingDuplicate(true);
       try {
+        if (role === "MARKETING_MANAGER") {
+          // Marketing Manager duplicate check runs strictly server-side on submit with sanitized responses
+          setIsCheckingDuplicate(false);
+          return;
+        }
         const res = await enquiryService.checkDuplicates(
           {
             ...(validMob ? { mobile: trimmedMob } : {}),
@@ -959,7 +1008,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
     }
 
     if (
-      role === "ADMIN" &&
+      (role === "ADMIN" || role === "MARKETING_MANAGER") &&
       adminAssignOption === "MANUAL" &&
       !adminSelectedEmployeeId
     ) {
@@ -1030,7 +1079,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
         } else {
           assignedToId = managerSelectedAgentId || user?.id;
         }
-      } else if (role === "ADMIN") {
+      } else if (role === "ADMIN" || role === "MARKETING_MANAGER") {
         if (adminAssignOption === "ROUND_ROBIN") {
           assignmentMethod = "ROUND_ROBIN";
           assignedToId = undefined;
@@ -1069,6 +1118,78 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
         allowReEnquiry,
         previousEnquiryId: duplicateConflict?.previousEnquiry?.id,
       };
+
+      if (role === "MARKETING_MANAGER") {
+        const mmRes = await marketingManagerService.createLead({
+          name: payload.name,
+          mobile: payload.mobile,
+          email: payload.email,
+          projectName: payload.projectName,
+          preferredLocation: payload.preferredLocation,
+          requirement: payload.requirement,
+          budgetMin: payload.budgetMin,
+          budgetMax: payload.budgetMax,
+          remark: payload.remark,
+          description: payload.description,
+          source: payload.source,
+          preferredContactMethod: payload.preferredContactMethod,
+          preferredContactTiming: payload.preferredContactTiming,
+          assignmentMethod: payload.assignmentMethod,
+          assignedToId: payload.assignedToId,
+        });
+
+        if (mmRes.statusCode === 409 || (mmRes as any).duplicate) {
+          setSubmitError(
+            mmRes.message ||
+              "A lead with matching contact details already exists in the CRM.",
+          );
+          setIsSubmitting(false);
+          return;
+        }
+
+        if (!mmRes.success || !mmRes.data) {
+          setSubmitError(
+            mmRes.message || "Failed to create lead. Please try again.",
+          );
+          setIsSubmitting(false);
+          return;
+        }
+
+        const createdMm = mmRes.data;
+        // Clear all sensitive customer form values immediately after submission
+        setFormData(initialFormState);
+        setSelectedTimingOption(PREFERRED_TIMING_OPTIONS[0]);
+        setManualTimingValue("");
+        setAdminSelectedEmployeeId("");
+        setAdminAssignOption("ROUND_ROBIN");
+
+        const liveLead: NewLeadItem = {
+          id: createdMm.id || createdMm.leadId || `lead-${Date.now()}`,
+          srNo: "01",
+          name: createdMm.customerName || payload.name,
+          initials,
+          avatarColor: "bg-blue-100 text-brand-primary",
+          mobile: "**********",
+          price: priceDisplay,
+          remark: "Active prospective enquiry",
+          isMockData: false,
+          createdAt: createdMm.createdAt,
+          assignedTo: createdMm.assigneeName
+            ? { id: "assigned", name: createdMm.assigneeName, role: "SALES" }
+            : null,
+          status: "ACTIVE",
+        };
+        onEnquiryCreated(liveLead);
+        setCreatedSummary({
+          name: createdMm.customerName || payload.name,
+          ref: createdMm.leadId || createdMm.id || "",
+          isUnassigned: Boolean(createdMm.isUnassigned),
+          assigneeName: createdMm.assigneeName || undefined,
+        });
+        setSubmitSuccess(true);
+        setIsSubmitting(false);
+        return;
+      }
 
       const res = await enquiryService.createEnquiry(payload);
 
@@ -2115,7 +2236,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                   </div>
                 )}
 
-                {role === "ADMIN" && (
+                {(role === "ADMIN" || role === "MARKETING_MANAGER") && (
                   <div className="space-y-3 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
                     <span className="text-xs font-semibold text-content-primary block">
                       Distribution & Assignment Mode:
@@ -2216,7 +2337,9 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                           </option>
                           {eligibleEmployees.map((emp) => (
                             <option key={emp.id} value={emp.id}>
-                              {emp.name} ({emp.role} - {emp.email})
+                              {role === "MARKETING_MANAGER"
+                                ? `${emp.name} (${emp.role})`
+                                : `${emp.name} (${emp.role} - ${emp.email})`}
                             </option>
                           ))}
                         </select>

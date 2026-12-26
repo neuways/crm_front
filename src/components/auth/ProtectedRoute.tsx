@@ -108,6 +108,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
       return <Navigate to="/team-leader/dashboard" replace />;
     }
 
+    if (user.role === 'MARKETING_MANAGER') {
+      return <Navigate to="/marketing-manager/dashboard" replace />;
+    }
+
     // If SALES attempts to navigate to a MANAGER or ADMIN restricted route, redirect to Sales Dashboard
     if (user.role === 'SALES') {
       return <Navigate to="/sales/dashboard" replace />;
@@ -126,15 +130,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
             Your authenticated role (<span className="font-semibold">{user.role}</span>) does not have authorization to access this view.
           </p>
           <a
-            href={
-              user.role === 'ADMIN'
-                ? '/admin/dashboard'
-                : user.role === 'MANAGER'
-                ? '/manager/dashboard'
-                : user.role === 'TEAM_LEADER'
-                ? '/team-leader/dashboard'
-                : '/sales/dashboard'
-            }
+            href="/login"
             className="inline-flex items-center px-4 py-2 border border-transparent text-xs font-semibold rounded-md shadow-sm text-white bg-brand-primary hover:bg-brand-secondary focus:outline-none"
           >
             Go to My Dashboard

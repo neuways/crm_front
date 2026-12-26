@@ -34,6 +34,14 @@ const DuplicateDataPage = lazyNamed(() => import('../features/duplicate-data/Dup
 const BulkUploadPage = lazyNamed(() => import('../features/bulk-upload/BulkUploadPage.js'), 'BulkUploadPage');
 const DailyWorkReportPage = lazyNamed(() => import('../features/daily-work-report/DailyWorkReportPage.js'), 'DailyWorkReportPage');
 const LeadAutomationPage = lazyNamed(() => import('../features/lead-automation/LeadAutomationPage.js'), 'LeadAutomationPage');
+const MarketingManagerDashboardPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerDashboardPage.js'), 'MarketingManagerDashboardPage');
+const MarketingManagerBreakdownPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerBreakdownPage.js'), 'MarketingManagerBreakdownPage');
+const MarketingManagerDashboardLeadsPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerDashboardLeadsPage.js'), 'MarketingManagerDashboardLeadsPage');
+const MarketingManagerTeamPerformancePage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerTeamPerformancePage.js'), 'MarketingManagerTeamPerformancePage');
+const MarketingManagerStageDetailsPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerStageDetailsPage.js'), 'MarketingManagerStageDetailsPage');
+const MarketingManagerUnassignedLeadsPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerUnassignedLeadsPage.js'), 'MarketingManagerUnassignedLeadsPage');
+const MarketingManagerAddLeadPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerAddLeadPage.js'), 'MarketingManagerAddLeadPage');
+const MarketingManagerBulkUploadPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerBulkUploadPage.js'), 'MarketingManagerBulkUploadPage');
 
 const RouteFallback: React.FC = () => (
   <div className="min-h-[45vh] flex items-center justify-center p-6">
@@ -50,6 +58,9 @@ export const AppRoutes: React.FC = () => {
 
   // Root redirect destination for authenticated employees
   const getRootDestination = () => {
+    if (user?.role === 'MARKETING_MANAGER') {
+      return '/marketing-manager/dashboard';
+    }
     if (user?.role === 'ADMIN') {
       return '/admin/dashboard';
     }
@@ -106,6 +117,72 @@ export const AppRoutes: React.FC = () => {
         {/* Index & Generic Dashboard Redirects */}
         <Route index element={<Navigate to={getRootDestination()} replace />} />
         <Route path="dashboard" element={<Navigate to={getRootDestination()} replace />} />
+
+        {/* Dedicated Marketing Manager Routes (MARKETING_MANAGER only) */}
+        <Route
+          path="marketing-manager/dashboard"
+          element={
+            <ProtectedRoute allowedRoles={['MARKETING_MANAGER']}>
+              <MarketingManagerDashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="marketing-manager/dashboard/breakdown"
+          element={
+            <ProtectedRoute allowedRoles={['MARKETING_MANAGER']}>
+              <MarketingManagerBreakdownPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="marketing-manager/dashboard/leads"
+          element={
+            <ProtectedRoute allowedRoles={['MARKETING_MANAGER']}>
+              <MarketingManagerDashboardLeadsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="marketing-manager/team-performance"
+          element={
+            <ProtectedRoute allowedRoles={['MARKETING_MANAGER']}>
+              <MarketingManagerTeamPerformancePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="marketing-manager/team-performance/stage"
+          element={
+            <ProtectedRoute allowedRoles={['MARKETING_MANAGER']}>
+              <MarketingManagerStageDetailsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="marketing-manager/unassigned-leads"
+          element={
+            <ProtectedRoute allowedRoles={['MARKETING_MANAGER']}>
+              <MarketingManagerUnassignedLeadsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="marketing-manager/new-lead"
+          element={
+            <ProtectedRoute allowedRoles={['MARKETING_MANAGER']}>
+              <MarketingManagerAddLeadPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="marketing-manager/bulk-upload"
+          element={
+            <ProtectedRoute allowedRoles={['MARKETING_MANAGER']}>
+              <MarketingManagerBulkUploadPage />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Sales Agent Dashboard Route */}
         <Route path="sales/dashboard" element={<SalesDashboardPage />} />

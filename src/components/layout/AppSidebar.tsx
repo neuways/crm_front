@@ -19,6 +19,8 @@ import {
   AlarmClock,
   ClipboardList,
   Bot,
+  UserPlus,
+  Inbox,
 } from "lucide-react";
 import { UserProfile } from "../../types/auth.types.js";
 import { enquiryService } from "../../services/enquiry.service.js";
@@ -40,7 +42,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 }) => {
   const [duplicateBadgeCount, setDuplicateBadgeCount] = useState<number>(0);
 
+  const isMarketingManager = currentUser.role === "MARKETING_MANAGER";
+
   const refreshDuplicateBadge = useCallback(async () => {
+    if (isMarketingManager) return;
     try {
       const count = await enquiryService.getDuplicateCount({
         category: "PENDING",
@@ -49,9 +54,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     } catch {
       // Non-fatal sidebar badge refresh failure
     }
-  }, []);
+  }, [isMarketingManager]);
 
   useEffect(() => {
+    if (isMarketingManager) return;
     void refreshDuplicateBadge();
     const handleSync = () => {
       void refreshDuplicateBadge();
@@ -66,7 +72,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       window.removeEventListener("crm:notification-refresh", handleSync);
       window.removeEventListener("nueways:reconnected", handleSync);
     };
-  }, [refreshDuplicateBadge]);
+  }, [isMarketingManager, refreshDuplicateBadge]);
   const salesNavItems = [
     {
       name: "Sales Dashboard",
@@ -391,14 +397,52 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     },
   ];
 
+  const marketingManagerNavItems = [
+    {
+      name: "Dashboard",
+      path: "/marketing-manager/dashboard",
+      icon: LayoutDashboard,
+      implemented: true,
+    },
+    {
+      name: "Team Performance",
+      path: "/marketing-manager/team-performance",
+      icon: BarChart3,
+      implemented: true,
+    },
+    {
+      name: "Unassigned Leads",
+      path: "/marketing-manager/unassigned-leads",
+      icon: Inbox,
+      implemented: true,
+    },
+    {
+      name: "Add New Lead",
+      path: "/marketing-manager/new-lead",
+      icon: UserPlus,
+      implemented: true,
+    },
+    {
+      name: "Bulk Data Upload",
+      path: "/marketing-manager/bulk-upload",
+      icon: UploadCloud,
+      implemented: true,
+    },
+  ];
+
   const navItems =
-    currentUser.role === "MANAGER"
+    currentUser.role === "MARKETING_MANAGER"
+      ? marketingManagerNavItems
+      : currentUser.role === "MANAGER"
       ? managerNavItems
       : currentUser.role === "TEAM_LEADER"
       ? teamLeaderNavItems
       : currentUser.role === "ADMIN" ? adminNavItems : salesNavItems;
 
   const getHomeRoute = () => {
+    if (currentUser.role === "MARKETING_MANAGER") {
+      return "/marketing-manager/dashboard";
+    }
     if (currentUser.role === "ADMIN") {
       return "/admin/dashboard";
     }
@@ -417,7 +461,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     location.pathname.replace(/\/+$/, "") === homeRoute.replace(/\/+$/, "");
 
   const roleSubtitle =
-    currentUser.role === "ADMIN"
+    currentUser.role === "MARKETING_MANAGER"
+      ? "Marketing Operations"
+      : currentUser.role === "ADMIN"
       ? "Administration"
       : currentUser.role === "MANAGER" || currentUser.role === "TEAM_LEADER"
       ? "Team Management"
@@ -461,7 +507,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                   Neuways CRM
                 </span>
                 <span className="text-[10px] font-semibold tracking-wider text-content-muted uppercase leading-normal mt-0.5 truncate">
-                  {currentUser.role === 'ADMIN'
+                  {currentUser.role === 'MARKETING_MANAGER'
+                    ? 'Marketing Operations'
+                    : currentUser.role === 'ADMIN'
                     ? 'Administration'
                     : currentUser.role === 'MANAGER' || currentUser.role === 'TEAM_LEADER'
                     ? 'Team Management'
@@ -490,6 +538,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 ? 'Manager Navigation'
                 : currentUser.role === 'TEAM_LEADER'
                 ? 'Team Leader Navigation'
+                : currentUser.role === 'MARKETING_MANAGER'
+                ? 'Marketing Navigation'
                 : 'Pipeline Navigation'}
             </div>
 
@@ -571,6 +621,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                   ? "Team Leader"
                   : currentUser.role === "MANAGER"
                   ? "Sales Manager"
+                  : currentUser.role === "MARKETING_MANAGER"
+                  ? "Marketing Manager"
                   : "Administrator"}
               </span>
             </div>

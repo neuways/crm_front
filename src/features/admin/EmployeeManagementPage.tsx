@@ -33,9 +33,15 @@ import { useSmartNavigation } from '../../context/NavigationHistoryContext.js';
 
 const parseRoleFilterParam = (
   value: string | null,
-): 'ALL' | 'ADMIN' | 'MANAGER' | 'TEAM_LEADER' | 'SALES' => {
+): 'ALL' | 'ADMIN' | 'MANAGER' | 'TEAM_LEADER' | 'SALES' | 'MARKETING_MANAGER' => {
   const upper = value?.toUpperCase();
-  if (upper === 'ADMIN' || upper === 'MANAGER' || upper === 'TEAM_LEADER' || upper === 'SALES') {
+  if (
+    upper === 'ADMIN' ||
+    upper === 'MANAGER' ||
+    upper === 'TEAM_LEADER' ||
+    upper === 'SALES' ||
+    upper === 'MARKETING_MANAGER'
+  ) {
     return upper;
   }
   return 'ALL';
@@ -62,7 +68,7 @@ export const EmployeeManagementPage: React.FC = () => {
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState(restoredEmpState?.searchQuery || '');
-  const [roleFilter, setRoleFilter] = useState<'ALL' | 'ADMIN' | 'MANAGER' | 'TEAM_LEADER' | 'SALES'>(() =>
+  const [roleFilter, setRoleFilter] = useState<'ALL' | 'ADMIN' | 'MANAGER' | 'TEAM_LEADER' | 'SALES' | 'MARKETING_MANAGER'>(() =>
     parseRoleFilterParam(searchParams.get('role'))
   );
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>(() =>
@@ -254,6 +260,8 @@ export const EmployeeManagementPage: React.FC = () => {
         return <StatusBadge label="MANAGER" variant="info" showDot />;
       case 'TEAM_LEADER':
         return <StatusBadge label="TEAM LEADER" variant="warning" showDot />;
+      case 'MARKETING_MANAGER':
+        return <StatusBadge label="MARKETING MANAGER" variant="success" showDot />;
       case 'SALES':
         return <StatusBadge label="SALES" variant="neutral" showDot />;
       default:
@@ -427,6 +435,7 @@ export const EmployeeManagementPage: React.FC = () => {
               <option value="SALES">Sales Agents</option>
               <option value="TEAM_LEADER">Team Leaders</option>
               <option value="MANAGER">Managers</option>
+              <option value="MARKETING_MANAGER">Marketing Managers</option>
               <option value="ADMIN">Administrators</option>
             </select>
 

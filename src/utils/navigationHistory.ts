@@ -13,7 +13,7 @@
  * - Prevents navigation loops and handles direct URL / refresh / deep links safely
  */
 
-export type NavUserRole = 'ADMIN' | 'MANAGER' | 'TEAM_LEADER' | 'SALES' | string | undefined | null;
+export type NavUserRole = 'ADMIN' | 'MANAGER' | 'TEAM_LEADER' | 'SALES' | 'MARKETING_MANAGER' | string | undefined | null;
 
 export interface NavigationEntry {
   /** Canonical path including search and hash, e.g. /leads?tab=active&page=3 */
@@ -54,6 +54,7 @@ const OVERVIEW_PATHS = new Set<string>([
   '/team-leader/dashboard',
   '/team-leader/overview',
   '/sales/dashboard',
+  '/marketing-manager/dashboard',
 ]);
 
 const NON_BACK_TARGET_PATHS = new Set<string>([
@@ -69,6 +70,7 @@ export function getOverviewRouteForRole(role?: NavUserRole): string {
   if (role === 'ADMIN') return '/admin/dashboard';
   if (role === 'MANAGER') return '/manager/dashboard';
   if (role === 'TEAM_LEADER') return '/team-leader/dashboard';
+  if (role === 'MARKETING_MANAGER') return '/marketing-manager/dashboard';
   return '/sales/dashboard';
 }
 
@@ -132,6 +134,13 @@ export function isRouteAuthorizedForRole(rawPath: string, role?: NavUserRole): b
   // Shared legacy redirect routes allowing ADMIN & MANAGER
   if (basePath === '/admin/assign-leads' || basePath === '/manager/assign-leads') {
     return role === 'ADMIN' || role === 'MANAGER';
+  }
+
+  if (basePath === '/marketing-manager' || basePath.startsWith('/marketing-manager/')) {
+    return role === 'MARKETING_MANAGER';
+  }
+  if (role === 'MARKETING_MANAGER') {
+    return false;
   }
 
   if (basePath === '/admin' || basePath.startsWith('/admin/')) {

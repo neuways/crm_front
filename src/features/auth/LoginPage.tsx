@@ -114,22 +114,31 @@ export const LoginPage: React.FC = () => {
     const isSales = role === "SALES";
     const isManager = role === "MANAGER";
     const isTeamLeader = role === "TEAM_LEADER";
+    const isMarketingManager = role === "MARKETING_MANAGER";
 
     const isRestrictedForSales =
       fromLocation?.startsWith("/manager") ||
       fromLocation?.startsWith("/team-leader") ||
-      fromLocation?.startsWith("/admin");
+      fromLocation?.startsWith("/admin") ||
+      fromLocation?.startsWith("/marketing-manager");
 
     const isRestrictedForManager =
       fromLocation?.startsWith("/admin") ||
-      fromLocation?.startsWith("/team-leader");
+      fromLocation?.startsWith("/team-leader") ||
+      fromLocation?.startsWith("/marketing-manager");
 
     const isRestrictedForTeamLeader =
       fromLocation?.startsWith("/admin") ||
-      fromLocation?.startsWith("/manager");
+      fromLocation?.startsWith("/manager") ||
+      fromLocation?.startsWith("/marketing-manager");
+
+    const isRestrictedForMarketingManager =
+      !fromLocation?.startsWith("/marketing-manager");
 
     if (fromLocation && fromLocation !== "/login" && fromLocation !== "/") {
-      if (isSales && isRestrictedForSales) {
+      if (isMarketingManager && isRestrictedForMarketingManager) {
+        navigate("/marketing-manager/dashboard", { replace: true });
+      } else if (isSales && isRestrictedForSales) {
         navigate("/sales/dashboard", { replace: true });
       } else if (isManager && isRestrictedForManager) {
         navigate("/manager/dashboard", { replace: true });
@@ -138,6 +147,8 @@ export const LoginPage: React.FC = () => {
       } else {
         navigate(fromLocation, { replace: true });
       }
+    } else if (role === "MARKETING_MANAGER") {
+      navigate("/marketing-manager/dashboard", { replace: true });
     } else if (role === "SALES") {
       navigate("/sales/dashboard", { replace: true });
     } else if (role === "MANAGER") {
