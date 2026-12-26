@@ -50,6 +50,7 @@ export const LoginPage: React.FC = () => {
     user,
     sessionError,
     retryAfterSeconds = 0,
+    loginRetryAfterSeconds = 0,
     retrySessionVerification,
   } = useAuth();
 
@@ -177,7 +178,7 @@ export const LoginPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (isLoading || retryAfterSeconds > 0) return;
+    if (isLoading || loginRetryAfterSeconds > 0) return;
     if (!validateForm()) return;
 
     setFormError(null);
@@ -268,8 +269,8 @@ export const LoginPage: React.FC = () => {
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
               <span className="leading-relaxed font-medium">
                 {formError}
-                {retryAfterSeconds > 0 && /too many requests/i.test(formError)
-                  ? ` (${retryAfterSeconds}s)`
+                {loginRetryAfterSeconds > 0 && /too many requests/i.test(formError)
+                  ? ` (${loginRetryAfterSeconds}s)`
                   : ""}
               </span>
             </div>
@@ -352,11 +353,11 @@ export const LoginPage: React.FC = () => {
                 variant="primary"
                 size="md"
                 isLoading={isLoading}
-                disabled={retryAfterSeconds > 0 && Boolean(formError && /too many requests/i.test(formError))}
+                disabled={loginRetryAfterSeconds > 0 && Boolean(formError && /too many requests/i.test(formError))}
                 className="min-h-[44px] w-full shadow-sm shadow-blue-500/25"
               >
-                {retryAfterSeconds > 0 && formError && /too many requests/i.test(formError)
-                  ? `Wait ${retryAfterSeconds}s`
+                {loginRetryAfterSeconds > 0 && formError && /too many requests/i.test(formError)
+                  ? `Wait ${loginRetryAfterSeconds}s`
                   : "Sign In"}
               </Button>
             </div>

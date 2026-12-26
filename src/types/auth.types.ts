@@ -42,6 +42,7 @@ export interface AuthContextType {
   isLoading: boolean;
   sessionError?: string | null;
   retryAfterSeconds?: number;
+  loginRetryAfterSeconds?: number;
   retrySessionVerification?: () => Promise<void>;
   login: (
     credentials: LoginCredentials,

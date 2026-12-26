@@ -195,6 +195,8 @@ class ApiClient {
   ) => void;
 
   private inMemoryToken: string | null = null;
+  private inMemoryUser: UserProfile | null = null;
+  private authEpoch = 0;
   private inflightGets = new Map<string, Promise<ApiResponse<unknown>>>();
   private shortCache = new Map<string, CacheEntry<unknown>>();
   private rateLimitCooldownUntil = new Map<string, number>();
@@ -210,21 +212,22 @@ class ApiClient {
   }
 
   private initBroadcastChannel(): void {
-    if (
-      typeof window === "undefined" ||
-      typeof BroadcastChannel === "undefined"
-    ) {
+    if (typeof BroadcastChannel === "undefined") {
       return;
     }
 
     try {
       this.authChannel = new BroadcastChannel(AUTH_SYNC_CHANNEL);
+      (this.authChannel as unknown as { unref?: () => void }).unref?.();
       this.authChannel.onmessage = (event: MessageEvent<AuthSyncMessage>) => {
         const msg = event?.data;
         if (!msg || msg.senderId === this.tabId) return;
 
         if (msg.type === "TOKEN_REFRESHED") {
           this.inMemoryToken = msg.token ?? null;
+          if (msg.user) {
+            this.inMemoryUser = msg.user;
+          }
           this.lastRefreshedFromBroadcastAt = msg.refreshedAt || Date.now();
           this.lastRefreshTimestamp = this.lastRefreshedFromBroadcastAt;
           this.inflightGets.clear();
@@ -233,12 +236,19 @@ class ApiClient {
             msg.user ?? undefined,
           );
         } else if (msg.type === "LOGIN") {
+          this.authEpoch += 1;
           this.inMemoryToken = msg.token ?? null;
+          this.inMemoryUser = msg.user ?? null;
+          this.lastRefreshTimestamp = msg.refreshedAt || Date.now();
+          this.clearSessionAuthCooldowns();
           this.inflightGets.clear();
           this.shortCache.clear();
           this.onRemoteLoginHandler?.(this.inMemoryToken, msg.user);
         } else if (msg.type === "LOGOUT") {
+          this.authEpoch += 1;
           this.inMemoryToken = null;
+          this.inMemoryUser = null;
+          this.clearSessionAuthCooldowns();
           this.inflightGets.clear();
           this.shortCache.clear();
           this.onRemoteLogoutHandler?.();
@@ -247,9 +257,14 @@ class ApiClient {
           msg.cooldownKey &&
           typeof msg.cooldownUntilMs === "number"
         ) {
-          const existingUntil = this.rateLimitCooldownUntil.get(msg.cooldownKey) || 0;
-          if (msg.cooldownUntilMs > existingUntil) {
-            this.rateLimitCooldownUntil.set(msg.cooldownKey, msg.cooldownUntilMs);
+          const nowMs = Date.now();
+          const maxAllowedUntilMs = nowMs + 3600 * 1000;
+          if (msg.cooldownUntilMs > nowMs) {
+            const boundedUntilMs = Math.min(msg.cooldownUntilMs, maxAllowedUntilMs);
+            const existingUntil = this.rateLimitCooldownUntil.get(msg.cooldownKey) || 0;
+            if (boundedUntilMs > existingUntil) {
+              this.rateLimitCooldownUntil.set(msg.cooldownKey, boundedUntilMs);
+            }
           }
         }
       };
@@ -268,11 +283,26 @@ class ApiClient {
   }
 
   broadcastLogin(token: string | null, user: UserProfile): void {
+    this.authEpoch += 1;
+    this.inMemoryToken = token;
+    this.inMemoryUser = user;
+    this.clearSessionAuthCooldowns();
     this.postAuthSync({ type: "LOGIN", token, user, refreshedAt: Date.now() });
   }
 
   broadcastLogout(): void {
+    this.authEpoch += 1;
+    this.inMemoryToken = null;
+    this.inMemoryUser = null;
+    this.clearSessionAuthCooldowns();
     this.postAuthSync({ type: "LOGOUT" });
+  }
+
+  clearSessionAuthCooldowns(): void {
+    this.rateLimitCooldownUntil.delete("/auth/me");
+    this.rateLimitCooldownUntil.delete("/auth/refresh");
+    this.rateLimitHitCounts.delete("/auth/me");
+    this.rateLimitHitCounts.delete("/auth/refresh");
   }
 
   clearReadCache(): void {
@@ -295,6 +325,7 @@ class ApiClient {
     if (remainingMs <= 0) {
       if (until > 0) {
         this.rateLimitCooldownUntil.delete(key);
+        this.rateLimitHitCounts.delete(key);
       }
       return 0;
     }
@@ -306,6 +337,11 @@ class ApiClient {
     explicitRetryAfterSec?: number,
   ): number {
     const key = this.normalizeCooldownKey(endpoint);
+    // Reset backoff escalation if any prior cooldown already expired
+    const existingUntil = this.rateLimitCooldownUntil.get(key) || 0;
+    if (existingUntil <= Date.now()) {
+      this.rateLimitHitCounts.delete(key);
+    }
     const prevHits = this.rateLimitHitCounts.get(key) || 0;
     const waitSec =
       explicitRetryAfterSec !== undefined
@@ -333,6 +369,9 @@ class ApiClient {
 
   setToken(token: string | null): void {
     this.inMemoryToken = token;
+    if (!token) {
+      this.inMemoryUser = null;
+    }
     this.inflightGets.clear();
     this.shortCache.clear();
   }
@@ -420,12 +459,28 @@ class ApiClient {
       return this.refreshPromise;
     }
 
+    const startEpoch = this.authEpoch;
+
     const executeRefresh = async (): Promise<RefreshOutcome> => {
       const lockWaitStartedAt = Date.now();
 
       return this.runWithCrossTabLock<RefreshOutcome>(async () => {
-        // Yield briefly so any BroadcastChannel message posted by the lock's previous holder is processed
-        await Promise.resolve();
+        // Yield across macrotask/IPC turn so BroadcastChannel TOKEN_REFRESHED from a prior lock holder is processed.
+        await new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+        if (this.authEpoch !== startEpoch) {
+          if (
+            this.inMemoryToken &&
+            (decodeJwtExpMs(this.inMemoryToken) ?? 0) > Date.now()
+          ) {
+            return {
+              status: "refreshed",
+              token: this.inMemoryToken,
+              user: this.inMemoryUser ?? undefined,
+            };
+          }
+          return { status: "unauthorized" };
+        }
 
         if (
           this.inMemoryToken &&
@@ -433,7 +488,11 @@ class ApiClient {
           this.lastRefreshedFromBroadcastAt >= lockWaitStartedAt - 1000 &&
           (decodeJwtExpMs(this.inMemoryToken) ?? 0) > Date.now()
         ) {
-          return { status: "refreshed", token: this.inMemoryToken };
+          return {
+            status: "refreshed",
+            token: this.inMemoryToken,
+            user: this.inMemoryUser ?? undefined,
+          };
         }
 
         const refreshCooldownSec = this.getRateLimitCooldownSeconds("/auth/refresh");
@@ -462,6 +521,20 @@ class ApiClient {
             body = (await response.json()) as ParsedResponseBody;
           } catch {
             // Non-JSON response
+          }
+
+          if (this.authEpoch !== startEpoch) {
+            if (
+              this.inMemoryToken &&
+              (decodeJwtExpMs(this.inMemoryToken) ?? 0) > Date.now()
+            ) {
+              return {
+                status: "refreshed",
+                token: this.inMemoryToken,
+                user: this.inMemoryUser ?? undefined,
+              };
+            }
+            return { status: "unauthorized" };
           }
 
           if (!response.ok) {
@@ -532,6 +605,9 @@ class ApiClient {
 
           const now = Date.now();
           this.inMemoryToken = nextToken;
+          if (nextUser) {
+            this.inMemoryUser = nextUser;
+          }
           this.lastRefreshTimestamp = now;
           this.inflightGets.clear();
           this.shortCache.clear();

@@ -84,7 +84,32 @@ export class AuthService {
         };
       }
 
-      // Profile verification failed. Treat recovery as incomplete
+      // Preserve HTTP 429 and Retry-After instead of masking it as 503.
+      if (profileResponse.statusCode === 429) {
+        return {
+          success: false,
+          statusCode: 429,
+          error: profileResponse.error || "TooManyRequests",
+          message:
+            profileResponse.message ||
+            "Too many requests. Please wait before trying again.",
+          ...(profileResponse.retryAfterSeconds !== undefined
+            ? { retryAfterSeconds: profileResponse.retryAfterSeconds }
+            : {}),
+        };
+      }
+
+      if (profileResponse.statusCode === 401) {
+        return {
+          success: false,
+          statusCode: 401,
+          error: profileResponse.error || "Unauthorized",
+          message:
+            profileResponse.message || "Session has expired or been revoked.",
+        };
+      }
+
+      // Profile verification failed transiently. Treat recovery as incomplete
       // rather than declaring the refresh session revoked.
       return {
         success: false,

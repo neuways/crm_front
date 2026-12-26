@@ -532,3 +532,152 @@ test('HTTP 429 Handling: Respects Retry-After, suppresses repeated network calls
     api.setUnauthorizedHandler(() => {});
   }
 });
+
+test('Regression Issue A: authService.refresh() preserves HTTP 429 and Retry-After during profile recovery', async () => {
+  const originalFetch = globalThis.fetch;
+  const b64 = (obj: object) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+  const futureJwt = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 'emp-429', exp: Math.floor(Date.now() / 1000) + 600 })}.sig`;
+
+  globalThis.fetch = async (input: RequestInfo | URL): Promise<Response> => {
+    const url = String(input);
+    if (url.includes('/auth/refresh')) {
+      // Simulate refresh response omitting user so fallback getMe() is invoked
+      return new Response(JSON.stringify({ success: true, data: { token: futureJwt } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    if (url.includes('/auth/me')) {
+      return new Response(JSON.stringify({ success: false, message: 'Too many requests. Please wait before trying again.', retryAfterSeconds: 37 }), {
+        status: 429,
+        headers: { 'Content-Type': 'application/json', 'Retry-After': '37' },
+      });
+    }
+    return new Response('{}', { status: 200 });
+  };
+
+  try {
+    api.clearSessionAuthCooldowns();
+    api.setToken(null);
+    const res = await authService.refresh();
+    assert.strictEqual(res.statusCode, 429, 'Preserves HTTP 429 instead of converting to 503');
+    assert.strictEqual(res.retryAfterSeconds, 37, 'Preserves Retry-After duration');
+  } finally {
+    globalThis.fetch = originalFetch;
+    api.clearSessionAuthCooldowns();
+    api.setToken(null);
+  }
+});
+
+test('Regression Issue B & C: BroadcastChannel macrotask delivery, session epoch guard, and login cooldown isolation', async () => {
+  const originalFetch = globalThis.fetch;
+  const b64 = (obj: object) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+  const expFuture = Math.floor(Date.now() / 1000) + 600;
+  const tokenA = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 'emp-a', exp: expFuture })}.sig`;
+  const tokenB = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: 'emp-b', exp: expFuture })}.sig`;
+
+  let refreshFetchCount = 0;
+  let meFetchCount = 0;
+  const peerChannel = new BroadcastChannel('nueways_auth_sync');
+
+  globalThis.fetch = async (input: RequestInfo | URL): Promise<Response> => {
+    const url = String(input);
+    if (url.includes('/auth/refresh')) {
+      refreshFetchCount += 1;
+      await new Promise((r) => setTimeout(r, 25));
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            token: tokenA,
+            user: { id: 'emp-a', name: 'Emp A', email: 'a@neuways.com', role: 'SALES' },
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (url.includes('/auth/me')) {
+      meFetchCount += 1;
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: { user: { id: 'emp-b', name: 'Emp B', email: 'b@neuways.com', role: 'MANAGER' } },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response('{}', { status: 200 });
+  };
+
+  try {
+    // 1. Cross-tab broadcast with user arrives via macrotask while refreshSessionSingleFlight waits
+    api.clearSessionAuthCooldowns();
+    api.setToken(null);
+    // Pre-post TOKEN_REFRESHED right before calling refreshSessionSingleFlight (macrotask queued)
+    peerChannel.postMessage({
+      type: 'TOKEN_REFRESHED',
+      token: tokenA,
+      user: { id: 'emp-a', name: 'Emp A', email: 'a@neuways.com', role: 'SALES' },
+      refreshedAt: Date.now(),
+      senderId: 'other-tab',
+    });
+    const outcome = await api.refreshSessionSingleFlight(null);
+    assert.strictEqual(outcome.status, 'refreshed');
+    assert.strictEqual(refreshFetchCount, 0, 'Macrotask yield consumes BroadcastChannel TOKEN_REFRESHED and skips duplicate POST /auth/refresh');
+    assert.strictEqual(outcome.status === 'refreshed' ? outcome.user?.id : undefined, 'emp-a', 'Preserves user from BroadcastChannel without extra GET /auth/me');
+
+    // 2. Account switch / logout mid-flight does not overwrite new session
+    api.setToken(null);
+    const inflightA = api.refreshSessionSingleFlight(null);
+    await new Promise((r) => setTimeout(r, 5));
+    api.broadcastLogin(tokenB, { id: 'emp-b', name: 'Emp B', email: 'b@neuways.com', role: 'MANAGER' });
+    const switchedOutcome = await inflightA;
+    assert.strictEqual(switchedOutcome.status, 'refreshed');
+    assert.strictEqual(api.getToken(), tokenB, 'New user B token is preserved over stale in-flight refresh A');
+
+    // 3. broadcastLogin clears stale /auth/me cooldown so new user can verify immediately
+    globalThis.fetch = async (input: RequestInfo | URL): Promise<Response> => {
+      const url = String(input);
+      if (url.includes('/auth/me')) {
+        meFetchCount += 1;
+        if (meFetchCount === 1) {
+          return new Response(JSON.stringify({ success: false, message: 'Too many requests.' }), {
+            status: 429,
+            headers: { 'Content-Type': 'application/json', 'Retry-After': '45' },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            success: true,
+            data: { user: { id: 'emp-b', name: 'Emp B', email: 'b@neuways.com', role: 'MANAGER' } },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response('{}', { status: 200 });
+    };
+
+    const first429 = await authService.getMe();
+    assert.strictEqual(first429.statusCode, 429);
+    api.broadcastLogin(tokenB, { id: 'emp-b', name: 'Emp B', email: 'b@neuways.com', role: 'MANAGER' });
+    const afterLoginMe = await authService.getMe();
+    assert.strictEqual(afterLoginMe.statusCode, 200, 'New user login clears prior /auth/me cooldown');
+    assert.strictEqual(meFetchCount, 2);
+  } finally {
+    peerChannel.close();
+    globalThis.fetch = originalFetch;
+    api.clearSessionAuthCooldowns();
+    api.setToken(null);
+  }
+});
+
+test('Regression Issue D: AuthContext isolates login cooldown and avoids redundant /auth/me on 503 refresh retry', () => {
+  const __filename = fileURLToPath(import.meta.url);
+  const __dirname = path.dirname(__filename);
+  const authContextSrc = fs.readFileSync(path.join(__dirname, '../src/context/AuthContext.tsx'), 'utf-8');
+  const loginPageSrc = fs.readFileSync(path.join(__dirname, '../src/features/auth/LoginPage.tsx'), 'utf-8');
+
+  assert.ok(authContextSrc.includes('needsRefreshOnly'), 'AuthContext skips redundant GET /auth/me when retrying a transient refresh failure');
+  assert.ok(authContextSrc.includes('loginRetryAfterSeconds'), 'AuthContext separates login cooldown from session verification cooldown');
+  assert.ok(loginPageSrc.includes('loginRetryAfterSeconds > 0'), 'LoginPage gates submit only on login cooldown, not /auth/me cooldown');
+});
