@@ -62,6 +62,7 @@ export interface MmDashboardSummary {
 
 export interface MmMetricsCounts {
   totalAssignedLeads: number;
+  newLeads: number;
   pendingFollowUps: number;
   todaysFollowUps: number;
   futureFollowUps: number;
@@ -495,12 +496,54 @@ export const marketingManagerService = {
     period: MmDatePreset;
     startDate?: string;
     endDate?: string;
+    managerId?: string;
+    teamLeaderId?: string;
+    salesAgentId?: string;
+    search?: string;
     page: number;
     limit: number;
   }): Promise<ApiResponse<MmStageDrilldownResponse>> {
     return api.get<MmStageDrilldownResponse>(
       `/marketing-manager/team-performance/stage${buildQuery(params)}`
     );
+  },
+
+  async exportTeamPerformanceExcel(params: {
+    period: MmDatePreset;
+    startDate?: string;
+    endDate?: string;
+    managerId?: string;
+    teamLeaderId?: string;
+    salesAgentId?: string;
+    search?: string;
+  }): Promise<{ filename: string; rowCount: number }> {
+    const response = await api.authorizedFetch(
+      `/marketing-manager/team-performance/export${buildQuery(params)}`,
+      { method: 'GET' }
+    );
+    if (!response.ok) {
+      let message = 'Failed to export team performance summary.';
+      try {
+        const err = (await response.json()) as { message?: string };
+        if (err?.message) message = err.message;
+      } catch {
+        // Ignore parse error
+      }
+      throw new Error(message);
+    }
+    const rowCount = Number(response.headers.get('X-Export-Count') || '0');
+    const filename =
+      response.headers.get('X-Export-Filename') || 'neuways-team-performance-summary.xlsx';
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+    return { filename, rowCount };
   },
 
   createLead(payload: {

@@ -15,7 +15,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
   onClose,
   isMandatory = false,
 }) => {
-  const { clearMustChangePassword } = useAuth();
+  const { clearMustChangePassword, logout } = useAuth();
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -24,6 +24,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
   const [isSkipping, setIsSkipping] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [reauthRequired, setReauthRequired] = useState(false);
 
   const handleSkip = async () => {
     setErrorMessage(null);
@@ -79,8 +80,25 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
         return;
       }
 
+      const requiresReauth =
+        Boolean(res.data?.requiresReauthentication) ||
+        res.data?.sessionReissued === false;
+
+      if (requiresReauth) {
+        setReauthRequired(true);
+        setSuccess(true);
+        setTimeout(() => {
+          setSuccess(false);
+          setReauthRequired(false);
+          onClose?.();
+          logout();
+        }, 1200);
+        return;
+      }
+
+      setReauthRequired(false);
       setSuccess(true);
-      clearMustChangePassword();
+      clearMustChangePassword(res.data?.token, res.data?.user);
       setTimeout(() => {
         setSuccess(false);
         onClose?.();
@@ -119,7 +137,11 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
           <div className="py-6 text-center space-y-2">
             <CheckCircle2 className="h-10 w-10 text-green-600 mx-auto animate-bounce" />
             <h4 className="text-sm font-bold text-content-primary">Password Updated Successfully!</h4>
-            <p className="text-xs text-content-muted">Your private password has been saved.</p>
+            <p className="text-xs text-content-muted">
+              {reauthRequired
+                ? 'Your private password has been saved. Please sign in again with your new password.'
+                : 'Your private password has been saved.'}
+            </p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">

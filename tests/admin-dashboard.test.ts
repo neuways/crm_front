@@ -77,47 +77,133 @@ test("Admin Dashboard Page: Displays all 8 required organization-wide metrics", 
 
   // 3. Active Sales agent count
   assert.ok(
-    content.includes("Active Sales Agents"),
-    "Metric 3: Active Sales Agents is present",
+    content.includes("Sales Agents"),
+    "Metric 3: Sales Agents is present",
   );
   assert.ok(
     content.includes("activeSalesCount"),
     "Calculates active sales agent count",
   );
 
-  // 4. Active lead count
+  // 4. Compact 6-card KPI Summary (Total Leads, New Leads, Today's Leads, Pending Follow-ups, Future Follow-ups, Deals Done)
+  for (const kpiTestId of [
+    'testId: "admin-kpi-total-leads"',
+    'testId: "admin-kpi-new-leads"',
+    'testId: "admin-kpi-todays-leads"',
+    'testId: "admin-kpi-pending-followups"',
+    'testId: "admin-kpi-future-followups"',
+    'testId: "admin-kpi-deals-done"',
+  ]) {
+    assert.ok(
+      content.includes(kpiTestId),
+      `Upper KPI summary includes ${kpiTestId}`,
+    );
+  }
   assert.ok(
-    content.includes("Active Lead Pipeline"),
-    "Metric 4: Active Lead Pipeline is present",
+    content.indexOf('admin-kpi-total-leads') <
+      content.indexOf('admin-kpi-new-leads') &&
+      content.indexOf('admin-kpi-new-leads') <
+        content.indexOf('admin-kpi-todays-leads') &&
+      content.indexOf('admin-kpi-todays-leads') <
+        content.indexOf('admin-kpi-pending-followups') &&
+      content.indexOf('admin-kpi-pending-followups') <
+        content.indexOf('admin-kpi-future-followups') &&
+      content.indexOf('admin-kpi-future-followups') <
+        content.indexOf('admin-kpi-deals-done'),
+    "Upper KPI cards render in the exact approved 6-card order",
+  );
+  assert.ok(
+    content.includes("New Leads") && content.includes("value: leadsTotal"),
+    "New Leads KPI uses full server-filtered leadsTotal count",
+  );
+  assert.ok(
+    content.includes("Total Leads") && content.includes("totalLeadsCount"),
+    "KPI 1: Total Leads uses dedicated all-time totalLeadsCount",
+  );
+  assert.ok(
+    content.includes("/leads?tab=active&scope=all"),
+    "Total Leads KPI drills down to all-scope Leads listing",
   );
   assert.ok(
     content.includes("activeLeadCount"),
-    "Calculates active lead count",
+    "Calculates active pipeline count separately from all-time totalLeadsCount",
+  );
+  assert.ok(
+    content.includes("Today's Leads"),
+    "KPI 2: Today's Leads is present",
+  );
+  assert.ok(
+    content.includes("todaysLeadCount"),
+    "Uses followUpSchedule.counts.today for Today's Leads",
   );
 
-  // 5. Leads grouped by current workflow stage
+  // 5. Leads grouped by canonical journey stage (Compact Lead Pipeline Overview - exact 10 items, no Booked in Outer Side)
   assert.ok(
-    content.includes("Leads Grouped by Current Workflow Stage"),
-    "Metric 5: Workflow stage grouping title is present",
+    content.includes("Lead Pipeline Overview"),
+    "Metric 5: Lead Pipeline Overview title is present",
+  );
+  for (const stageTestId of [
+    'testId: "pipeline-stage-follow-up"',
+    'testId: "pipeline-stage-connected"',
+    'testId: "pipeline-stage-details-shared"',
+    'testId: "pipeline-stage-meeting-plan"',
+    'testId: "pipeline-stage-site-visit-plan"',
+    'testId: "pipeline-stage-negotiation"',
+    'testId: "pipeline-stage-deal-done"',
+    'testId: "pipeline-stage-deal-lost"',
+    'testId: "pipeline-stage-rejected"',
+    'testId: "pipeline-stage-overdue-followups"',
+  ]) {
+    assert.ok(
+      content.includes(stageTestId),
+      `Lead Pipeline Overview includes ${stageTestId}`,
+    );
+  }
+  assert.ok(
+    content.indexOf("pipeline-stage-follow-up") <
+      content.indexOf("pipeline-stage-connected") &&
+      content.indexOf("pipeline-stage-connected") <
+        content.indexOf("pipeline-stage-details-shared") &&
+      content.indexOf("pipeline-stage-details-shared") <
+        content.indexOf("pipeline-stage-meeting-plan") &&
+      content.indexOf("pipeline-stage-meeting-plan") <
+        content.indexOf("pipeline-stage-site-visit-plan") &&
+      content.indexOf("pipeline-stage-site-visit-plan") <
+        content.indexOf("pipeline-stage-negotiation") &&
+      content.indexOf("pipeline-stage-negotiation") <
+        content.indexOf("pipeline-stage-deal-done") &&
+      content.indexOf("pipeline-stage-deal-done") <
+        content.indexOf("pipeline-stage-deal-lost") &&
+      content.indexOf("pipeline-stage-deal-lost") <
+        content.indexOf("pipeline-stage-rejected") &&
+      content.indexOf("pipeline-stage-rejected") <
+        content.indexOf("pipeline-stage-overdue-followups"),
+    "Lead Pipeline Overview renders all 10 items in exact approved order",
   );
   assert.ok(
-    content.includes("Follow-up") ||
-      (content.includes("Stage 1") && content.includes("Follow-up")),
+    !content.includes("Booked in Outer Side") &&
+      !content.includes("bookedOuterSideCount"),
+    "Booked in Outer Side is removed from Admin Dashboard pipeline display only",
+  );
+  assert.ok(
+    content.includes("/leads?tab=active&stage=CONNECTED") &&
+      content.includes("/leads?tab=active&stage=DETAILS_SHARED"),
+    "Connected & Discussed and Details Shared drill down to matching stage filters",
+  );
+  assert.ok(
+    content.includes("Follow-up"),
     "Stage 1: Follow-up is present",
   );
   assert.ok(
-    content.includes("02. Meeting Plan") ||
-      (content.includes("Stage 2") && content.includes("Meeting Plan")),
+    content.includes("Meeting Plan"),
     "Stage 2: Meeting Plan is present",
   );
   assert.ok(
-    content.includes("03. Site Visit Plan") ||
-      (content.includes("Stage 3") && content.includes("Site Visit Plan")),
+    content.includes("Site Visit Plan"),
     "Stage 3: Site Visit Plan is present",
   );
   assert.ok(
-    content.includes("04. Deal Done") ||
-      (content.includes("Stage 4") && content.includes("Deal Done")),
+    content.includes("Deal Done"),
     "Stage 4: Deal Done is present",
   );
 
@@ -143,8 +229,8 @@ test("Admin Dashboard Page: Displays all 8 required organization-wide metrics", 
 
   // 8. Completed deal count
   assert.ok(
-    content.includes("Completed Deals"),
-    "Metric 8: Completed Deals is present",
+    content.includes("Deals Done"),
+    "Metric 8: Deals Done is present",
   );
   assert.ok(
     content.includes("completedDealCount"),
@@ -736,14 +822,17 @@ test("Admin Dashboard Team Work & Call Accountability: Initially displays max 5-
     );
   }
 
-  // Summary metrics across all 12 employees remain intact
+  // Header active summary reflects all 12 employees; 6-metric strip above table is removed
   assert.ok(
     html.includes("12 Active / 0 Idle"),
     "Header summary reflects all 12 employees",
   );
   assert.ok(
-    html.includes("162"),
-    "Summary KPI totalCallsLogged reflects all 12 employees",
+    !html.includes("Unanswered / Busy") &&
+      !html.includes("Callbacks Set") &&
+      !html.includes("Deals Closed") &&
+      !html.includes("Overdue Tasks"),
+    "6-metric summary strip above employee table is removed",
   );
   assert.ok(
     html.includes('data-testid="team-accountability-pagination"'),
@@ -779,5 +868,108 @@ test("Admin Dashboard Team Work & Call Accountability: Initially displays max 5-
   assert.ok(
     !smallHtml.includes('data-testid="team-accountability-pagination"'),
     "No pagination needed for <= 5 employees",
+  );
+});
+
+test("Team Work & Call Accountability: Clickable employee names, assigned leads column, clickable positive counts, muted zeros, and stale-response guard", () => {
+  const panelSource = fs.readFileSync(
+    path.join(
+      __dirname,
+      "../src/features/reporting/components/TeamActivityAccountabilityPanel.tsx",
+    ),
+    "utf-8",
+  );
+  assert.ok(
+    panelSource.includes("reqSeqRef") && panelSource.includes("drawerReqSeqRef"),
+    "Guards both report and drawer fetches against stale async overwrites",
+  );
+  assert.ok(
+    panelSource.includes("/admin/team-performance/"),
+    "Routes clickable employee names to existing EmployeePerformanceDetailsPage",
+  );
+  assert.ok(
+    !panelSource.includes("navigate(`/sales/leads/${act.enquiry.id}/workflow`)"),
+    "Activity drawer Open Lead button uses role-aware lead route prefix",
+  );
+
+  const sampleEmployees: EmployeeWorkSummary[] = [
+    {
+      employeeId: "emp-mgr-1",
+      name: "Priya Manager",
+      email: "priya@neuways.com",
+      role: "MANAGER",
+      isActive: true,
+      managerId: null,
+      managerName: null,
+      assignedLeadsCount: 14,
+      totalCallsLogged: 8,
+      connectedCount: 3,
+      noAnswerBusyCount: 0,
+      switchedOffCount: 0,
+      callbackRequestedCount: 1,
+      meetingAgreedCount: 0,
+      notInterestedCount: 0,
+      meetingsScheduledCount: 1,
+      meetingsCompletedCount: 0,
+      meetingsCount: 1,
+      siteVisitsCompletedCount: 0,
+      dealsClosedCount: 0,
+      totalDealValue: 0,
+      pendingOverdueCount: 2,
+      pendingTodayCount: 0,
+      totalActivitiesCount: 10,
+      lastActiveAt: "2026-12-07T05:00:00.000Z",
+      activityStatus: "ACTIVE_TODAY",
+    },
+  ];
+
+  const html = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      null,
+      React.createElement(TeamActivityAccountabilityPanel, {
+        viewerRole: "ADMIN",
+        initialReportData: {
+          employees: sampleEmployees,
+          managers: [{ id: "emp-mgr-1", name: "Priya Manager" }],
+          summary: {
+            totalCallsLogged: 8,
+            connectedCount: 3,
+            unansweredCount: 0,
+            callbackRequestedCount: 1,
+            meetingsCount: 1,
+            siteVisitsCompletedCount: 0,
+            dealsClosedCount: 0,
+            totalDealValue: 0,
+            pendingOverdueCount: 2,
+            totalAssignedLeads: 14,
+            activeEmployeesCount: 1,
+            lowActivityEmployeesCount: 0,
+            inactiveEmployeesCount: 0,
+          },
+        },
+      }),
+    ),
+  );
+
+  assert.ok(
+    html.includes('data-testid="employee-name-link-emp-mgr-1"'),
+    "Renders clickable employee name button for Managers/TLs/Sales",
+  );
+  assert.ok(
+    html.includes('data-testid="employee-assigned-leads-emp-mgr-1"'),
+    "Renders clickable Assigned Leads count",
+  );
+  assert.ok(
+    html.includes('aria-label="View Calls logged for Priya Manager (8)"'),
+    "Renders clickable positive Calls count button",
+  );
+  assert.ok(
+    html.includes('aria-label="View overdue follow-ups for Priya Manager (2)"'),
+    "Renders clickable positive Overdue count button",
+  );
+  assert.ok(
+    html.includes("text-slate-400 font-normal tabular-nums cursor-default"),
+    "Visually mutes zero counts as non-interactive",
   );
 });

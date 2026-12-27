@@ -8,25 +8,21 @@ import {
   TrendingUp,
   Clock,
   Calendar,
+  CalendarClock,
+  CalendarDays,
   CheckCircle2,
   RefreshCw,
   Plus,
   ArrowRight,
-  ArrowUpRight,
   Filter,
-  PhoneCall,
-  MapPin,
   ChevronRight,
   Layers,
-  XCircle,
   Building,
   FileSpreadsheet,
-  Handshake,
-  AlertTriangle,
+  Sparkles,
 } from "lucide-react";
 import { Button } from "../../components/ui/Button.js";
 import { Card } from "../../components/ui/Card.js";
-import { MetricCard } from "../../components/ui/MetricCard.js";
 import { LoadingState } from "../../components/ui/LoadingState.js";
 import { ErrorState } from "../../components/ui/ErrorState.js";
 import { SalesFollowUpManager } from "../sales-dashboard/components/SalesFollowUpManager.js";
@@ -669,6 +665,9 @@ export const AdminDashboardPage: React.FC = () => {
 
   // Pipeline & Deal Execution Metrics
   const activeLeadCount = summary?.activePipelineCount ?? 0;
+  const totalLeadsCount =
+    summary?.totalLeadsCount ?? summary?.activePipelineCount ?? 0;
+  const todaysLeadCount = followUpSchedule.counts?.today ?? 0;
   const pendingFollowUpCount = summary?.pendingFollowUpsCount ?? 0;
   const futureFollowUpCount = summary?.futureFollowUpsCount ?? 0;
   const completedDealCount =
@@ -677,12 +676,9 @@ export const AdminDashboardPage: React.FC = () => {
   const dealLostCount =
     summary?.dealLostCount ?? followUpSchedule.outcomesSummary?.dealLost ?? 0;
   const negotiationCount =
+    summary?.journeyStageBreakdown?.negotiation ??
     summary?.negotiationCount ??
     followUpSchedule.outcomesSummary?.negotiation ??
-    0;
-  const bookedOuterSideCount =
-    summary?.bookedOuterSideCount ??
-    followUpSchedule.outcomesSummary?.bookedOuterSide ??
     0;
   const overdueFollowUpCount =
     followUpSchedule.counts?.pending ?? pendingFollowUpCount;
@@ -690,43 +686,334 @@ export const AdminDashboardPage: React.FC = () => {
     summary?.explicitRejectedCount ??
     Math.max(0, rejectedLeadCount - dealLostCount);
 
-  // Leads Grouped by Stage
-  const stageFollowUp = summary?.stageBreakdown?.followUp ?? 0;
-  const stageMeetingPlan = summary?.stageBreakdown?.meetingPlan ?? 0;
-  const stageSiteVisitPlan = summary?.stageBreakdown?.siteVisitPlan ?? 0;
-  const stageDealDone = summary?.stageBreakdown?.dealDone ?? completedDealCount;
+  // Leads Grouped by Authoritative Journey Stage (mutually exclusive, non-regression)
+  const stageFollowUp =
+    summary?.journeyStageBreakdown?.followUp ??
+    summary?.stageBreakdown?.followUp ??
+    0;
+  const stageConnected = summary?.journeyStageBreakdown?.connected ?? 0;
+  const stageDetailsShared =
+    summary?.journeyStageBreakdown?.detailsShared ?? 0;
+  const stageMeetingPlan =
+    summary?.journeyStageBreakdown?.meetingPlan ??
+    summary?.stageBreakdown?.meetingPlan ??
+    0;
+  const stageSiteVisitPlan =
+    summary?.journeyStageBreakdown?.siteVisitPlan ??
+    summary?.stageBreakdown?.siteVisitPlan ??
+    0;
+  const stageDealDone =
+    summary?.journeyStageBreakdown?.dealDone ??
+    summary?.stageBreakdown?.dealDone ??
+    completedDealCount;
+
+  const formattedTodayLabel = (() => {
+    try {
+      return new Intl.DateTimeFormat("en-IN", {
+        timeZone: followUpSchedule.businessTimezone || "Asia/Kolkata",
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      }).format(new Date());
+    } catch {
+      return new Date().toDateString();
+    }
+  })();
+
+  const handleOpenTodaysLeads = () => {
+    if (todaysLeadCount <= 0 || typeof document === "undefined") return;
+    const todayBtn = document.querySelector<HTMLButtonElement>(
+      '[data-testid="followup-bucket-today"]',
+    );
+    if (todayBtn) {
+      todayBtn.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (!todayBtn.disabled) {
+        todayBtn.click();
+      }
+    }
+  };
+
+  const handleOpenNewLeadsSection = () => {
+    if (typeof document === "undefined") return;
+    const section =
+      document.querySelector<HTMLElement>(
+        '[data-testid="admin-hierarchy-filter"]',
+      ) ||
+      document.querySelector<HTMLElement>('[data-testid="new-lead-table"]');
+    if (section) {
+      section.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      navigate("/leads?tab=active");
+    }
+  };
+
+  const upperKpiCards = [
+    {
+      key: "total-leads",
+      testId: "admin-kpi-total-leads",
+      label: "Total Leads",
+      value: totalLeadsCount,
+      isLoading: isLoading && !summary,
+      valueCls: "text-content-primary",
+      iconWrapCls: "bg-blue-50 text-blue-600",
+      icon: Layers,
+      ariaLabel: `View all unique CRM enquiries (${totalLeadsCount})`,
+      title:
+        "All-time unique eligible CRM enquiries across organization (independent of date filter)",
+      onClick: () => navigate("/leads?tab=active&scope=all"),
+    },
+    {
+      key: "new-leads",
+      testId: "admin-kpi-new-leads",
+      label: "New Leads",
+      value: leadsTotal,
+      isLoading: isLoadingAdminLeads && adminNewLeads.length === 0,
+      valueCls: "text-sky-700",
+      iconWrapCls: "bg-sky-50 text-sky-600",
+      icon: Sparkles,
+      ariaLabel: `Jump to new leads table (${leadsTotal})`,
+      title:
+        "Untouched new leads matching the selected period and active filters",
+      onClick: handleOpenNewLeadsSection,
+    },
+    {
+      key: "todays-leads",
+      testId: "admin-kpi-todays-leads",
+      label: "Today's Leads",
+      value: todaysLeadCount,
+      isLoading: isLoading && !summary,
+      valueCls: "text-content-primary",
+      iconWrapCls: "bg-indigo-50 text-indigo-600",
+      icon: CalendarClock,
+      ariaLabel: `View today's leads (${todaysLeadCount})`,
+      title: "Follow-ups and interactions in the selected period",
+      onClick: handleOpenTodaysLeads,
+    },
+    {
+      key: "pending-followups",
+      testId: "admin-kpi-pending-followups",
+      label: "Pending Follow-ups",
+      value: pendingFollowUpCount,
+      isLoading: isLoading && !summary,
+      valueCls: pendingFollowUpCount > 0 ? "text-rose-600" : "text-content-primary",
+      iconWrapCls: "bg-rose-50 text-rose-600",
+      icon: Clock,
+      ariaLabel: `View pending follow-ups (${pendingFollowUpCount})`,
+      title: "Pending / overdue follow-ups requiring action in selected period",
+      onClick: () => navigate("/follow-ups/pending"),
+    },
+    {
+      key: "future-followups",
+      testId: "admin-kpi-future-followups",
+      label: "Future Follow-ups",
+      value: futureFollowUpCount,
+      isLoading: isLoading && !summary,
+      valueCls: "text-content-primary",
+      iconWrapCls: "bg-purple-50 text-purple-600",
+      icon: CalendarDays,
+      ariaLabel: `View future follow-ups (${futureFollowUpCount})`,
+      title: "Scheduled follow-ups from tomorrow onward in selected period",
+      onClick: () => navigate("/follow-ups/future"),
+    },
+    {
+      key: "deals-done",
+      testId: "admin-kpi-deals-done",
+      label: "Deals Done",
+      value: completedDealCount,
+      isLoading: isLoading && !summary,
+      valueCls: "text-emerald-700",
+      iconWrapCls: "bg-emerald-50 text-emerald-600",
+      icon: CheckCircle2,
+      ariaLabel: `View completed deals (${completedDealCount})`,
+      title: "Completed & finalized deals",
+      onClick: () => navigate("/completed-deals"),
+    },
+  ];
+
+  const orgSummaryItems = [
+    {
+      key: "total-employees",
+      label: "Total Employees",
+      value: totalEmployeesCount,
+      valueCls: "text-content-primary",
+      icon: Users,
+      iconCls: "text-blue-600",
+      ariaLabel: `View all employees in directory (${totalEmployeesCount})`,
+      onClick: () => navigate("/admin/employees"),
+    },
+    {
+      key: "active-employees",
+      label: "Active Employees",
+      value: activeEmployeeCount,
+      valueCls: "text-emerald-700",
+      icon: UserCheck,
+      iconCls: "text-emerald-600",
+      ariaLabel: `View active employees in directory (${activeEmployeeCount})`,
+      onClick: () => navigate("/admin/employees?status=active"),
+    },
+    {
+      key: "managers",
+      label: "Managers",
+      value: managerCount,
+      valueCls: "text-content-primary",
+      icon: Shield,
+      iconCls: "text-indigo-600",
+      ariaLabel: `View managers in employee directory (${managerCount})`,
+      onClick: () => navigate("/admin/employees?role=MANAGER"),
+    },
+    {
+      key: "team-leaders",
+      label: "Team Leaders",
+      value: teamLeaderCount,
+      valueCls: "text-content-primary",
+      icon: Users,
+      iconCls: "text-amber-600",
+      ariaLabel: `View team leaders in employee directory (${teamLeaderCount})`,
+      onClick: () => navigate("/admin/employees?role=TEAM_LEADER"),
+    },
+    {
+      key: "sales-agents",
+      label: "Sales Agents",
+      value: activeSalesCount,
+      valueCls: "text-content-primary",
+      icon: Briefcase,
+      iconCls: "text-sky-600",
+      ariaLabel: `View active sales agents in directory (${activeSalesCount})`,
+      onClick: () => navigate("/admin/employees?role=SALES&status=active"),
+    },
+  ];
+
+  const pipelineStageItems = [
+    {
+      key: "follow-up",
+      testId: "pipeline-stage-follow-up",
+      label: "Follow-up",
+      count: stageFollowUp,
+      dotCls: "bg-blue-600",
+      valueCls: "text-content-primary",
+      ariaLabel: `Filter leads by Follow-up (${stageFollowUp})`,
+      title: "Active leads in initial Follow-up stage (not yet Connected)",
+      onClick: () => navigate("/leads?tab=active&stage=FOLLOW_UP"),
+    },
+    {
+      key: "connected",
+      testId: "pipeline-stage-connected",
+      label: "Connected & Discussed",
+      count: stageConnected,
+      dotCls: "bg-sky-600",
+      valueCls: "text-sky-700",
+      ariaLabel: `Filter leads by Connected & Discussed (${stageConnected})`,
+      title: "Unique active leads at Connected & Discussed stage",
+      onClick: () => navigate("/leads?tab=active&stage=CONNECTED"),
+    },
+    {
+      key: "details-shared",
+      testId: "pipeline-stage-details-shared",
+      label: "Details Shared",
+      count: stageDetailsShared,
+      dotCls: "bg-indigo-600",
+      valueCls: "text-indigo-700",
+      ariaLabel: `Filter leads by Details Shared (${stageDetailsShared})`,
+      title: "Unique active leads at Details Shared stage",
+      onClick: () => navigate("/leads?tab=active&stage=DETAILS_SHARED"),
+    },
+    {
+      key: "meeting-plan",
+      testId: "pipeline-stage-meeting-plan",
+      label: "Meeting Plan",
+      count: stageMeetingPlan,
+      dotCls: "bg-purple-600",
+      valueCls: "text-content-primary",
+      ariaLabel: `Filter leads by Meeting Plan (${stageMeetingPlan})`,
+      title: "Unique active leads in Meeting Planned / Done stage",
+      onClick: () => navigate("/leads?tab=active&stage=MEETING_PLAN"),
+    },
+    {
+      key: "site-visit-plan",
+      testId: "pipeline-stage-site-visit-plan",
+      label: "Site Visit Plan",
+      count: stageSiteVisitPlan,
+      dotCls: "bg-amber-500",
+      valueCls: "text-content-primary",
+      ariaLabel: `Filter leads by Site Visit Plan (${stageSiteVisitPlan})`,
+      title: "Unique active leads in Site Visit Planned / Done stage",
+      onClick: () => navigate("/leads?tab=active&stage=SITE_VISIT_PLAN"),
+    },
+    {
+      key: "negotiation",
+      testId: "pipeline-stage-negotiation",
+      label: "Negotiation",
+      count: negotiationCount,
+      dotCls: "bg-violet-600",
+      valueCls: "text-content-primary",
+      ariaLabel: `Filter leads by Negotiation (${negotiationCount})`,
+      title: "Unique active leads in Negotiation stage",
+      onClick: () => navigate("/leads?tab=active&outcome=NEGOTIATION"),
+    },
+    {
+      key: "deal-done",
+      testId: "pipeline-stage-deal-done",
+      label: "Deal Done",
+      count: stageDealDone,
+      dotCls: "bg-emerald-600",
+      valueCls: "text-emerald-700",
+      ariaLabel: `View completed Deal Done leads (${stageDealDone})`,
+      title: "Completed & finalized Deal Done leads",
+      onClick: () => navigate("/completed-deals"),
+    },
+    {
+      key: "deal-lost",
+      testId: "pipeline-stage-deal-lost",
+      label: "Deal Lost",
+      count: dealLostCount,
+      dotCls: "bg-orange-500",
+      valueCls: "text-orange-700",
+      ariaLabel: `View Deal Lost leads (${dealLostCount})`,
+      title: "Lost late-stage opportunities",
+      onClick: () => navigate("/leads?tab=rejected&closureType=DEAL_LOST"),
+    },
+    {
+      key: "rejected",
+      testId: "pipeline-stage-rejected",
+      label: "Rejected",
+      count: explicitRejectedCount,
+      dotCls: "bg-red-600",
+      valueCls: "text-red-700",
+      ariaLabel: `View rejected leads (${explicitRejectedCount})`,
+      title: `Explicitly rejected leads (Total closed incl. lost: ${rejectedLeadCount})`,
+      onClick: () => navigate("/admin/leads?tab=rejected&closureType=REJECTED"),
+    },
+    {
+      key: "overdue-followups",
+      testId: "pipeline-stage-overdue-followups",
+      label: "Overdue Follow-ups",
+      count: overdueFollowUpCount,
+      dotCls: "bg-rose-600",
+      valueCls: "text-rose-700",
+      ariaLabel: `View overdue follow-ups (${overdueFollowUpCount})`,
+      title: "Overlapping indicator: overdue scheduled follow-ups (not added to pipeline total)",
+      onClick: () => navigate("/follow-ups/pending"),
+    },
+  ];
 
   return (
     <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden">
-      {/* Top Banner & Header */}
-
-      <div className="flex flex-col gap-4 pb-2 w-full min-w-0">
-        {/* Top Row: Title & Period Selector */}
-        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-          {/* Breadcrumb, Title & Description */}
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-brand-primary uppercase mb-1">
-              <span>Neuways CRM</span>
-              <span className="text-slate-300">/</span>
-              <span className="truncate">Admin Dashboard</span>
-            </div>
-
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-content-primary tracking-tight">
+      {/* Section A: Compact Dashboard Header & Quick Actions */}
+      <div className="bg-surface-card border border-edge rounded-lg px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col gap-2 w-full min-w-0">
+        {/* Top Row: Title + Date & Period Selector */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+            <h1 className="text-lg sm:text-xl font-bold text-content-primary tracking-tight whitespace-nowrap">
               Admin Dashboard
             </h1>
-
-            <p className="text-xs sm:text-sm text-content-muted mt-1 max-w-2xl leading-relaxed">
-              Welcome back,{" "}
-              <span className="font-semibold text-content-secondary">
-                {currentUser?.name || "Admin"}
-              </span>
-              . Organization-wide operational intelligence, staff headcount,
-              active lead pipeline, and workflow stage breakdown.
-            </p>
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-surface-subtle border border-edge text-[11px] font-medium text-content-muted whitespace-nowrap">
+              <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>{formattedTodayLabel}</span>
+            </span>
           </div>
 
-          {/* Period Selector */}
-          <div className="flex shrink-0 self-start lg:self-auto">
+          <div className="flex shrink-0 self-start sm:self-auto w-full sm:w-auto">
             <PeriodSelector
               selectedPeriod={selectedPeriod}
               onPeriodChange={handlePeriodChange}
@@ -734,9 +1021,8 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Bottom Row: Action Buttons */}
-        <div className="grid grid-cols-1 min-[480px]:grid-cols-2 md:flex md:flex-wrap md:items-center md:justify-end gap-2 w-full">
-          {/* Refresh */}
+        {/* Bottom Row: Compact Quick Actions */}
+        <div className="pt-2 border-t border-edge-subtle grid grid-cols-1 min-[420px]:grid-cols-2 md:flex md:flex-wrap md:items-center md:justify-end gap-2 w-full">
           <Button
             variant="outline"
             size="sm"
@@ -749,12 +1035,11 @@ export const AdminDashboardPage: React.FC = () => {
             }
             onClick={handleRefreshAll}
             disabled={isLoading || isLoadingAdminLeads}
-            className="min-h-[40px] w-full md:w-auto justify-center whitespace-nowrap"
+            className="min-h-[34px] w-full md:w-auto justify-center whitespace-nowrap"
           >
             Refresh
           </Button>
 
-          {/* Property Mappings */}
           <Button
             variant="outline"
             size="sm"
@@ -762,38 +1047,34 @@ export const AdminDashboardPage: React.FC = () => {
               <Building className="h-3.5 w-3.5 text-brand-primary shrink-0" />
             }
             onClick={() => setIsPropertyMappingModalOpen(true)}
-            className="min-h-[40px] w-full md:w-auto justify-center whitespace-nowrap"
+            className="min-h-[34px] w-full md:w-auto justify-center whitespace-nowrap"
           >
             Property Mappings
           </Button>
 
-          {/* Bulk Data Upload */}
           <Button
             variant="outline"
             size="sm"
             icon={
-              <FileSpreadsheet className="h-4 w-4 text-emerald-600 shrink-0" />
+              <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
             }
             onClick={() => navigate("/bulk-upload")}
             title="Bulk Data Upload (Excel / CSV)"
-            className="min-h-[40px] w-full md:w-auto justify-center whitespace-nowrap hover:border-emerald-500 hover:text-emerald-700 font-medium"
+            className="min-h-[34px] w-full md:w-auto justify-center whitespace-nowrap hover:border-emerald-500 hover:text-emerald-700 font-medium"
           >
             <span className="sm:hidden">Bulk Upload</span>
-
             <span className="hidden sm:inline">Bulk Data Upload</span>
-
             <span className="hidden lg:inline-block text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
               Excel / CSV
             </span>
           </Button>
 
-          {/* New Lead Enquiry */}
           <Button
             variant="primary"
             size="sm"
-            icon={<Plus className="h-4 w-4 shrink-0" />}
+            icon={<Plus className="h-3.5 w-3.5 shrink-0" />}
             onClick={() => setIsNewEnquiryModalOpen(true)}
-            className="min-h-[40px] w-full md:w-auto justify-center whitespace-nowrap shadow-sm shadow-blue-500/20"
+            className="min-h-[34px] w-full md:w-auto justify-center whitespace-nowrap shadow-sm shadow-blue-500/20"
           >
             New Lead Enquiry
           </Button>
@@ -834,195 +1115,172 @@ export const AdminDashboardPage: React.FC = () => {
         />
       ) : (
         <>
-          {/* Section 1: Staffing & Organization Headcount */}
-          <div>
-            <div className="flex items-center justify-between mb-3 px-1">
-              <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-brand-primary" />
-                <h2 className="text-xs font-bold text-content-subtle uppercase tracking-wider">
-                  Organization Headcount & Staffing
-                </h2>
+          <div className="space-y-2.5">
+            {/* Section B: Compact KPI Summary (6 Cards) */}
+            <section
+              aria-label="Key performance metrics"
+              className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2"
+            >
+              {upperKpiCards.map((card) => {
+                const Icon = card.icon;
+                const isInteractive = !card.isLoading && card.value > 0;
+                return (
+                  <button
+                    key={card.key}
+                    type="button"
+                    data-testid={card.testId}
+                    disabled={!isInteractive}
+                    aria-label={card.ariaLabel}
+                    title={card.title}
+                    onClick={card.onClick}
+                    className={`group flex items-center justify-between gap-2 bg-surface-card border border-edge rounded-lg px-3 py-2 min-h-[70px] max-h-[80px] text-left shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 min-w-0 ${
+                      isInteractive
+                        ? "cursor-pointer hover:border-brand-primary/50 hover:bg-blue-50/30"
+                        : "cursor-default"
+                    }`}
+                  >
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <span className="text-[11px] font-medium text-content-muted truncate">
+                        {card.label}
+                      </span>
+                      <span
+                        className={`text-xl font-bold leading-6 tracking-tight tabular-nums ${card.valueCls}`}
+                      >
+                        {card.isLoading ? "…" : card.value}
+                      </span>
+                    </div>
+                    <div
+                      className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${card.iconWrapCls}`}
+                    >
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                    </div>
+                  </button>
+                );
+              })}
+            </section>
+
+            {/* Section C: Organization Summary Strip */}
+            <section
+              aria-label="Organization summary"
+              className="bg-surface-card border border-edge rounded-lg px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:max-h-[54px] flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
+            >
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
+                {orgSummaryItems.map((item, idx) => {
+                  const Icon = item.icon;
+                  const isInteractive = item.value > 0;
+                  return (
+                    <React.Fragment key={item.key}>
+                      {idx > 0 && (
+                        <span
+                          aria-hidden="true"
+                          className="hidden sm:block h-4 w-px bg-edge shrink-0"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        disabled={!isInteractive}
+                        aria-label={item.ariaLabel}
+                        onClick={item.onClick}
+                        className={`inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 ${
+                          isInteractive
+                            ? "cursor-pointer hover:bg-surface-subtle"
+                            : "cursor-default"
+                        }`}
+                      >
+                        <Icon
+                          className={`h-3.5 w-3.5 shrink-0 ${item.iconCls}`}
+                          aria-hidden="true"
+                        />
+                        <span className="font-medium text-content-muted whitespace-nowrap">
+                          {item.label}:
+                        </span>
+                        <span
+                          className={`font-bold tabular-nums ${item.valueCls}`}
+                        >
+                          {item.value}
+                        </span>
+                      </button>
+                    </React.Fragment>
+                  );
+                })}
               </div>
+
               <button
                 type="button"
                 onClick={() => navigate("/admin/employees")}
-                className="text-xs font-semibold text-brand-primary hover:underline flex items-center gap-1"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-edge bg-surface-card text-xs font-semibold text-brand-primary hover:bg-blue-50 hover:border-brand-primary/40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <span>Manage Staff</span>
-                <ChevronRight className="h-3 w-3" />
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
-            </div>
+            </section>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-              <MetricCard
-                title="Active Employees"
-                subtitle="Authorized Staff"
-                value={activeEmployeeCount}
-                badgeText={`${activeEmployeeCount} of ${totalEmployeesCount} Active`}
-                badgeType="positive"
-                icon={<UserCheck className="h-5 w-5 text-status-success" />}
-                isMockData={false}
-                ariaLabel="View active employees in directory"
-                onClick={() => navigate("/admin/employees?status=active")}
-              />
-              <MetricCard
-                title="Managers"
-                subtitle="Team Supervisors"
-                value={managerCount}
-                badgeText="Leadership Role"
-                badgeType="info"
-                icon={<Shield className="h-5 w-5 text-indigo-600" />}
-                isMockData={false}
-                ariaLabel="View managers in employee directory"
-                onClick={() => navigate("/admin/employees?role=MANAGER")}
-              />
-              <MetricCard
-                title="Team Leaders"
-                subtitle="Sales Squad Leads"
-                value={teamLeaderCount}
-                badgeText="Team Lead Role"
-                badgeType="info"
-                icon={<Users className="h-5 w-5 text-amber-600" />}
-                isMockData={false}
-                ariaLabel="View team leaders in employee directory"
-                onClick={() => navigate("/admin/employees?role=TEAM_LEADER")}
-              />
-              <MetricCard
-                title="Active Sales Agents"
-                subtitle="Round Robin Pool"
-                value={activeSalesCount}
-                badgeText="Eligible for Leads"
-                badgeType="info"
-                icon={<Briefcase className="h-5 w-5 text-sky-600" />}
-                isMockData={false}
-                ariaLabel="View active sales agents in directory"
-                onClick={() =>
-                  navigate("/admin/employees?role=SALES&status=active")
-                }
-              />
-              <MetricCard
-                title="Total Directory"
-                subtitle="All Registered Accounts"
-                value={totalEmployeesCount}
-                badgeText="Headcount"
-                badgeType="neutral"
-                icon={<Users className="h-5 w-5 text-brand-primary" />}
-                isMockData={false}
-                ariaLabel="View all employees in directory"
-                onClick={() => navigate("/admin/employees")}
-              />
-            </div>
-          </div>
-
-          {/* Section 2: Active Pipeline & Follow-up Execution */}
-          <div>
-            <div className="flex items-center justify-between mb-3 px-1">
-              <div className="flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-brand-primary" />
-                <h2 className="text-xs font-bold text-content-subtle uppercase tracking-wider">
-                  Pipeline & Action Summary
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate("/leads")}
-                className="text-xs font-semibold text-brand-primary hover:underline flex items-center gap-1"
-              >
-                <span>View All Leads</span>
-                <ChevronRight className="h-3 w-3" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
-              <MetricCard
-                title="Active Lead Pipeline"
-                subtitle="Enquiries in Progress"
-                value={activeLeadCount}
-                badgeText={`${activeLeadCount} Active`}
-                badgeType="neutral"
-                icon={<Filter className="h-5 w-5 text-brand-primary" />}
-                isMockData={false}
-                ariaLabel="View active lead pipeline"
-                onClick={() => navigate("/leads?tab=active")}
-              />
-              <MetricCard
-                title="Pending Follow-ups"
-                subtitle="Due Today or Overdue"
-                value={pendingFollowUpCount}
-                badgeText={
-                  pendingFollowUpCount === 0 ? "Caught Up" : "Requires Action"
-                }
-                badgeType={pendingFollowUpCount === 0 ? "positive" : "warning"}
-                icon={<Clock className="h-5 w-5 text-amber-500" />}
-                isMockData={false}
-                ariaLabel="View pending follow-ups"
-                onClick={() => navigate("/follow-ups/pending")}
-              />
-              <MetricCard
-                title="Future Follow-ups"
-                subtitle="Scheduled Tomorrow Onward"
-                value={futureFollowUpCount}
-                badgeText="Upcoming"
-                badgeType="info"
-                icon={<Calendar className="h-5 w-5 text-sky-500" />}
-                isMockData={false}
-                ariaLabel="View future follow-ups"
-                onClick={() => navigate("/follow-ups/future")}
-              />
-              <MetricCard
-                title="Completed Deals"
-                subtitle="Closed & Finalized"
-                value={completedDealCount}
-                badgeText="Deal Done"
-                badgeType="positive"
-                icon={<CheckCircle2 className="h-5 w-5 text-emerald-500" />}
-                isMockData={false}
-                ariaLabel="View completed deals"
-                onClick={() => navigate("/completed-deals")}
-              />
-              <MetricCard
-                title="Rejected / Lost"
-                subtitle={
-                  dealLostCount > 0
-                    ? `Rejected: ${explicitRejectedCount} • Lost: ${dealLostCount}`
-                    : "Disqualified & Closed"
-                }
-                value={rejectedLeadCount}
-                badgeText={`${rejectedLeadCount} Lost`}
-                badgeType="neutral"
-                icon={<XCircle className="h-5 w-5 text-red-500" />}
-                isMockData={false}
-                ariaLabel="View rejected and lost leads"
-                onClick={() => navigate("/admin/leads?tab=rejected")}
-              />
-            </div>
-          </div>
-
-          {/* Section 3: Leads Grouped by Current Workflow Stage */}
-          <div className="bg-surface-card border border-edge rounded-card shadow-card p-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-edge">
-              <div className="flex items-center gap-2.5">
-                <Layers className="h-4 w-4 text-brand-primary" />
-                <div>
-                  <h3 className="text-sm font-bold text-content-primary">
-                    Leads Grouped by Current Workflow Stage
-                  </h3>
-                  <p className="text-xs text-content-muted">
-                    Distribution of active enquiries and finalized deals across
-                    the 4 sequential milestones.
-                  </p>
+            {/* Section D: Compact Lead Pipeline Overview */}
+            <section
+              aria-label="Lead pipeline overview"
+              className="bg-surface-card border border-edge rounded-lg px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <TrendingUp
+                    className="h-3.5 w-3.5 text-brand-primary shrink-0"
+                    aria-hidden="true"
+                  />
+                  <h2 className="text-xs font-bold text-content-primary uppercase tracking-wider">
+                    Lead Pipeline Overview
+                  </h2>
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-brand-primary border border-blue-200 whitespace-nowrap tabular-nums">
+                    {activeLeadCount + completedDealCount} Pipeline Records
+                  </span>
                 </div>
+                <span className="hidden sm:inline text-[11px] font-medium text-content-muted">
+                  Click any stage to filter leads
+                </span>
               </div>
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-brand-primary border border-blue-200 self-start sm:self-auto">
-                {activeLeadCount + completedDealCount} Total Pipeline Records
-              </span>
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <label className="col-span-full flex flex-wrap items-center gap-3 text-sm font-semibold">
-                Leads created by
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
+                {pipelineStageItems.map((stage) => {
+                  const isInteractive = stage.count > 0;
+                  return (
+                    <button
+                      key={stage.key}
+                      type="button"
+                      data-testid={stage.testId}
+                      disabled={!isInteractive}
+                      aria-label={stage.ariaLabel}
+                      title={stage.title}
+                      onClick={stage.onClick}
+                      className={`flex flex-col items-start gap-0.5 px-2.5 py-1.5 rounded-md border border-edge bg-surface-page/70 text-left transition-colors min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 ${
+                        isInteractive
+                          ? "cursor-pointer hover:border-brand-primary/50 hover:bg-blue-50/40"
+                          : "cursor-default"
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5 w-full min-w-0">
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${stage.dotCls}`}
+                          aria-hidden="true"
+                        />
+                        <span className="text-[11px] font-medium text-content-muted truncate">
+                          {stage.label}
+                        </span>
+                      </div>
+                      <span
+                        className={`text-base font-bold leading-5 tabular-nums ${stage.valueCls}`}
+                      >
+                        {stage.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <label className="mt-2.5 pt-2 border-t border-edge-subtle flex flex-wrap items-center gap-2 text-xs font-medium text-content-secondary">
+                <span className="font-semibold text-content-primary">
+                  Leads created by
+                </span>
                 <select
-                  className="max-w-full rounded-lg border border-edge bg-surface-card p-2"
+                  className="max-w-full rounded-md border border-edge bg-surface-card px-2 py-1 text-xs text-content-primary"
                   value={creator}
                   onChange={(e) => setCreator(e.target.value)}
                 >
@@ -1035,229 +1293,21 @@ export const AdminDashboardPage: React.FC = () => {
                       </option>
                     ))}
                 </select>
-                <output aria-live="polite">{creator && createdCount}</output>
-                <span className="text-xs text-content-muted">
+                <output
+                  aria-live="polite"
+                  className="font-bold text-brand-primary tabular-nums"
+                >
+                  {creator && createdCount}
+                </output>
+                <span className="text-[11px] text-content-muted">
                   All statuses in selected period, including reassigned leads
                 </span>
               </label>
-              {/* Stage 1: Follow-up */}
-              <div
-                role="button"
-                tabIndex={0}
-                aria-label="Filter leads by Stage 1 Follow-up"
-                onClick={() => navigate("/leads?tab=active&stage=FOLLOW_UP")}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    navigate("/leads?tab=active&stage=FOLLOW_UP");
-                  }
-                }}
-                className="p-4 rounded-xl border border-blue-100 bg-blue-50/40 hover:bg-blue-50 hover:border-blue-300 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 transition-all cursor-pointer group"
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-brand-primary">
-                    Stage 1
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <ArrowUpRight className="h-3.5 w-3.5 text-brand-primary opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
-                    <PhoneCall className="h-4 w-4 text-brand-primary group-hover:scale-110 transition-transform" />
-                  </div>
-                </div>
-                <h4 className="text-xs font-bold text-content-primary mb-1">
-                  Follow-up
-                </h4>
-                <div className="text-2xl font-black text-brand-primary mb-1">
-                  {stageFollowUp}
-                </div>
-                <p className="text-[11px] text-content-muted">
-                  Initial customer outreach, discussion & requirement gathering.
-                </p>
-              </div>
-
-              {/* Stage 2: Meeting Plan */}
-              <div
-                role="button"
-                tabIndex={0}
-                aria-label="Filter leads by Stage 2 Meeting Plan"
-                onClick={() => navigate("/leads?tab=active&stage=MEETING_PLAN")}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    navigate("/leads?tab=active&stage=MEETING_PLAN");
-                  }
-                }}
-                className="p-4 rounded-xl border border-purple-100 bg-purple-50/40 hover:bg-purple-50 hover:border-purple-300 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 transition-all cursor-pointer group"
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-purple-700">
-                    Stage 2
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <ArrowUpRight className="h-3.5 w-3.5 text-purple-700 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
-                    <Users className="h-4 w-4 text-purple-700 group-hover:scale-110 transition-transform" />
-                  </div>
-                </div>
-                <h4 className="text-xs font-bold text-content-primary mb-1">
-                  Meeting Plan
-                </h4>
-                <div className="text-2xl font-black text-purple-700 mb-1">
-                  {stageMeetingPlan}
-                </div>
-                <p className="text-[11px] text-content-muted">
-                  In-person or virtual consultation with manager oversight.
-                </p>
-              </div>
-
-              {/* Stage 3: Site Visit Plan */}
-              <div
-                role="button"
-                tabIndex={0}
-                aria-label="Filter leads by Stage 3 Site Visit Plan"
-                onClick={() =>
-                  navigate("/leads?tab=active&stage=SITE_VISIT_PLAN")
-                }
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    navigate("/leads?tab=active&stage=SITE_VISIT_PLAN");
-                  }
-                }}
-                className="p-4 rounded-xl border border-amber-100 bg-amber-50/40 hover:bg-amber-50 hover:border-amber-300 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 transition-all cursor-pointer group"
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
-                    Stage 3
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <ArrowUpRight className="h-3.5 w-3.5 text-amber-700 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
-                    <MapPin className="h-4 w-4 text-amber-700 group-hover:scale-110 transition-transform" />
-                  </div>
-                </div>
-                <h4 className="text-xs font-bold text-content-primary mb-1">
-                  Site Visit Plan
-                </h4>
-                <div className="text-2xl font-black text-amber-700 mb-1">
-                  {stageSiteVisitPlan}
-                </div>
-                <p className="text-[11px] text-content-muted">
-                  Property visit planning, project inspection & client
-                  verification.
-                </p>
-              </div>
-
-              {/* Stage 4: Deal Done */}
-              <div
-                role="button"
-                tabIndex={0}
-                aria-label="View Stage 4 Completed Deals"
-                onClick={() => navigate("/completed-deals")}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    navigate("/completed-deals");
-                  }
-                }}
-                className="p-4 rounded-xl border border-emerald-100 bg-emerald-50/40 hover:bg-emerald-50 hover:border-emerald-300 hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/50 transition-all cursor-pointer group"
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
-                    Stage 4
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <ArrowUpRight className="h-3.5 w-3.5 text-emerald-700 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
-                    <CheckCircle2 className="h-4 w-4 text-emerald-700 group-hover:scale-110 transition-transform" />
-                  </div>
-                </div>
-                <h4 className="text-xs font-bold text-content-primary mb-1">
-                  Deal Done
-                </h4>
-                <div className="text-2xl font-black text-emerald-700 mb-1">
-                  {stageDealDone}
-                </div>
-                <p className="text-[11px] text-content-muted">
-                  Finalized sales transactions with confirmed terms & pricing.
-                </p>
-              </div>
-            </div>
+            </section>
           </div>
 
           {/* Section 4A: Organization Simplified Follow-up & Outcome Visibility */}
           <div className="space-y-4">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <button
-                type="button"
-                onClick={() =>
-                  navigate("/leads?tab=active&outcome=NEGOTIATION")
-                }
-                className="p-3.5 rounded-xl bg-violet-50/70 border border-violet-200 hover:border-violet-400 text-left transition-all cursor-pointer min-w-0 min-h-[40px]"
-              >
-                <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-violet-800">
-                  <span>In Negotiation</span>
-                  <Handshake className="w-4 h-4 text-violet-600 shrink-0" />
-                </div>
-                <div className="text-2xl font-extrabold text-violet-950 mt-1">
-                  {negotiationCount}
-                </div>
-                <p className="text-[11px] text-violet-700 mt-0.5">
-                  Org-wide active commercial negotiations
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  navigate("/leads?tab=rejected&closureType=DEAL_LOST")
-                }
-                className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 hover:border-amber-400 text-left transition-all cursor-pointer min-w-0 min-h-[40px]"
-              >
-                <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-amber-800">
-                  <span>Deal Lost</span>
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                </div>
-                <div className="text-2xl font-extrabold text-amber-950 mt-1">
-                  {dealLostCount}
-                </div>
-                <p className="text-[11px] text-amber-700 mt-0.5">
-                  Lost late-stage opportunities
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  navigate("/leads?tab=rejected&closureType=BOOKED_OUTER_SIDE")
-                }
-                className="p-3.5 rounded-xl bg-yellow-50/80 border border-yellow-300 hover:border-yellow-500 text-left transition-all cursor-pointer min-w-0 min-h-[40px]"
-              >
-                <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-yellow-900">
-                  <span>Booked in Outer Side</span>
-                  <XCircle className="w-4 h-4 text-yellow-700 shrink-0" />
-                </div>
-                <div className="text-2xl font-extrabold text-yellow-950 mt-1">
-                  {bookedOuterSideCount}
-                </div>
-                <p className="text-[11px] text-yellow-800 mt-0.5">
-                  Booked outside company inventory
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => navigate("/follow-ups/pending")}
-                className="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200 hover:border-rose-400 text-left transition-all cursor-pointer min-w-0 min-h-[40px]"
-              >
-                <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-rose-800">
-                  <span>Overdue Follow-ups</span>
-                  <Clock className="w-4 h-4 text-rose-600 shrink-0" />
-                </div>
-                <div className="text-2xl font-extrabold text-rose-950 mt-1">
-                  {overdueFollowUpCount}
-                </div>
-                <p className="text-[11px] text-rose-700 mt-0.5">
-                  Overdue scheduled follow-ups
-                </p>
-              </button>
-            </div>
 
             <HierarchyLeadFilter
               role="ADMIN"

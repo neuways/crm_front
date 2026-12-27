@@ -17,8 +17,10 @@ export const API_BASE_URL =
 const AUTH_SYNC_CHANNEL = "nueways_auth_sync";
 const REFRESH_LEAD_WINDOW_MS = 60_000;
 export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
-export const AUTH_REQUEST_TIMEOUT_MS = 10_000;
+export const AUTH_REQUEST_TIMEOUT_MS = 20_000;
 export const UPLOAD_REQUEST_TIMEOUT_MS = 60_000;
+export const EXPORT_REQUEST_TIMEOUT_MS = 60_000;
+const RESUME_REFRESH_DEBOUNCE_MS = 2_000;
 
 interface RequestExecutionSignal {
   signal: AbortSignal;
@@ -183,7 +185,10 @@ const isAuthBypassEndpoint = (endpoint: string): boolean => {
 };
 
 class ApiClient {
-  private onUnauthorizedHandler?: () => void;
+  private onUnauthorizedHandler?: (context?: {
+    authEpoch: number;
+    tokenSnapshot: string | null;
+  }) => void;
   private onSessionRefreshedHandler?: (
     token: string | null,
     user?: UserProfile,
@@ -197,13 +202,17 @@ class ApiClient {
   private inMemoryToken: string | null = null;
   private inMemoryUser: UserProfile | null = null;
   private authEpoch = 0;
+  private tokenGeneration = 0;
   private inflightGets = new Map<string, Promise<ApiResponse<unknown>>>();
   private shortCache = new Map<string, CacheEntry<unknown>>();
   private rateLimitCooldownUntil = new Map<string, number>();
   private rateLimitHitCounts = new Map<string, number>();
   private refreshPromise: Promise<RefreshOutcome> | null = null;
+  private refreshPromiseEpoch = -1;
   private lastRefreshTimestamp = 0;
   private lastRefreshedFromBroadcastAt = 0;
+  private lastRefreshEpoch = -1;
+  private lastResumeCheckAt = 0;
   private authChannel: BroadcastChannel | null = null;
   private readonly tabId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -224,12 +233,25 @@ class ApiClient {
         if (!msg || msg.senderId === this.tabId) return;
 
         if (msg.type === "TOKEN_REFRESHED") {
+          const incomingExp = msg.token ? decodeJwtExpMs(msg.token) : null;
+          if (incomingExp !== null && incomingExp <= Date.now()) {
+            return;
+          }
+          if (
+            this.inMemoryUser?.id &&
+            msg.user?.id &&
+            msg.user.id !== this.inMemoryUser.id
+          ) {
+            return;
+          }
           this.inMemoryToken = msg.token ?? null;
+          this.tokenGeneration += 1;
           if (msg.user) {
             this.inMemoryUser = msg.user;
           }
           this.lastRefreshedFromBroadcastAt = msg.refreshedAt || Date.now();
           this.lastRefreshTimestamp = this.lastRefreshedFromBroadcastAt;
+          this.lastRefreshEpoch = this.authEpoch;
           this.inflightGets.clear();
           this.onSessionRefreshedHandler?.(
             this.inMemoryToken,
@@ -238,8 +260,13 @@ class ApiClient {
         } else if (msg.type === "LOGIN") {
           this.authEpoch += 1;
           this.inMemoryToken = msg.token ?? null;
+          this.tokenGeneration += 1;
           this.inMemoryUser = msg.user ?? null;
-          this.lastRefreshTimestamp = msg.refreshedAt || Date.now();
+          this.refreshPromise = null;
+          this.refreshPromiseEpoch = -1;
+          this.lastRefreshTimestamp = 0;
+          this.lastRefreshedFromBroadcastAt = 0;
+          this.lastRefreshEpoch = -1;
           this.clearSessionAuthCooldowns();
           this.inflightGets.clear();
           this.shortCache.clear();
@@ -247,7 +274,13 @@ class ApiClient {
         } else if (msg.type === "LOGOUT") {
           this.authEpoch += 1;
           this.inMemoryToken = null;
+          this.tokenGeneration += 1;
           this.inMemoryUser = null;
+          this.refreshPromise = null;
+          this.refreshPromiseEpoch = -1;
+          this.lastRefreshTimestamp = 0;
+          this.lastRefreshedFromBroadcastAt = 0;
+          this.lastRefreshEpoch = -1;
           this.clearSessionAuthCooldowns();
           this.inflightGets.clear();
           this.shortCache.clear();
@@ -285,16 +318,32 @@ class ApiClient {
   broadcastLogin(token: string | null, user: UserProfile): void {
     this.authEpoch += 1;
     this.inMemoryToken = token;
+    this.tokenGeneration += 1;
     this.inMemoryUser = user;
+    this.refreshPromise = null;
+    this.refreshPromiseEpoch = -1;
+    this.lastRefreshTimestamp = 0;
+    this.lastRefreshedFromBroadcastAt = 0;
+    this.lastRefreshEpoch = -1;
     this.clearSessionAuthCooldowns();
+    this.inflightGets.clear();
+    this.shortCache.clear();
     this.postAuthSync({ type: "LOGIN", token, user, refreshedAt: Date.now() });
   }
 
   broadcastLogout(): void {
     this.authEpoch += 1;
     this.inMemoryToken = null;
+    this.tokenGeneration += 1;
     this.inMemoryUser = null;
+    this.refreshPromise = null;
+    this.refreshPromiseEpoch = -1;
+    this.lastRefreshTimestamp = 0;
+    this.lastRefreshedFromBroadcastAt = 0;
+    this.lastRefreshEpoch = -1;
     this.clearSessionAuthCooldowns();
+    this.inflightGets.clear();
+    this.shortCache.clear();
     this.postAuthSync({ type: "LOGOUT" });
   }
 
@@ -368,9 +417,16 @@ class ApiClient {
   }
 
   setToken(token: string | null): void {
+    const tokenChanged = this.inMemoryToken !== token;
     this.inMemoryToken = token;
+    this.tokenGeneration += 1;
     if (!token) {
       this.inMemoryUser = null;
+    }
+    if (tokenChanged) {
+      this.lastRefreshTimestamp = 0;
+      this.lastRefreshedFromBroadcastAt = 0;
+      this.lastRefreshEpoch = -1;
     }
     this.inflightGets.clear();
     this.shortCache.clear();
@@ -380,7 +436,16 @@ class ApiClient {
     return this.inMemoryToken;
   }
 
-  setUnauthorizedHandler(handler: () => void): void {
+  getAuthEpoch(): number {
+    return this.authEpoch;
+  }
+
+  setUnauthorizedHandler(
+    handler: (context?: {
+      authEpoch: number;
+      tokenSnapshot: string | null;
+    }) => void,
+  ): void {
     this.onUnauthorizedHandler = handler;
   }
 
@@ -401,12 +466,7 @@ class ApiClient {
   }
 
   private resolveCurrentToken(): string | null {
-    return (
-      this.inMemoryToken ||
-      (typeof localStorage !== "undefined"
-        ? localStorage.getItem("nueways_auth_token")
-        : null)
-    );
+    return this.inMemoryToken;
   }
 
   private getHeaders(includeJsonContentType = true): Record<string, string> {
@@ -455,11 +515,10 @@ class ApiClient {
     staleTokenSnapshot?: string | null,
     timeoutMs: number = AUTH_REQUEST_TIMEOUT_MS,
   ): Promise<RefreshOutcome> {
-    if (this.refreshPromise) {
+    const startEpoch = this.authEpoch;
+    if (this.refreshPromise && this.refreshPromiseEpoch === startEpoch) {
       return this.refreshPromise;
     }
-
-    const startEpoch = this.authEpoch;
 
     const executeRefresh = async (): Promise<RefreshOutcome> => {
       const lockWaitStartedAt = Date.now();
@@ -479,15 +538,30 @@ class ApiClient {
               user: this.inMemoryUser ?? undefined,
             };
           }
-          return { status: "unauthorized" };
+          return {
+            status: "transient_error",
+            statusCode: 0,
+            error: "SessionChanged",
+            message: "Session changed while refresh was pending.",
+          };
         }
 
-        if (
+        const currentExpMs = this.inMemoryToken
+          ? decodeJwtExpMs(this.inMemoryToken)
+          : null;
+        const hasFreshToken = Boolean(
           this.inMemoryToken &&
           this.inMemoryToken !== staleTokenSnapshot &&
-          this.lastRefreshedFromBroadcastAt >= lockWaitStartedAt - 1000 &&
-          (decodeJwtExpMs(this.inMemoryToken) ?? 0) > Date.now()
-        ) {
+          (currentExpMs === null || currentExpMs > Date.now()),
+        );
+        const recentlyRefreshed =
+          this.lastRefreshEpoch === startEpoch &&
+          ((this.lastRefreshedFromBroadcastAt > 0 &&
+            this.lastRefreshedFromBroadcastAt >= lockWaitStartedAt - 1000) ||
+            (this.lastRefreshTimestamp > 0 &&
+              this.lastRefreshTimestamp >= lockWaitStartedAt - 1000));
+
+        if (hasFreshToken && recentlyRefreshed) {
           return {
             status: "refreshed",
             token: this.inMemoryToken,
@@ -534,7 +608,12 @@ class ApiClient {
                 user: this.inMemoryUser ?? undefined,
               };
             }
-            return { status: "unauthorized" };
+            return {
+              status: "transient_error",
+              statusCode: 0,
+              error: "SessionChanged",
+              message: "Session changed while refresh was in flight.",
+            };
           }
 
           if (!response.ok) {
@@ -554,6 +633,17 @@ class ApiClient {
                 error: "TooManyRequests",
                 message: RATE_LIMIT_FRIENDLY_MESSAGE,
                 retryAfterSeconds: waitSec,
+              };
+            }
+
+            if (response.status === 409) {
+              return {
+                status: "transient_error",
+                statusCode: 409,
+                error: body.error || "RefreshConflict",
+                message:
+                  body.message ||
+                  "A concurrent session refresh is already in progress. Please retry shortly.",
               };
             }
 
@@ -605,10 +695,12 @@ class ApiClient {
 
           const now = Date.now();
           this.inMemoryToken = nextToken;
+          this.tokenGeneration += 1;
           if (nextUser) {
             this.inMemoryUser = nextUser;
           }
           this.lastRefreshTimestamp = now;
+          this.lastRefreshEpoch = this.authEpoch;
           this.inflightGets.clear();
           this.shortCache.clear();
           this.onSessionRefreshedHandler?.(this.inMemoryToken, nextUser);
@@ -628,6 +720,24 @@ class ApiClient {
             user: nextUser,
           };
         } catch (err: unknown) {
+          if (this.authEpoch !== startEpoch) {
+            if (
+              this.inMemoryToken &&
+              (decodeJwtExpMs(this.inMemoryToken) ?? 0) > Date.now()
+            ) {
+              return {
+                status: "refreshed",
+                token: this.inMemoryToken,
+                user: this.inMemoryUser ?? undefined,
+              };
+            }
+            return {
+              status: "transient_error",
+              statusCode: 0,
+              error: "SessionChanged",
+              message: "Session changed while refresh was in flight.",
+            };
+          }
           const timedOut = bounded.didTimeout() || isAbortError(err);
           this.dispatchWindowEvent("nueways:network-offline", {
             statusCode: timedOut ? 408 : 0,
@@ -650,7 +760,8 @@ class ApiClient {
       });
     };
 
-    this.refreshPromise = executeRefresh()
+    this.refreshPromiseEpoch = startEpoch;
+    const work: Promise<RefreshOutcome> = executeRefresh()
       .catch(
         (err: unknown): RefreshOutcome => ({
           status: "transient_error",
@@ -663,18 +774,34 @@ class ApiClient {
         }),
       )
       .finally(() => {
-        this.refreshPromise = null;
+        if (this.refreshPromise === work) {
+          this.refreshPromise = null;
+          this.refreshPromiseEpoch = -1;
+        }
       });
+    this.refreshPromise = work;
 
-    return this.refreshPromise;
+    return work;
   }
 
-  private async ensureFreshTokenIfExpiring(endpoint: string): Promise<void> {
+  private async ensureFreshTokenIfExpiring(
+    endpoint: string,
+    expectedEpoch: number = this.authEpoch,
+  ): Promise<void> {
     if (
       isAuthBypassEndpoint(endpoint) ||
       endpoint.includes("/auth/me") ||
       endpoint.includes("/health")
     ) {
+      return;
+    }
+
+    if (this.authEpoch !== expectedEpoch) {
+      return;
+    }
+
+    if (this.refreshPromise && this.refreshPromiseEpoch === expectedEpoch) {
+      await this.refreshPromise;
       return;
     }
 
@@ -687,7 +814,8 @@ class ApiClient {
     const timeLeftMs = expMs - Date.now();
     if (
       timeLeftMs <= REFRESH_LEAD_WINDOW_MS &&
-      Date.now() - this.lastRefreshTimestamp > 5000
+      (this.lastRefreshEpoch !== expectedEpoch ||
+        Date.now() - this.lastRefreshTimestamp > 5000)
     ) {
       await this.refreshSessionSingleFlight(token);
     }
@@ -795,8 +923,18 @@ class ApiClient {
       );
     }
 
-    await this.ensureFreshTokenIfExpiring(endpoint);
+    const startEpoch = this.authEpoch;
+    await this.ensureFreshTokenIfExpiring(endpoint, startEpoch);
+    if (this.authEpoch !== startEpoch) {
+      return {
+        success: false,
+        statusCode: 0,
+        error: "SessionChanged",
+        message: "Session changed while request was pending.",
+      };
+    }
     const tokenSnapshot = this.inMemoryToken;
+    const startTokenGen = this.tokenGeneration;
     const defaultTimeout = endpoint.includes("/auth/")
       ? AUTH_REQUEST_TIMEOUT_MS
       : DEFAULT_REQUEST_TIMEOUT_MS;
@@ -820,6 +958,15 @@ class ApiClient {
         // Non-JSON response
       }
 
+      if (this.authEpoch !== startEpoch && !isAuthBypassEndpoint(endpoint)) {
+        return {
+          success: false,
+          statusCode: 0,
+          error: "SessionChanged",
+          message: "Session changed while request was in flight.",
+        };
+      }
+
       if (!response.ok) {
         if (response.status === 429) {
           const parsedRetrySec = parseRetryAfterSeconds(
@@ -837,10 +984,41 @@ class ApiClient {
 
         if (response.status === 401 && !isAuthBypassEndpoint(endpoint)) {
           if (!options?.hasRetried && !endpoint.includes("/auth/me")) {
+            const liveToken = this.inMemoryToken;
+            const liveExpMs = liveToken ? decodeJwtExpMs(liveToken) : null;
+            const authAdvanced =
+              this.authEpoch === startEpoch &&
+              Boolean(liveToken) &&
+              liveToken !== tokenSnapshot &&
+              this.tokenGeneration > startTokenGen &&
+              (liveExpMs === null || liveExpMs > Date.now());
+
+            if (authAdvanced) {
+              return this.performRequestWithRetry<T>(endpoint, buildInit, {
+                ...options,
+                hasRetried: true,
+              });
+            }
+
+            if (this.authEpoch !== startEpoch) {
+              return this.buildErrorResponse<T>(
+                response.status,
+                data,
+                options?.notFoundLabel,
+              );
+            }
+
             const refreshOutcome =
               await this.refreshSessionSingleFlight(tokenSnapshot);
 
             if (refreshOutcome.status === "refreshed") {
+              if (this.authEpoch !== startEpoch) {
+                return this.buildErrorResponse<T>(
+                  response.status,
+                  data,
+                  options?.notFoundLabel,
+                );
+              }
               return this.performRequestWithRetry<T>(endpoint, buildInit, {
                 ...options,
                 hasRetried: true,
@@ -860,8 +1038,17 @@ class ApiClient {
             }
           }
 
-          if (!options?.hasRetried && !endpoint.includes("/auth/me")) {
-            this.onUnauthorizedHandler?.();
+          if (
+            !options?.hasRetried &&
+            !endpoint.includes("/auth/me") &&
+            this.authEpoch === startEpoch &&
+            !this.refreshPromise &&
+            this.inMemoryToken === tokenSnapshot
+          ) {
+            this.onUnauthorizedHandler?.({
+              authEpoch: startEpoch,
+              tokenSnapshot,
+            });
           }
         } else if (
           response.status === 403 &&
@@ -928,7 +1115,42 @@ class ApiClient {
   }
 
   /**
-   * Raw fetch helper with Bearer token + credentials + single-flight 401 refresh for binary downloads.
+   * Checks access token freshness after mobile screen unlock, tab focus,
+   * bfcache restoration (pageshow), or network reconnection.
+   * Debounces rapid duplicate lifecycle events and reuses single-flight refresh.
+   */
+  async checkAndRefreshOnResume(): Promise<RefreshOutcome | "fresh" | "skipped"> {
+    const token = this.inMemoryToken;
+    if (!token) return "skipped";
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return "skipped";
+    }
+    if (this.getRateLimitCooldownSeconds("/auth/refresh") > 0) {
+      return "skipped";
+    }
+    const now = Date.now();
+    if (now - this.lastResumeCheckAt < RESUME_REFRESH_DEBOUNCE_MS) {
+      return "skipped";
+    }
+    this.lastResumeCheckAt = now;
+
+    if (this.refreshPromise && this.refreshPromiseEpoch === this.authEpoch) {
+      return this.refreshPromise;
+    }
+
+    const expMs = decodeJwtExpMs(token);
+    if (expMs !== null && expMs - now > REFRESH_LEAD_WINDOW_MS) {
+      return "fresh";
+    }
+
+    return this.refreshSessionSingleFlight(token);
+  }
+
+  /**
+   * Raw fetch helper with Bearer token + credentials + bounded timeout + 429 cooldown +
+   * single-flight 401 refresh for binary downloads and Excel exports.
+   * Never leaks tokens into URLs, never retries non-idempotent requests on network errors,
+   * and preserves binary response bodies and filenames untouched.
    */
   async authorizedFetch(
     endpoint: string,
@@ -939,9 +1161,43 @@ class ApiClient {
     const init: RequestInit | undefined = isLegacyBool ? undefined : initOrRetried;
     const hasRetried = isLegacyBool ? initOrRetried : hasRetriedArg;
     const method = init?.method || "GET";
-    const hasJsonBody = Boolean(init?.body);
-    await this.ensureFreshTokenIfExpiring(endpoint);
+    const isFormDataBody =
+      typeof FormData !== "undefined" && init?.body instanceof FormData;
+    const hasJsonBody = Boolean(init?.body) && !isFormDataBody;
+
+    const activeCooldownSec = this.getRateLimitCooldownSeconds(endpoint);
+    if (activeCooldownSec > 0) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: "TooManyRequests",
+          message: RATE_LIMIT_FRIENDLY_MESSAGE,
+          retryAfterSeconds: activeCooldownSec,
+        }),
+        {
+          status: 429,
+          headers: {
+            "Content-Type": "application/json",
+            "Retry-After": String(activeCooldownSec),
+          },
+        },
+      );
+    }
+
+    const startEpoch = this.authEpoch;
+    await this.ensureFreshTokenIfExpiring(endpoint, startEpoch);
+    if (this.authEpoch !== startEpoch) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: "SessionChanged",
+          message: "Session changed while request was pending.",
+        }),
+        { status: 409, headers: { "Content-Type": "application/json" } },
+      );
+    }
     const tokenSnapshot = this.inMemoryToken;
+    const startTokenGen = this.tokenGeneration;
     const baseHeaders = this.getHeaders(hasJsonBody);
     const mergedHeaders: Record<string, string> = {
       ...baseHeaders,
@@ -949,21 +1205,150 @@ class ApiClient {
         ? (init.headers as Record<string, string>)
         : {}),
     };
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-      ...init,
-      method,
-      headers: mergedHeaders,
-      credentials: "include",
-    });
+
+    const bounded = createBoundedAbortSignal(
+      EXPORT_REQUEST_TIMEOUT_MS,
+      init?.signal as AbortSignal | undefined,
+    );
+
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE_URL}${endpoint}`, {
+        ...init,
+        method,
+        headers: mergedHeaders,
+        credentials: "include",
+        signal: bounded.signal,
+      });
+    } catch (err: unknown) {
+      const timedOut = bounded.didTimeout();
+      const externallyAborted = bounded.wasExternallyAborted();
+      if (!externallyAborted && this.authEpoch === startEpoch) {
+        this.dispatchWindowEvent("nueways:network-offline", {
+          statusCode: timedOut ? 408 : 0,
+          error: err,
+          endpoint,
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: timedOut
+            ? "RequestTimeout"
+            : externallyAborted
+              ? "RequestAborted"
+              : "Network Error",
+          message: timedOut
+            ? "Download timed out waiting for server response. Please retry."
+            : externallyAborted
+              ? "Download was cancelled."
+              : "Connection interrupted. Please check your internet connection and try again.",
+        }),
+        {
+          status: timedOut ? 408 : 503,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
+    } finally {
+      bounded.cleanup();
+    }
+
+    if (this.authEpoch !== startEpoch) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: "SessionChanged",
+          message: "Session changed while request was in flight.",
+        }),
+        { status: 409, headers: { "Content-Type": "application/json" } },
+      );
+    }
+
+    if (response.status === 429) {
+      const parsedRetrySec = parseRetryAfterSeconds(response.headers);
+      this.recordRateLimitCooldown(endpoint, parsedRetrySec);
+      return response;
+    }
+
+    if (
+      response.status === 502 ||
+      response.status === 503 ||
+      response.status === 504
+    ) {
+      this.dispatchWindowEvent("nueways:network-offline", {
+        statusCode: response.status,
+        endpoint,
+      });
+      return response;
+    }
 
     if (response.status === 401 && !hasRetried) {
-      const outcome = await this.refreshSessionSingleFlight(tokenSnapshot);
-      if (outcome.status === "refreshed") {
+      const liveToken = this.inMemoryToken;
+      const liveExpMs = liveToken ? decodeJwtExpMs(liveToken) : null;
+      if (
+        this.authEpoch === startEpoch &&
+        Boolean(liveToken) &&
+        liveToken !== tokenSnapshot &&
+        this.tokenGeneration > startTokenGen &&
+        (liveExpMs === null || liveExpMs > Date.now())
+      ) {
         return this.authorizedFetch(endpoint, init, true);
       }
-      if (outcome.status === "unauthorized") {
-        this.onUnauthorizedHandler?.();
+      if (this.authEpoch !== startEpoch) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: "SessionChanged",
+            message: "Session changed while request was in flight.",
+          }),
+          { status: 409, headers: { "Content-Type": "application/json" } },
+        );
       }
+      const outcome = await this.refreshSessionSingleFlight(tokenSnapshot);
+      if (outcome.status === "refreshed" && this.authEpoch === startEpoch) {
+        return this.authorizedFetch(endpoint, init, true);
+      }
+      if (outcome.status === "transient_error") {
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+        };
+        if (outcome.retryAfterSeconds !== undefined) {
+          headers["Retry-After"] = String(outcome.retryAfterSeconds);
+        }
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: outcome.error,
+            message: outcome.message,
+            ...(outcome.retryAfterSeconds !== undefined
+              ? { retryAfterSeconds: outcome.retryAfterSeconds }
+              : {}),
+          }),
+          {
+            status:
+              outcome.statusCode >= 400 && outcome.statusCode <= 599
+                ? outcome.statusCode
+                : 503,
+            headers,
+          },
+        );
+      }
+      if (
+        outcome.status === "unauthorized" &&
+        this.authEpoch === startEpoch &&
+        !this.refreshPromise &&
+        this.inMemoryToken === tokenSnapshot
+      ) {
+        this.onUnauthorizedHandler?.({
+          authEpoch: startEpoch,
+          tokenSnapshot,
+        });
+      }
+    }
+
+    if (response.ok) {
+      this.clearRateLimitCooldown(endpoint);
+      this.dispatchWindowEvent("nueways:network-online", { endpoint });
     }
 
     return response;
@@ -973,7 +1358,7 @@ class ApiClient {
     endpoint: string,
     options?: { cacheTtlMs?: number; signal?: AbortSignal; timeoutMs?: number },
   ): Promise<ApiResponse<T>> {
-    const authScope = this.resolveCurrentToken() || "cookie";
+    const authScope = `${this.authEpoch}::${this.resolveCurrentToken() || "cookie"}`;
     const requestKey = `${authScope}::${endpoint}`;
 
     if (options?.cacheTtlMs && options.cacheTtlMs > 0) {

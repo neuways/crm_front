@@ -156,19 +156,33 @@ export class AuthService {
   }
 
   /**
-   * Updates the employee password.
+   * Updates the employee password and receives a newly issued session when permitted.
    */
   async changePassword(
     oldPassword: string,
     newPassword: string,
-  ): Promise<ApiResponse<void>> {
-    return api.post<void, { oldPassword: string; newPassword: string }>(
-      "/auth/change-password",
+  ): Promise<
+    ApiResponse<{
+      token?: string;
+      expiresIn?: string;
+      user?: UserProfile;
+      sessionReissued?: boolean;
+      requiresReauthentication?: boolean;
+    }>
+  > {
+    return api.post<
       {
-        oldPassword,
-        newPassword,
+        token?: string;
+        expiresIn?: string;
+        user?: UserProfile;
+        sessionReissued?: boolean;
+        requiresReauthentication?: boolean;
       },
-    );
+      { oldPassword: string; newPassword: string }
+    >("/auth/change-password", {
+      oldPassword,
+      newPassword,
+    });
   }
 
   /**

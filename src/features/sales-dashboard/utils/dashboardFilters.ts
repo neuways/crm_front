@@ -141,17 +141,17 @@ export const matchesGlobalFilter = (
   if (displayStageMeta.label.toLowerCase().includes(q)) return true;
   const resolvedStageKey = resolveAuthoritativeJourneyStageKey(lead);
   const stageKeywords: Record<string, string> = {
-    FOLLOW_UP: "Follow-up stage 1 follow up initial contact",
+    FOLLOW_UP: "follow-up stage 1 follow up initial contact",
     CONNECTED: "connected discussed",
     DETAILS_SHARED: "details shared detail shared",
     MEETING_SCHEDULED:
-      "02. meeting plan stage 2 meeting planned agreed discussion",
+      "meeting plan stage 2 meeting planned agreed discussion",
     MEETING_DONE: "meeting done meeting completed",
     SITE_VISIT_PLANNED:
-      "03. site visit plan stage 3 visit planned property tour",
+      "site visit plan stage 3 visit planned property tour",
     SITE_VISIT_COMPLETED: "site visit done site visit completed",
     NEGOTIATION: "negotiation commercial price",
-    DEAL_DONE: "04. deal done stage 4 closed completed deal",
+    DEAL_DONE: "deal done stage 4 closed completed deal",
   };
   if (stageKeywords[resolvedStageKey]?.toLowerCase().includes(q)) return true;
 

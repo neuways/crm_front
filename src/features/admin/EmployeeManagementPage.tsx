@@ -2,6 +2,9 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Users,
+  UserCog,
+  Network,
+  Megaphone,
   UserPlus,
   Search,
   RefreshCw,
@@ -9,6 +12,7 @@ import {
   Briefcase,
   UserCheck,
   UserX,
+  RotateCcw,
   AlertTriangle,
   CheckCircle2,
   Lock,
@@ -19,7 +23,6 @@ import {
 import { Button } from '../../components/ui/Button.js';
 import { BackButton } from '../../components/ui/BackButton.js';
 import { Card } from '../../components/ui/Card.js';
-import { MetricCard } from '../../components/ui/MetricCard.js';
 import { StatusBadge } from '../../components/ui/StatusBadge.js';
 import { LoadingState } from '../../components/ui/LoadingState.js';
 import { ErrorState } from '../../components/ui/ErrorState.js';
@@ -31,9 +34,80 @@ import { userService } from '../../services/user.service.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { useSmartNavigation } from '../../context/NavigationHistoryContext.js';
 
-const parseRoleFilterParam = (
-  value: string | null,
-): 'ALL' | 'ADMIN' | 'MANAGER' | 'TEAM_LEADER' | 'SALES' | 'MARKETING_MANAGER' => {
+export type EmployeeRoleFilter =
+  | 'ALL'
+  | 'ADMIN'
+  | 'MANAGER'
+  | 'TEAM_LEADER'
+  | 'SALES'
+  | 'MARKETING_MANAGER';
+
+export type EmployeeStatusFilter = 'ALL' | 'ACTIVE' | 'INACTIVE';
+
+export interface EmployeeSummaryMetrics {
+  total: number;
+  managers: number;
+  teamLeaders: number;
+  sales: number;
+  marketingManagers: number;
+  active: number;
+}
+
+export function computeEmployeeSummaryMetrics(
+  employees: ReadonlyArray<Pick<EmployeeProfile, 'role' | 'isActive'>>,
+): EmployeeSummaryMetrics {
+  let managers = 0;
+  let teamLeaders = 0;
+  let sales = 0;
+  let marketingManagers = 0;
+  let active = 0;
+
+  for (const emp of employees) {
+    if (emp.role === 'MANAGER') managers++;
+    else if (emp.role === 'TEAM_LEADER') teamLeaders++;
+    else if (emp.role === 'SALES') sales++;
+    else if (emp.role === 'MARKETING_MANAGER') marketingManagers++;
+    if (emp.isActive) active++;
+  }
+
+  return {
+    total: employees.length,
+    managers,
+    teamLeaders,
+    sales,
+    marketingManagers,
+    active,
+  };
+}
+
+export function filterEmployeeDirectory<
+  T extends Pick<EmployeeProfile, 'name' | 'email' | 'phone' | 'role' | 'isActive'>,
+>(
+  employees: ReadonlyArray<T>,
+  searchQuery: string,
+  roleFilter: EmployeeRoleFilter,
+  statusFilter: EmployeeStatusFilter,
+): T[] {
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  return employees.filter((emp) => {
+    const matchesSearch =
+      normalizedSearch === '' ||
+      emp.name.toLowerCase().includes(normalizedSearch) ||
+      emp.email.toLowerCase().includes(normalizedSearch) ||
+      (emp.phone || '').toLowerCase().includes(normalizedSearch);
+
+    const matchesRole = roleFilter === 'ALL' || emp.role === roleFilter;
+
+    const matchesStatus =
+      statusFilter === 'ALL' ||
+      (statusFilter === 'ACTIVE' && emp.isActive) ||
+      (statusFilter === 'INACTIVE' && !emp.isActive);
+
+    return matchesSearch && matchesRole && matchesStatus;
+  });
+}
+
+const parseRoleFilterParam = (value: string | null): EmployeeRoleFilter => {
   const upper = value?.toUpperCase();
   if (
     upper === 'ADMIN' ||
@@ -221,36 +295,130 @@ export const EmployeeManagementPage: React.FC = () => {
     }
   };
 
-  // Metrics
-  const metrics = useMemo(() => {
-    const total = employees.length;
-    const sales = employees.filter((e) => e.role === 'SALES').length;
-    const teamLeaders = employees.filter((e) => e.role === 'TEAM_LEADER').length;
-    const managers = employees.filter((e) => e.role === 'MANAGER').length;
-    const active = employees.filter((e) => e.isActive).length;
-    return { total, sales, teamLeaders, managers, active };
-  }, [employees]);
+  // Metrics (organization-wide across full authorized directory, unaffected by search/filter)
+  const metrics = useMemo(() => computeEmployeeSummaryMetrics(employees), [employees]);
 
   // Filtered employees
-  const filteredEmployees = useMemo(() => {
-    return employees.filter((emp) => {
-      const normalizedSearch = searchQuery.toLowerCase();
-      const matchesSearch =
-        searchQuery === '' ||
-        emp.name.toLowerCase().includes(normalizedSearch) ||
-        emp.email.toLowerCase().includes(normalizedSearch) ||
-        (emp.phone || '').toLowerCase().includes(normalizedSearch);
+  const filteredEmployees = useMemo(
+    () => filterEmployeeDirectory(employees, searchQuery, roleFilter, statusFilter),
+    [employees, searchQuery, roleFilter, statusFilter],
+  );
 
-      const matchesRole = roleFilter === 'ALL' || emp.role === roleFilter;
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() !== '' || roleFilter !== 'ALL' || statusFilter !== 'ALL',
+  );
 
-      const matchesStatus =
-        statusFilter === 'ALL' ||
-        (statusFilter === 'ACTIVE' && emp.isActive) ||
-        (statusFilter === 'INACTIVE' && !emp.isActive);
+  const syncUrlParams = (nextRole: EmployeeRoleFilter, nextStatus: EmployeeStatusFilter) => {
+    const nextParams: Record<string, string> = {};
+    if (nextRole !== 'ALL') nextParams.role = nextRole;
+    if (nextStatus !== 'ALL') nextParams.status = nextStatus.toLowerCase();
+    setSearchParams(nextParams, { replace: true });
+  };
 
-      return matchesSearch && matchesRole && matchesStatus;
-    });
-  }, [employees, searchQuery, roleFilter, statusFilter]);
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setRoleFilter('ALL');
+    setStatusFilter('ALL');
+    setSearchParams({}, { replace: true });
+  };
+
+  const handleRoleKpiClick = (targetRole: Exclude<EmployeeRoleFilter, 'ALL'>) => {
+    if (roleFilter === targetRole && statusFilter === 'ALL' && searchQuery.trim() === '') {
+      handleResetFilters();
+      return;
+    }
+    setSearchQuery('');
+    setRoleFilter(targetRole);
+    setStatusFilter('ALL');
+    syncUrlParams(targetRole, 'ALL');
+  };
+
+  const handleActiveKpiClick = () => {
+    if (statusFilter === 'ACTIVE' && roleFilter === 'ALL' && searchQuery.trim() === '') {
+      handleResetFilters();
+      return;
+    }
+    setSearchQuery('');
+    setRoleFilter('ALL');
+    setStatusFilter('ACTIVE');
+    syncUrlParams('ALL', 'ACTIVE');
+  };
+
+  const summaryKpiItems = [
+    {
+      key: 'total',
+      testId: 'emp-kpi-total',
+      label: 'Total Employees',
+      value: metrics.total,
+      icon: Users,
+      iconWrapCls: 'bg-blue-50 text-blue-600',
+      valueCls: 'text-content-primary',
+      isSelected: roleFilter === 'ALL' && statusFilter === 'ALL' && searchQuery.trim() === '',
+      ariaLabel: `Show all employees in directory (${metrics.total})`,
+      onClick: handleResetFilters,
+    },
+    {
+      key: 'managers',
+      testId: 'emp-kpi-managers',
+      label: 'Managers',
+      value: metrics.managers,
+      icon: UserCog,
+      iconWrapCls: 'bg-indigo-50 text-indigo-600',
+      valueCls: 'text-content-primary',
+      isSelected: roleFilter === 'MANAGER' && statusFilter === 'ALL' && searchQuery.trim() === '',
+      ariaLabel: `Filter employees by Managers (${metrics.managers})`,
+      onClick: () => handleRoleKpiClick('MANAGER'),
+    },
+    {
+      key: 'team-leaders',
+      testId: 'emp-kpi-team-leaders',
+      label: 'Team Leaders',
+      value: metrics.teamLeaders,
+      icon: Network,
+      iconWrapCls: 'bg-amber-50 text-amber-600',
+      valueCls: 'text-content-primary',
+      isSelected: roleFilter === 'TEAM_LEADER' && statusFilter === 'ALL' && searchQuery.trim() === '',
+      ariaLabel: `Filter employees by Team Leaders (${metrics.teamLeaders})`,
+      onClick: () => handleRoleKpiClick('TEAM_LEADER'),
+    },
+    {
+      key: 'sales',
+      testId: 'emp-kpi-sales',
+      label: 'Sales Agents',
+      value: metrics.sales,
+      icon: Briefcase,
+      iconWrapCls: 'bg-sky-50 text-sky-600',
+      valueCls: 'text-content-primary',
+      isSelected: roleFilter === 'SALES' && statusFilter === 'ALL' && searchQuery.trim() === '',
+      ariaLabel: `Filter employees by Sales Agents (${metrics.sales})`,
+      onClick: () => handleRoleKpiClick('SALES'),
+    },
+    {
+      key: 'marketing-managers',
+      testId: 'emp-kpi-marketing-managers',
+      label: 'Marketing Managers',
+      value: metrics.marketingManagers,
+      icon: Megaphone,
+      iconWrapCls: 'bg-purple-50 text-purple-600',
+      valueCls: 'text-content-primary',
+      isSelected:
+        roleFilter === 'MARKETING_MANAGER' && statusFilter === 'ALL' && searchQuery.trim() === '',
+      ariaLabel: `Filter employees by Marketing Managers (${metrics.marketingManagers})`,
+      onClick: () => handleRoleKpiClick('MARKETING_MANAGER'),
+    },
+    {
+      key: 'active',
+      testId: 'emp-kpi-active',
+      label: 'Active Employees',
+      value: metrics.active,
+      icon: UserCheck,
+      iconWrapCls: 'bg-emerald-50 text-emerald-600',
+      valueCls: 'text-emerald-700',
+      isSelected: statusFilter === 'ACTIVE' && roleFilter === 'ALL' && searchQuery.trim() === '',
+      ariaLabel: `Filter employees by Active status (${metrics.active})`,
+      onClick: handleActiveKpiClick,
+    },
+  ];
 
   const getRoleBadge = (role: string) => {
     switch (role) {
@@ -270,32 +438,24 @@ export const EmployeeManagementPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 w-full max-w-full min-w-0 overflow-x-hidden">
-      {/* Top Banner & Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-edge">
-        <div>
-          <BackButton className="mb-2" />
-          <div className="flex items-center gap-2 text-xs font-semibold text-content-muted mb-1">
-            <span>Administration</span>
-            <span className="text-edge">/</span>
-            <span className="text-content-primary">Employee Provisioning</span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-black text-content-primary tracking-tight">
-            Employee & User Management
+    <div className="space-y-3.5 w-full max-w-full min-w-0 overflow-x-hidden">
+      {/* Compact Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 pb-2 border-b border-edge">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <BackButton className="shrink-0" />
+          <h1 className="text-[22px] sm:text-2xl font-bold text-content-primary tracking-tight leading-tight truncate">
+            Employee Management
           </h1>
-          <p className="text-xs text-content-muted mt-0.5">
-            Provision and manage CRM access for Managers and Sales Agents
-          </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:flex items-center gap-2.5 w-full sm:w-auto">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto shrink-0">
           <Button
             variant="outline"
             size="sm"
             icon={<RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />}
             onClick={fetchEmployees}
             disabled={isLoading}
-            className="min-h-[40px] w-full sm:w-auto justify-center"
+            className="min-h-[36px] h-9 w-full sm:w-auto justify-center"
           >
             Refresh
           </Button>
@@ -305,7 +465,7 @@ export const EmployeeManagementPage: React.FC = () => {
             size="sm"
             icon={<UserPlus className="h-3.5 w-3.5" />}
             onClick={() => navigate('/admin/employees/new')}
-            className="min-h-[40px] w-full sm:w-auto justify-center shadow-sm"
+            className="min-h-[36px] h-9 w-full sm:w-auto justify-center shadow-xs"
           >
             Add Employee
           </Button>
@@ -329,129 +489,127 @@ export const EmployeeManagementPage: React.FC = () => {
         </div>
       )}
 
-      {/* Metric Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <MetricCard
-          title="Total Directory"
-          subtitle="All Staff"
-          value={metrics.total}
-          badgeText={`${metrics.total} Registered`}
-          badgeType="neutral"
-          icon={<Users className="h-5 w-5 text-brand-primary" />}
-          isMockData={false}
-          ariaLabel="Show all employees in directory"
-          onClick={() => {
-            setRoleFilter('ALL');
-            setStatusFilter('ALL');
-            setSearchParams({}, { replace: true });
-          }}
-        />
-        <MetricCard
-          title="Sales Agents"
-          subtitle="Frontline Team"
-          value={metrics.sales}
-          badgeText="Pipeline Role"
-          badgeType="info"
-          icon={<Briefcase className="h-5 w-5 text-sky-600" />}
-          isMockData={false}
-          ariaLabel="Filter directory by Sales Agents"
-          onClick={() => {
-            setRoleFilter('SALES');
-            setStatusFilter('ALL');
-            setSearchParams({ role: 'SALES' }, { replace: true });
-          }}
-        />
-        <MetricCard
-          title="Team Leaders"
-          subtitle="Sales Squad Leads"
-          value={metrics.teamLeaders}
-          badgeText="Team Lead Role"
-          badgeType="info"
-          icon={<Users className="h-5 w-5 text-amber-600" />}
-          isMockData={false}
-          ariaLabel="Filter directory by Team Leaders"
-          onClick={() => {
-            setRoleFilter('TEAM_LEADER');
-            setStatusFilter('ALL');
-            setSearchParams({ role: 'TEAM_LEADER' }, { replace: true });
-          }}
-        />
-        <MetricCard
-          title="Managers"
-          subtitle="Supervisors"
-          value={metrics.managers}
-          badgeText="Management Role"
-          badgeType="info"
-          icon={<Shield className="h-5 w-5 text-indigo-600" />}
-          isMockData={false}
-          ariaLabel="Filter directory by Managers"
-          onClick={() => {
-            setRoleFilter('MANAGER');
-            setStatusFilter('ALL');
-            setSearchParams({ role: 'MANAGER' }, { replace: true });
-          }}
-        />
-        <MetricCard
-          title="Active Accounts"
-          subtitle="Operational"
-          value={metrics.active}
-          badgeText={metrics.total > 0 ? `${Math.round((metrics.active / metrics.total) * 100)}% Active` : '0%'}
-          badgeType="positive"
-          icon={<UserCheck className="h-5 w-5 text-status-success" />}
-          isMockData={false}
-          ariaLabel="Filter directory by active accounts"
-          onClick={() => {
-            setRoleFilter('ALL');
-            setStatusFilter('ACTIVE');
-            setSearchParams({ status: 'active' }, { replace: true });
-          }}
-        />
+      {/* Unified Compact 6-Metric Employee Summary Strip */}
+      <div
+        data-testid="employee-summary-strip"
+        className="bg-surface-card border border-edge rounded-xl shadow-xs overflow-hidden"
+      >
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+          {summaryKpiItems.map((item, idx) => {
+            const Icon = item.icon;
+            const mobileBorderTop = idx >= 2 ? 'border-t border-edge' : '';
+            const mobileBorderLeft = idx % 2 === 1 ? 'border-l border-edge' : '';
+            const mdBorderTop = idx >= 3 ? 'md:border-t md:border-edge' : 'md:border-t-0';
+            const mdBorderLeft = idx % 3 !== 0 ? 'md:border-l md:border-edge' : 'md:border-l-0';
+            const lgBorderLeft = idx > 0 ? 'lg:border-l lg:border-edge' : 'lg:border-l-0';
+
+            return (
+              <button
+                key={item.key}
+                type="button"
+                data-testid={item.testId}
+                aria-label={item.ariaLabel}
+                aria-pressed={item.isSelected}
+                onClick={item.onClick}
+                className={`group flex items-center gap-2.5 px-3 py-2.5 lg:max-h-[76px] text-left transition-colors cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary ${mobileBorderTop} ${mobileBorderLeft} ${mdBorderTop} ${mdBorderLeft} lg:border-t-0 ${lgBorderLeft} ${
+                  item.isSelected
+                    ? 'bg-blue-50/80 ring-1 ring-inset ring-blue-300'
+                    : 'bg-surface-card hover:bg-surface-subtle/70'
+                }`}
+              >
+                <div
+                  className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${item.iconWrapCls}`}
+                >
+                  <Icon className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[12px] font-medium text-content-muted leading-tight truncate">
+                    {item.label}
+                  </div>
+                  <div
+                    className={`text-[22px] leading-tight font-semibold tabular-nums mt-0.5 ${item.valueCls}`}
+                  >
+                    {item.value}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Filter and Search Bar */}
-      <Card className="p-4">
-        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-          <div className="relative flex-1 w-full max-w-md min-w-0">
+      {/* Compact Search and Filter Toolbar */}
+      <div
+        data-testid="employee-filter-toolbar"
+        className="bg-surface-card border border-edge rounded-xl px-3 py-2.5 shadow-xs"
+      >
+        <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center justify-between">
+          <div className="relative flex-1 w-full min-w-0">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-content-subtle">
               <Search className="h-4 w-4" />
             </div>
             <input
               type="text"
+              data-testid="employee-search-input"
+              aria-label="Search employees by name, email or mobile"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by employee name, email, or mobile number..."
-              className="min-h-[40px] w-full pl-9 pr-3 py-2 bg-surface-card border border-edge rounded-lg text-xs text-content-primary placeholder:text-content-muted focus:outline-none focus:ring-2 focus:ring-brand-primary"
+              placeholder="Search by employee name, email or mobile..."
+              className="h-9 min-h-[36px] w-full pl-9 pr-3 py-1.5 bg-surface-card border border-edge rounded-lg text-xs text-content-primary placeholder:text-content-muted focus:outline-none focus:ring-2 focus:ring-brand-primary"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto shrink-0">
             {/* Role Filter */}
             <select
+              data-testid="employee-role-filter"
+              aria-label="Filter by employee role"
               value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value as any)}
-              className="min-h-[40px] flex-1 sm:flex-initial px-3 py-2 bg-surface-card border border-edge rounded-lg text-xs text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
+              onChange={(e) => {
+                const nextRole = e.target.value as EmployeeRoleFilter;
+                setRoleFilter(nextRole);
+                syncUrlParams(nextRole, statusFilter);
+              }}
+              className="h-9 min-h-[36px] flex-1 sm:flex-initial sm:w-44 px-3 py-1.5 bg-surface-card border border-edge rounded-lg text-xs text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
             >
               <option value="ALL">All Roles</option>
-              <option value="SALES">Sales Agents</option>
-              <option value="TEAM_LEADER">Team Leaders</option>
-              <option value="MANAGER">Managers</option>
-              <option value="MARKETING_MANAGER">Marketing Managers</option>
-              <option value="ADMIN">Administrators</option>
+              <option value="ADMIN">Admin</option>
+              <option value="MANAGER">Manager</option>
+              <option value="TEAM_LEADER">Team Leader</option>
+              <option value="SALES">Sales Agent</option>
+              <option value="MARKETING_MANAGER">Marketing Manager</option>
             </select>
 
             {/* Status Filter */}
             <select
+              data-testid="employee-status-filter"
+              aria-label="Filter by account status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="min-h-[40px] flex-1 sm:flex-initial px-3 py-2 bg-surface-card border border-edge rounded-lg text-xs text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
+              onChange={(e) => {
+                const nextStatus = e.target.value as EmployeeStatusFilter;
+                setStatusFilter(nextStatus);
+                syncUrlParams(roleFilter, nextStatus);
+              }}
+              className="h-9 min-h-[36px] flex-1 sm:flex-initial sm:w-36 px-3 py-1.5 bg-surface-card border border-edge rounded-lg text-xs text-content-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
             >
               <option value="ALL">All Statuses</option>
-              <option value="ACTIVE">Active Accounts</option>
-              <option value="INACTIVE">Deactivated</option>
+              <option value="ACTIVE">Active</option>
+              <option value="INACTIVE">Inactive</option>
             </select>
+
+            <button
+              type="button"
+              data-testid="employee-reset-filters-btn"
+              onClick={handleResetFilters}
+              disabled={!hasActiveFilters}
+              className="h-9 min-h-[36px] w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 rounded-lg border border-edge bg-white text-xs font-semibold text-content-secondary hover:bg-surface-subtle hover:text-content-primary transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
+            >
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+              <span>Reset Filters</span>
+            </button>
           </div>
         </div>
-      </Card>
+      </div>
 
       {/* Directory Content */}
       {isLoading ? (

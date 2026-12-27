@@ -160,17 +160,33 @@ check('Task 1 & 2: Add New Lead reuses NewEnquiryModal and Bulk Upload reuses Bu
   );
 });
 
-check('Task 3: Team Performance Matrix removes Completed Follow-ups column cleanly (22 columns)', () => {
+check('Task 3: Team Performance Matrix uses approved 23-column layout with New Leads, clickable names/totals, Export Excel, Print Summary, and cleaned UI', () => {
   const tp = fs.readFileSync(
     path.join(__dirname, '../src/features/marketing-manager/MarketingManagerTeamPerformancePage.tsx'),
     'utf-8'
   );
-  assert.equal(tp.includes('Completed Follow-ups'), false, 'Completed Follow-ups header must be removed');
-  assert.equal(tp.includes('COMPLETED_FOLLOW_UPS'), false, 'Completed Follow-ups cell/button must be removed');
-  assert.ok(tp.includes('colSpan={22}'), 'Empty row colspan must be updated to 22');
-  const futureIdx = tp.indexOf('Future Follow-ups');
+  assert.equal(tp.includes('Completed Follow-ups'), false, 'Completed Follow-ups header must remain removed');
+  assert.equal(tp.includes('COMPLETED_FOLLOW_UPS'), false, 'Completed Follow-ups cell/button must remain removed');
+  assert.ok(tp.includes('colSpan={23}'), 'Empty row colspan must be 23');
+  const assignedIdx = tp.indexOf('Total Assigned Leads');
+  const newLeadsIdx = tp.indexOf('New Leads', assignedIdx);
+  const pendingIdx = tp.indexOf('Pending Follow-ups', newLeadsIdx);
+  const futureIdx = tp.indexOf('Future Follow-ups', pendingIdx);
   const outcomeIdx = tp.indexOf('MM_OUTCOME_COLUMNS.map', futureIdx);
-  assert.ok(futureIdx > 0 && outcomeIdx > futureIdx, 'Future Follow-ups must precede No Answer directly');
+  assert.ok(
+    assignedIdx > 0 && newLeadsIdx > assignedIdx && pendingIdx > newLeadsIdx && futureIdx > pendingIdx && outcomeIdx > futureIdx,
+    'Columns must follow: Total Assigned Leads -> New Leads -> Pending Follow-ups -> ... -> Future Follow-ups -> 15 outcomes'
+  );
+  assert.equal(tp.includes('All 23 columns'), false, 'Removed technical subtitle must stay absent');
+  assert.equal(tp.includes('Organization Total (Individual Rows)'), false, 'Old Organization Total label must be renamed');
+  assert.ok(tp.includes('Organization Total'), 'Clean Organization Total label must be present');
+  assert.ok(tp.includes('Export Excel'), 'Aggregate Export Excel button must be present');
+  assert.ok(tp.includes('Print Summary'), 'A4 landscape Print Summary button must be present');
+  assert.ok(tp.includes('handleEmployeeNameClick'), 'Employee names must be clickable');
+  assert.ok(tp.includes('renderOrgMetricCell'), 'Organization Total positive counts must be clickable');
+  assert.ok(tp.includes("renderMetricCell(row, 'NEW_LEADS', row.newLeads)"), 'New Leads column cells must be rendered and clickable');
+  assert.ok(tp.includes('Metric unavailable from current server response'), 'Unavailable API fields must never render silently blank or fake zero');
+  assert.ok(tp.includes('Number.isFinite(value)'), 'Genuine 0 must render as 0 while missing values render explicit fallback');
 });
 
 console.log(`\nMarketing Manager UI Tests: ${passed} passed\n`);

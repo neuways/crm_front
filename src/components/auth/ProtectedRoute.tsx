@@ -127,14 +127,14 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
           </div>
           <h2 className="text-base font-bold text-content-primary mb-1">Access Restricted (403)</h2>
           <p className="text-xs text-content-muted mb-4">
-            Your authenticated role (<span className="font-semibold">{user.role}</span>) does not have authorization to access this view.
+            You do not have permission to access this page.
           </p>
-          <a
-            href="/login"
+          <Link
+            to="/authorized-landing"
             className="inline-flex items-center px-4 py-2 border border-transparent text-xs font-semibold rounded-md shadow-sm text-white bg-brand-primary hover:bg-brand-secondary focus:outline-none"
           >
             Go to My Dashboard
-          </a>
+          </Link>
         </div>
       </div>
     );

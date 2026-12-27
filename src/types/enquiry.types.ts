@@ -958,6 +958,19 @@ export interface ClientDashboardSummaryData {
   pendingFollowUpsCount: number;
   futureFollowUpsCount: number;
   activePipelineCount: number;
+  totalLeadsCount?: number;
+  totalLeadsBreakdown?: {
+    total: number;
+    assigned: number;
+    unassigned: number;
+    manual: number;
+    automation: number;
+    bulkUploaded: number;
+    inactive: number;
+    completedDeals: number;
+    closedRejected: number;
+    doNotContact: number;
+  };
   completedDealsCount?: number;
   rejectedCount?: number;
   dealLostCount?: number;
@@ -972,6 +985,15 @@ export interface ClientDashboardSummaryData {
     followUp: number;
     meetingPlan: number;
     siteVisitPlan: number;
+    dealDone: number;
+  };
+  journeyStageBreakdown?: {
+    followUp: number;
+    connected: number;
+    detailsShared: number;
+    meetingPlan: number;
+    siteVisitPlan: number;
+    negotiation: number;
     dealDone: number;
   };
   scheduledMilestones?: ScheduledMilestonesSummary;
@@ -1293,6 +1315,7 @@ export interface EmployeeWorkSummary {
   isActive: boolean;
   managerId: string | null;
   managerName: string | null;
+  assignedLeadsCount?: number;
   totalCallsLogged: number;
   connectedCount: number;
   noAnswerBusyCount: number;
@@ -1323,6 +1346,7 @@ export interface TeamActivityReportSummary {
   dealsClosedCount: number;
   totalDealValue: number;
   pendingOverdueCount: number;
+  totalAssignedLeads?: number;
   activeEmployeesCount: number;
   lowActivityEmployeesCount: number;
   inactiveEmployeesCount: number;

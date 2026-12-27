@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import {
   PhoneCall,
@@ -48,6 +48,59 @@ const PERIOD_OPTIONS: Array<{ value: ReportPeriod; label: string }> = [
   { value: 'custom', label: 'Custom Range' },
 ];
 
+type DrawerMetricFilter =
+  | 'ALL'
+  | 'CALLS'
+  | 'CONNECTED'
+  | 'NO_ANSWER'
+  | 'SWITCHED_OFF'
+  | 'CALL_BACK_REQUESTED'
+  | 'MEETINGS'
+  | 'SITE_VISITS';
+
+const DRAWER_FILTER_LABELS: Record<DrawerMetricFilter, string> = {
+  ALL: 'All Activities',
+  CALLS: 'Calls Logged',
+  CONNECTED: 'Connected Calls',
+  NO_ANSWER: 'No Answer / Busy',
+  SWITCHED_OFF: 'Switched Off',
+  CALL_BACK_REQUESTED: 'Callbacks Requested',
+  MEETINGS: 'Meetings',
+  SITE_VISITS: 'Site Visits',
+};
+
+function matchesDrawerMetricFilter(act: any, filter: DrawerMetricFilter): boolean {
+  if (filter === 'ALL') return true;
+  const out = act?.outcome || act?.metadata?.outcome;
+  const step = act?.metadata?.step;
+  const isFollowUpAttempt =
+    act?.type === 'CALL_ATTEMPT' ||
+    (act?.type === 'REMARK_ADDED' && (Boolean(out) || step === 'FOLLOW_UP'));
+  switch (filter) {
+    case 'CALLS':
+      return isFollowUpAttempt;
+    case 'CONNECTED':
+      return isFollowUpAttempt && (out === 'CONNECTED' || out === 'MEETING_SCHEDULED');
+    case 'NO_ANSWER':
+      return isFollowUpAttempt && out === 'NO_ANSWER';
+    case 'SWITCHED_OFF':
+      return isFollowUpAttempt && out === 'SWITCHED_OFF';
+    case 'CALL_BACK_REQUESTED':
+      return isFollowUpAttempt && out === 'CALL_BACK_REQUESTED';
+    case 'MEETINGS':
+      return (
+        act?.type === 'MEETING_PLANNED' ||
+        act?.type === 'MEETING_COMPLETED' ||
+        act?.type === 'MEETING_CANCELLED' ||
+        (isFollowUpAttempt && out === 'MEETING_SCHEDULED')
+      );
+    case 'SITE_VISITS':
+      return act?.type === 'SITE_VISIT_COMPLETED' || out === 'SITE_VISIT_COMPLETED';
+    default:
+      return true;
+  }
+}
+
 export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilityPanelProps> = ({
   viewerRole,
   title = 'Team Work & Call Accountability',
@@ -57,6 +110,7 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
   initialReportData,
 }) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [period, setPeriod] = useState<ReportPeriod>(externalPeriod || 'today');
   const [startDate, setStartDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [endDate, setEndDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
@@ -79,10 +133,15 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
 
   // Drawer state for viewing full log of an employee
   const [drawerEmployee, setDrawerEmployee] = useState<EmployeeWorkSummary | null>(null);
+  const [drawerFilter, setDrawerFilter] = useState<DrawerMetricFilter>('ALL');
   const [drawerActivities, setDrawerActivities] = useState<any[]>([]);
   const [isLoadingDrawer, setIsLoadingDrawer] = useState<boolean>(false);
 
+  const reqSeqRef = useRef<number>(0);
+  const drawerReqSeqRef = useRef<number>(0);
+
   const loadReport = useCallback(async () => {
+    const reqSeq = ++reqSeqRef.current;
     setIsLoading(true);
     setError(null);
     try {
@@ -92,6 +151,7 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
         endDate: period === 'custom' ? endDate : undefined,
         managerId: viewerRole === 'ADMIN' && managerFilter !== 'ALL' ? managerFilter : undefined,
       });
+      if (reqSeq !== reqSeqRef.current) return;
       if (res.success && res.data) {
         setEmployees(res.data.employees || []);
         setManagers(res.data.managers || []);
@@ -103,13 +163,15 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
         setError(res.message || 'Unable to load accountability report.');
       }
     } catch (err: unknown) {
+      if (reqSeq !== reqSeqRef.current) return;
       setEmployees([]);
       setManagers([]);
       setSummary(null);
       setError(err instanceof Error ? err.message : 'Error loading accountability report.');
-      setError(err instanceof Error ? err.message : 'Error loading accountability report.');
     } finally {
-      setIsLoading(false);
+      if (reqSeq === reqSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [period, startDate, endDate, managerFilter, viewerRole]);
 
@@ -124,24 +186,67 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
     loadReport();
   }, [loadReport, refreshToken]);
 
-  const handleOpenEmployeeLog = async (emp: EmployeeWorkSummary) => {
+  const handleOpenEmployeeLog = async (
+    emp: EmployeeWorkSummary,
+    metricFilter: DrawerMetricFilter = 'ALL'
+  ) => {
+    const reqSeq = ++drawerReqSeqRef.current;
     setDrawerEmployee(emp);
+    setDrawerFilter(metricFilter);
     setDrawerActivities([]);
     setIsLoadingDrawer(true);
     try {
+      const singleOutcomeParam =
+        metricFilter === 'NO_ANSWER' ||
+        metricFilter === 'SWITCHED_OFF' ||
+        metricFilter === 'CALL_BACK_REQUESTED'
+          ? metricFilter
+          : undefined;
       const res = await enquiryService.getActivityFeed({
         employeeId: emp.employeeId,
         period,
         startDate: period === 'custom' ? startDate : undefined,
         endDate: period === 'custom' ? endDate : undefined,
-        limit: 40,
+        outcome: singleOutcomeParam,
+        limit: metricFilter === 'ALL' ? 40 : 100,
       });
+      if (reqSeq !== drawerReqSeqRef.current) return;
       if (res.success && res.data?.activities) {
-        setDrawerActivities(res.data.activities);
+        setDrawerActivities(
+          res.data.activities.filter((act: any) => act?.isSystem !== true)
+        );
       }
     } finally {
-      setIsLoadingDrawer(false);
+      if (reqSeq === drawerReqSeqRef.current) {
+        setIsLoadingDrawer(false);
+      }
     }
+  };
+
+  const navigateToEmployeeDetails = (
+    emp: EmployeeWorkSummary,
+    metricType?: string,
+    metricLabel?: string
+  ) => {
+    const baseRoute =
+      viewerRole === 'ADMIN'
+        ? `/admin/team-performance/${emp.employeeId}`
+        : viewerRole === 'MANAGER'
+        ? `/manager/team-performance/${emp.employeeId}`
+        : `/team-leader/team-performance/${emp.employeeId}`;
+    const params = new URLSearchParams();
+    params.set('period', period);
+    if (period === 'custom') {
+      if (startDate) params.set('startDate', startDate);
+      if (endDate) params.set('endDate', endDate);
+    }
+    if (metricType) params.set('metricType', metricType);
+    if (metricLabel) params.set('metricLabel', metricLabel);
+    const returnTo = `${location.pathname}${location.search || ''}`;
+    if (returnTo.startsWith('/') && !returnTo.startsWith('//')) {
+      params.set('returnTo', returnTo);
+    }
+    navigate(`${baseRoute}?${params.toString()}`);
   };
 
   const handleSubmitManagerDailyReport = async () => {
@@ -231,6 +336,17 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
       : viewerRole === 'MANAGER'
       ? '/manager/activities'
       : '/admin/activities';
+
+  const targetLeadRoutePrefix =
+    viewerRole === 'TEAM_LEADER'
+      ? '/team-leader/leads'
+      : viewerRole === 'MANAGER'
+      ? '/manager/leads'
+      : '/admin/leads';
+
+  const visibleDrawerActivities = drawerActivities.filter((act) =>
+    matchesDrawerMetricFilter(act, drawerFilter)
+  );
 
   return (
     <>
@@ -371,40 +487,6 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
           </div>
         )}
 
-        {/* Quick Rollup KPIs */}
-        {summary && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 p-4 sm:px-6 bg-slate-50/50 border-b border-edge text-xs">
-            <div className="p-2.5 bg-white rounded-lg border border-edge">
-              <span className="text-[10px] font-bold uppercase text-content-muted">Calls Logged</span>
-              <div className="text-lg font-extrabold text-brand-primary mt-0.5">{summary.totalCallsLogged}</div>
-            </div>
-            <div className="p-2.5 bg-white rounded-lg border border-edge">
-              <span className="text-[10px] font-bold uppercase text-content-muted">Connected</span>
-              <div className="text-lg font-extrabold text-blue-700 mt-0.5">{summary.connectedCount}</div>
-            </div>
-            <div className="p-2.5 bg-white rounded-lg border border-edge">
-              <span className="text-[10px] font-bold uppercase text-content-muted">Unanswered / Busy</span>
-              <div className="text-lg font-extrabold text-orange-700 mt-0.5">{summary.unansweredCount}</div>
-            </div>
-            <div className="p-2.5 bg-white rounded-lg border border-edge">
-              <span className="text-[10px] font-bold uppercase text-content-muted">Callbacks Set</span>
-              <div className="text-lg font-extrabold text-amber-700 mt-0.5">{summary.callbackRequestedCount}</div>
-            </div>
-            <div className="p-2.5 bg-white rounded-lg border border-edge">
-              <span className="text-[10px] font-bold uppercase text-content-muted">Deals Closed</span>
-              <div className="text-lg font-extrabold text-emerald-700 mt-0.5">
-                {summary.dealsClosedCount}
-              </div>
-            </div>
-            <div className="p-2.5 bg-white rounded-lg border border-edge">
-              <span className="text-[10px] font-bold uppercase text-content-muted">Overdue Tasks</span>
-              <div className={`text-lg font-extrabold mt-0.5 ${summary.pendingOverdueCount > 0 ? 'text-red-600' : 'text-slate-600'}`}>
-                {summary.pendingOverdueCount}
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* Accountability Table */}
         {isLoading ? (
           <div className="p-6">
@@ -422,18 +504,19 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
               <table className="w-full text-left border-collapse text-xs" data-testid="team-accountability-table">
                 <thead>
                   <tr className="bg-surface-table-header border-b border-edge text-[10px] font-bold text-content-muted uppercase tracking-wider">
-                    <th className="py-3 pl-6 pr-3 min-w-[180px]">Employee</th>
-                    <th className="py-3 px-2.5 text-center">Calls</th>
-                    <th className="py-3 px-2.5 text-center">Connected</th>
-                    <th className="py-3 px-2.5 text-center">No Ans / Busy</th>
-                    <th className="py-3 px-2.5 text-center">Switched Off</th>
-                    <th className="py-3 px-2.5 text-center">Callbacks</th>
-                    <th className="py-3 px-2.5 text-center">Meetings</th>
-                    <th className="py-3 px-2.5 text-center">Site Visits</th>
-                    <th className="py-3 px-2.5 text-center">Deals</th>
-                    <th className="py-3 px-2.5 text-center">Overdue</th>
-                    <th className="py-3 px-3 min-w-[175px]">Activity Status</th>
-                    <th className="py-3 pl-2.5 pr-6 text-right">Audit Log</th>
+                    <th className="py-2.5 pl-5 pr-3 min-w-[180px] sticky left-0 z-10 bg-surface-table-header">Employee</th>
+                    <th className="py-2.5 px-2 text-center" title="Currently assigned active unique leads">Assigned</th>
+                    <th className="py-2.5 px-2 text-center">Calls</th>
+                    <th className="py-2.5 px-2 text-center">Connected</th>
+                    <th className="py-2.5 px-2 text-center">No Ans / Busy</th>
+                    <th className="py-2.5 px-2 text-center">Switched Off</th>
+                    <th className="py-2.5 px-2 text-center">Callbacks</th>
+                    <th className="py-2.5 px-2 text-center">Meetings</th>
+                    <th className="py-2.5 px-2 text-center">Site Visits</th>
+                    <th className="py-2.5 px-2 text-center">Deals</th>
+                    <th className="py-2.5 px-2 text-center" title="Active unique leads with overdue follow-ups (all dates)">Overdue</th>
+                    <th className="py-2.5 px-2.5 min-w-[165px]">Activity Status</th>
+                    <th className="py-2.5 pl-2 pr-5 text-right">Audit Log</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-edge-subtle">
@@ -442,13 +525,40 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
                   const totalMeetings =
                     emp.meetingsCount ??
                     emp.meetingsScheduledCount + emp.meetingsCompletedCount + emp.meetingAgreedCount;
+                  const renderActivityCountBtn = (
+                    count: number,
+                    filterKey: DrawerMetricFilter,
+                    activeCls: string,
+                    label: string
+                  ) =>
+                    count > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEmployeeLog(emp, filterKey)}
+                        aria-label={`View ${label} for ${emp.name} (${count})`}
+                        title={`View ${count} ${label.toLowerCase()} record${count === 1 ? '' : 's'}`}
+                        className={`min-w-[26px] px-1.5 py-0.5 rounded hover:bg-blue-50 hover:underline transition-colors cursor-pointer tabular-nums ${activeCls}`}
+                      >
+                        {count}
+                      </button>
+                    ) : (
+                      <span className="text-slate-400 font-normal tabular-nums cursor-default">0</span>
+                    );
                   return (
-                    <tr key={emp.employeeId} className="hover:bg-surface-table-hover transition-colors">
-                      <td className="py-3 pl-6 pr-3">
+                    <tr key={emp.employeeId} className="group even:bg-slate-50/40 hover:bg-surface-table-hover transition-colors">
+                      <td className="py-2 pl-5 pr-3 sticky left-0 z-10 bg-surface-card group-even:bg-slate-50/90 group-hover:bg-surface-table-hover">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-content-primary">{emp.name}</span>
+                          <button
+                            type="button"
+                            data-testid={`employee-name-link-${emp.employeeId}`}
+                            onClick={() => navigateToEmployeeDetails(emp)}
+                            title={`Open performance details for ${emp.name}`}
+                            className="font-bold text-content-primary hover:text-brand-primary hover:underline text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 rounded"
+                          >
+                            {emp.name}
+                          </button>
                           <span
-                            className={`text-[9px] font-bold uppercase px-1.5 py-0.2 rounded border ${
+                            className={`text-[9px] font-bold uppercase px-1.5 py-0.2 rounded border shrink-0 ${
                               emp.role === 'MANAGER'
                                 ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
                                 : emp.role === 'TEAM_LEADER'
@@ -469,47 +579,97 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
                             : 'Direct Admin'}
                         </div>
                       </td>
-                      <td className="py-3 px-2.5 text-center font-extrabold text-brand-primary">
-                        {emp.totalCallsLogged}
+                      <td className="py-2 px-2 text-center">
+                        {typeof emp.assignedLeadsCount === 'number' ? (
+                          emp.assignedLeadsCount > 0 ? (
+                            <button
+                              type="button"
+                              data-testid={`employee-assigned-leads-${emp.employeeId}`}
+                              onClick={() =>
+                                navigateToEmployeeDetails(
+                                  emp,
+                                  'ACTIVE_LEADS',
+                                  'Currently Active Leads'
+                                )
+                              }
+                              aria-label={`View assigned leads for ${emp.name} (${emp.assignedLeadsCount})`}
+                              title={`View ${emp.assignedLeadsCount} currently assigned active leads`}
+                              className="min-w-[26px] px-1.5 py-0.5 rounded font-semibold text-slate-800 hover:bg-blue-50 hover:text-brand-primary hover:underline transition-colors cursor-pointer tabular-nums"
+                            >
+                              {emp.assignedLeadsCount}
+                            </button>
+                          ) : (
+                            <span className="text-slate-400 font-normal tabular-nums cursor-default">0</span>
+                          )
+                        ) : (
+                          <span className="text-slate-400 font-normal">—</span>
+                        )}
                       </td>
-                      <td className="py-3 px-2.5 text-center font-semibold text-blue-700">
-                        {emp.connectedCount}
+                      <td className="py-2 px-2 text-center">
+                        {renderActivityCountBtn(emp.totalCallsLogged, 'CALLS', 'font-extrabold text-brand-primary', 'Calls logged')}
                       </td>
-                      <td className="py-3 px-2.5 text-center font-semibold text-orange-700">
-                        {emp.noAnswerBusyCount}
+                      <td className="py-2 px-2 text-center">
+                        {renderActivityCountBtn(emp.connectedCount, 'CONNECTED', 'font-semibold text-blue-700', 'Connected calls')}
                       </td>
-                      <td className="py-3 px-2.5 text-center font-semibold text-rose-700">
-                        {emp.switchedOffCount}
+                      <td className="py-2 px-2 text-center">
+                        {renderActivityCountBtn(emp.noAnswerBusyCount, 'NO_ANSWER', 'font-semibold text-orange-700', 'No answer / busy calls')}
                       </td>
-                      <td className="py-3 px-2.5 text-center font-semibold text-amber-700">
-                        {emp.callbackRequestedCount}
+                      <td className="py-2 px-2 text-center">
+                        {renderActivityCountBtn(emp.switchedOffCount, 'SWITCHED_OFF', 'font-semibold text-rose-700', 'Switched off calls')}
                       </td>
-                      <td className="py-3 px-2.5 text-center font-semibold text-purple-700">
-                        {totalMeetings}
+                      <td className="py-2 px-2 text-center">
+                        {renderActivityCountBtn(emp.callbackRequestedCount, 'CALL_BACK_REQUESTED', 'font-semibold text-amber-700', 'Callbacks')}
                       </td>
-                      <td className="py-3 px-2.5 text-center font-semibold text-indigo-700">
-                        {emp.siteVisitsCompletedCount}
+                      <td className="py-2 px-2 text-center">
+                        {renderActivityCountBtn(totalMeetings, 'MEETINGS', 'font-semibold text-purple-700', 'Meetings')}
                       </td>
-                      <td className="py-3 px-2.5 text-center">
-                        <span className="font-bold text-emerald-700">{emp.dealsClosedCount}</span>
+                      <td className="py-2 px-2 text-center">
+                        {renderActivityCountBtn(emp.siteVisitsCompletedCount, 'SITE_VISITS', 'font-semibold text-indigo-700', 'Site visits')}
+                      </td>
+                      <td className="py-2 px-2 text-center">
+                        {emp.dealsClosedCount > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigateToEmployeeDetails(emp, 'DEAL_DONE', 'Deal Done')
+                            }
+                            aria-label={`View completed deals for ${emp.name} (${emp.dealsClosedCount})`}
+                            title={`View ${emp.dealsClosedCount} completed deal${emp.dealsClosedCount === 1 ? '' : 's'}`}
+                            className="font-bold text-emerald-700 hover:underline px-1.5 py-0.5 rounded hover:bg-emerald-50 cursor-pointer tabular-nums"
+                          >
+                            {emp.dealsClosedCount}
+                          </button>
+                        ) : (
+                          <span className="text-slate-400 font-normal tabular-nums cursor-default">0</span>
+                        )}
                         {emp.totalDealValue > 0 && (
                           <div className="text-[10px] text-emerald-800 font-mono">
                             ₹{(emp.totalDealValue / 100000).toFixed(1)}L
                           </div>
                         )}
                       </td>
-                      <td className="py-3 px-2.5 text-center">
-                        <span
-                          className={`px-2 py-0.5 rounded font-bold text-[11px] ${
-                            emp.pendingOverdueCount > 0
-                              ? 'bg-red-50 text-red-700 border border-red-200'
-                              : 'text-slate-500'
-                          }`}
-                        >
-                          {emp.pendingOverdueCount}
-                        </span>
+                      <td className="py-2 px-2 text-center">
+                        {emp.pendingOverdueCount > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigateToEmployeeDetails(
+                                emp,
+                                'CURRENTLY_OVERDUE_FOLLOWUPS',
+                                'Overdue Follow-ups'
+                              )
+                            }
+                            aria-label={`View overdue follow-ups for ${emp.name} (${emp.pendingOverdueCount})`}
+                            title={`View ${emp.pendingOverdueCount} active unique lead${emp.pendingOverdueCount === 1 ? '' : 's'} with overdue follow-ups`}
+                            className="px-2 py-0.5 rounded font-bold text-[11px] bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 cursor-pointer tabular-nums"
+                          >
+                            {emp.pendingOverdueCount}
+                          </button>
+                        ) : (
+                          <span className="text-slate-400 font-normal text-[11px] tabular-nums cursor-default">0</span>
+                        )}
                       </td>
-                      <td className="py-3 px-3">
+                      <td className="py-2 px-2.5">
                         <span
                           className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusBadge.cls}`}
                         >
@@ -521,11 +681,11 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
                           <span>{formatLastActive(emp.lastActiveAt)}</span>
                         </div>
                       </td>
-                      <td className="py-3 pl-2.5 pr-6 text-right">
+                      <td className="py-2 pl-2 pr-5 text-right">
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => handleOpenEmployeeLog(emp)}
+                          onClick={() => handleOpenEmployeeLog(emp, 'ALL')}
                           className="py-1 px-2.5 text-[11px]"
                         >
                           View Full Log
@@ -620,15 +780,32 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-3 custom-scrollbar">
+              {drawerFilter !== 'ALL' && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-blue-50 border border-blue-200 text-xs">
+                  <span className="font-semibold text-blue-900">
+                    Filtered: {DRAWER_FILTER_LABELS[drawerFilter]} ({visibleDrawerActivities.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEmployeeLog(drawerEmployee, 'ALL')}
+                    className="text-brand-primary font-semibold hover:underline cursor-pointer"
+                  >
+                    Show All
+                  </button>
+                </div>
+              )}
               {isLoadingDrawer ? (
                 <LoadingState message="Fetching chronological activity records..." rows={4} />
-              ) : drawerActivities.length === 0 ? (
+              ) : visibleDrawerActivities.length === 0 ? (
                 <div className="py-12 text-center text-xs text-content-muted space-y-2">
                   <AlertTriangle className="w-7 h-7 text-amber-400 mx-auto" />
-                  <p>No activities recorded for {drawerEmployee.name} in this period.</p>
+                  <p>
+                    No {drawerFilter === 'ALL' ? '' : `${DRAWER_FILTER_LABELS[drawerFilter].toLowerCase()} `}
+                    activities recorded for {drawerEmployee.name} in this period.
+                  </p>
                 </div>
               ) : (
-                drawerActivities.map((act, idx) => {
+                visibleDrawerActivities.map((act, idx) => {
                   const outcomeMeta = getFollowUpOutcomeMeta(act.outcome);
                   return (
                     <div
@@ -667,9 +844,9 @@ export const TeamActivityAccountabilityPanel: React.FC<TeamActivityAccountabilit
                             type="button"
                             onClick={() => {
                               setDrawerEmployee(null);
-                              navigate(`/sales/leads/${act.enquiry.id}/workflow`);
+                              navigate(`${targetLeadRoutePrefix}/${act.enquiry.id}/workflow`);
                             }}
-                            className="text-brand-primary font-semibold hover:underline inline-flex items-center gap-1"
+                            className="text-brand-primary font-semibold hover:underline inline-flex items-center gap-1 cursor-pointer"
                           >
                             <PhoneCall className="w-3 h-3" />
                             Open Lead

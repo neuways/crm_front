@@ -34,6 +34,10 @@ export const MarketingManagerStageDetailsPage: React.FC = () => {
   const period = (searchParams.get('period') as MmDatePreset) || 'month';
   const startDate = searchParams.get('startDate') || undefined;
   const endDate = searchParams.get('endDate') || undefined;
+  const managerId = searchParams.get('managerId') || undefined;
+  const teamLeaderId = searchParams.get('teamLeaderId') || undefined;
+  const salesAgentId = searchParams.get('salesAgentId') || undefined;
+  const search = searchParams.get('search') || undefined;
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState<10 | 25 | 50>(10);
@@ -56,6 +60,10 @@ export const MarketingManagerStageDetailsPage: React.FC = () => {
         period,
         startDate,
         endDate,
+        managerId,
+        teamLeaderId,
+        salesAgentId,
+        search,
         page,
         limit,
       });
@@ -71,7 +79,7 @@ export const MarketingManagerStageDetailsPage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [employeeId, metric, period, startDate, endDate, page, limit]);
+  }, [employeeId, metric, period, startDate, endDate, managerId, teamLeaderId, salesAgentId, search, page, limit]);
 
   useEffect(() => {
     void loadData();

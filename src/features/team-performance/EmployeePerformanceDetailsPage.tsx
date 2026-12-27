@@ -69,7 +69,16 @@ export const EmployeePerformanceDetailsPage: React.FC<
   const historyType =
     (searchParams.get('histType') as 'ALL' | 'ASSIGNMENT' | 'ACTIVITY') || 'ALL';
   const listQuery = searchParams.get('listQuery') || '';
-  const backToTeamListPath = listQuery
+  const rawReturnTo = searchParams.get('returnTo') || '';
+  const safeReturnTo =
+    rawReturnTo.startsWith('/') &&
+    !rawReturnTo.startsWith('//') &&
+    !rawReturnTo.includes(':')
+      ? rawReturnTo
+      : '';
+  const backToTeamListPath = safeReturnTo
+    ? safeReturnTo
+    : listQuery
     ? `/${rolePrefix}/team-performance?${listQuery}`
     : `/${rolePrefix}/team-performance`;
 
@@ -253,6 +262,7 @@ export const EmployeePerformanceDetailsPage: React.FC<
     if (startDate) next.set('startDate', startDate);
     if (endDate) next.set('endDate', endDate);
     if (listQuery) next.set('listQuery', listQuery);
+    if (safeReturnTo) next.set('returnTo', safeReturnTo);
     navigate(`/${rolePrefix}/team-performance/${subId}?${next.toString()}`);
   };
 

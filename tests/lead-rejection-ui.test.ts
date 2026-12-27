@@ -91,13 +91,52 @@ test("Lead Rejection UI: LeadWorkflowPage implements Mark Rejected / Lost action
   );
 });
 
-test("Lead Rejection UI: AdminDashboardPage displays Rejected / Lost metric card", () => {
+test("Lead Rejection UI: AdminDashboardPage displays separate Rejected and Deal Lost pipeline metrics", () => {
   const adminPagePath = path.join(__dirname, "../src/features/admin/AdminDashboardPage.tsx");
   const content = fs.readFileSync(adminPagePath, "utf-8");
 
-  assert.ok(content.includes("Rejected / Lost"), "Rejected / Lost metric card title is present");
-  assert.ok(content.includes("rejectedLeadCount"), "Computes rejectedLeadCount from summary");
-  assert.ok(content.includes("/admin/leads?tab=rejected"), "Navigates to rejected tab on click");
+  // Extract pipelineStageItems section to verify independent metrics and routes precisely
+  const pipelineStart = content.indexOf("const pipelineStageItems = [");
+  const pipelineEnd = content.indexOf("];", pipelineStart);
+  assert.ok(pipelineStart !== -1 && pipelineEnd !== -1, "pipelineStageItems definition exists");
+  const pipelineSection = content.slice(pipelineStart, pipelineEnd);
+
+  // Obsolete combined card must not be present
+  assert.ok(
+    !pipelineSection.includes('label: "Rejected / Lost"'),
+    "Obsolete combined Rejected / Lost metric card is replaced by separate metrics"
+  );
+
+  // Independent Deal Lost metric
+  const dealLostBlockStart = pipelineSection.indexOf('testId: "pipeline-stage-deal-lost"');
+  const rejectedBlockStart = pipelineSection.indexOf('testId: "pipeline-stage-rejected"');
+  assert.ok(dealLostBlockStart !== -1, "Deal Lost pipeline metric exists independently");
+  assert.ok(rejectedBlockStart !== -1, "Rejected pipeline metric exists independently");
+
+  const dealLostBlock = pipelineSection.slice(dealLostBlockStart, rejectedBlockStart);
+  const rejectedBlock = pipelineSection.slice(
+    rejectedBlockStart,
+    pipelineSection.indexOf('testId: "pipeline-stage-overdue-followups"')
+  );
+
+  assert.ok(
+    dealLostBlock.includes('label: "Deal Lost"') &&
+      dealLostBlock.includes("count: dealLostCount") &&
+      dealLostBlock.includes("/leads?tab=rejected&closureType=DEAL_LOST"),
+    "Deal Lost displays dynamic dealLostCount and navigates with closureType=DEAL_LOST filter"
+  );
+  assert.ok(
+    rejectedBlock.includes('label: "Rejected"') &&
+      rejectedBlock.includes("count: explicitRejectedCount") &&
+      rejectedBlock.includes("/admin/leads?tab=rejected&closureType=REJECTED"),
+    "Rejected displays dynamic explicitRejectedCount (not double-counting Deal Lost) and navigates with closureType=REJECTED filter"
+  );
+  assert.ok(
+    content.includes("rejectedLeadCount") &&
+      content.includes("explicitRejectedCount") &&
+      content.includes("dealLostCount"),
+    "AdminDashboardPage computes separate explicitRejectedCount and dealLostCount from summary"
+  );
 });
 
 test("Lead Rejection UI: enquiryService defines rejectLead API and rejected query param", () => {

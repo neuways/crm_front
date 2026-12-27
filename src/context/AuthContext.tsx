@@ -30,17 +30,7 @@ export const AuthContext = createContext<AuthContextType | undefined>(
 const TOKEN_KEY = "nueways_auth_token";
 const USER_KEY = "nueways_user";
 const DEMO_MODE_KEY = "nueways_demo_mode";
-const SESSION_VERIFY_RETRY_DELAYS_MS = [1200, 2500] as const;
-
-const isTransientStatus = (statusCode?: number): boolean => {
-  return (
-    statusCode === undefined ||
-    statusCode === 0 ||
-    statusCode === 408 ||
-    statusCode === 429 ||
-    statusCode >= 500
-  );
-};
+const SESSION_VERIFY_RETRY_DELAYS_MS = [1500, 3500] as const;
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -164,14 +154,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   // Centralized logout: Clears client-side session, unregisters FCM device token, and revokes server refresh session
   const logout = useCallback(() => {
     const capturedToken = api.getToken();
-    const deviceCleanupPayload = fcmService.cleanupOnLogout(capturedToken);
+    const hadSession = Boolean(userRef.current || capturedToken);
+    const deviceCleanupPayload = hadSession
+      ? fcmService.cleanupOnLogout(capturedToken)
+      : undefined;
     clearClientSession();
     api.broadcastLogout();
 
     // Concurrently trigger backend logout to revoke refresh family & clear HttpOnly cookies
-    authService.logout(deviceCleanupPayload).catch((err) => {
-      console.error("Logout error clearing session cookie on server:", err);
-    });
+    if (hadSession) {
+      authService.logout(deviceCleanupPayload).catch((err) => {
+        console.error("Logout error clearing session cookie on server:", err);
+      });
+    }
   }, [clearClientSession]);
 
   const applyVerifiedUser = useCallback(
@@ -302,8 +297,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
             if (res.statusCode === 401) {
               needsRefreshOnly = true;
-            } else if (!isTransientStatus(res.statusCode) && !res.success) {
-              clearClientSession();
+            } else if (
+              res.statusCode === 400 ||
+              res.statusCode === 403 ||
+              res.statusCode === 404
+            ) {
+              // Never clear an otherwise valid session on non-authentication errors.
+              stopWithTemporaryError(res.message || res.error);
               return;
             } else {
               lastErrorMessage = res.message || res.error;
@@ -330,6 +330,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
               clearClientSession();
               return;
             }
+            // Recoverable error (incl. 409 RefreshConflict, 5xx, 408, 0): preserve session
             lastErrorMessage = refreshed.message || refreshed.error;
           }
         } catch (err: unknown) {
@@ -344,9 +345,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           break;
         }
 
-        await new Promise((resolve) =>
-          setTimeout(resolve, SESSION_VERIFY_RETRY_DELAYS_MS[attempt]),
-        );
+        const baseDelay = SESSION_VERIFY_RETRY_DELAYS_MS[attempt];
+        const jitter = Math.floor(Math.random() * 400);
+        await new Promise((resolve) => setTimeout(resolve, baseDelay + jitter));
       }
 
       stopWithTemporaryError(lastErrorMessage);
@@ -364,7 +365,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   // Wire single-flight refresh, genuine 401 unauthorized handling, and multi-tab sync
   // before triggering initial session restoration.
   useEffect(() => {
-    api.setUnauthorizedHandler(() => {
+    api.setUnauthorizedHandler((ctx) => {
+      if (ctx && ctx.authEpoch !== api.getAuthEpoch()) {
+        return;
+      }
+      if (!userRef.current && !api.getToken()) {
+        return;
+      }
       clearClientSession();
     });
     api.setSessionRefreshedHandler((newToken, refreshedUser) => {
@@ -442,7 +449,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       );
   }, []);
 
-  // Synchronize Firebase Web Push registration & token refresh independently after critical auth rendering
+  // Unified lifecycle recovery: resume token freshness on mobile screen unlock,
+  // tab focus, bfcache restoration, and network reconnection, plus FCM refresh.
   useEffect(() => {
     if (isInitializing || isDemoMode || !user?.id) {
       return;
@@ -475,25 +483,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       timeoutHandle = setTimeout(startSync, 150);
     }
 
-    if (typeof document === "undefined") {
-      return () => {
-        cancelled = true;
-        if (idleHandle !== undefined && win?.cancelIdleCallback) {
-          win.cancelIdleCallback(idleHandle);
-        }
-        if (timeoutHandle !== undefined) {
-          clearTimeout(timeoutHandle);
-        }
-      };
-    }
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        void fcmService.refreshTokenIfNeeded(user.id);
+    const handleResume = () => {
+      if (cancelled) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
       }
+      void api.checkAndRefreshOnResume();
+      void fcmService.refreshTokenIfNeeded(user.id);
     };
 
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    const handlePageShow = () => {
+      handleResume();
+    };
+
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleResume);
+    }
+    if (typeof window !== "undefined") {
+      window.addEventListener("focus", handleResume);
+      window.addEventListener("pageshow", handlePageShow);
+      window.addEventListener("online", handleResume);
+    }
+
     return () => {
       cancelled = true;
       if (idleHandle !== undefined && win?.cancelIdleCallback) {
@@ -502,7 +513,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       if (timeoutHandle !== undefined) {
         clearTimeout(timeoutHandle);
       }
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleResume);
+      }
+      if (typeof window !== "undefined") {
+        window.removeEventListener("focus", handleResume);
+        window.removeEventListener("pageshow", handlePageShow);
+        window.removeEventListener("online", handleResume);
+      }
     };
   }, [user?.id, isDemoMode, isInitializing]);
 
@@ -563,18 +581,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   };
 
-  const clearMustChangePassword = useCallback((newToken?: string) => {
-    if (newToken) {
-      api.setToken(newToken);
-      setToken(newToken);
-    }
-    setUser((prev) => {
-      if (!prev) return null;
-      const updated = { ...prev, mustChangePassword: false };
-      localStorage.setItem(USER_KEY, JSON.stringify(updated));
-      return updated;
-    });
-  }, []);
+  const clearMustChangePassword = useCallback(
+    (newToken?: string, updatedUser?: UserProfile) => {
+      if (newToken && updatedUser) {
+        const normalized: UserProfile = {
+          id: updatedUser.id,
+          name: updatedUser.name,
+          email: updatedUser.email,
+          phone: updatedUser.phone ?? null,
+          role: updatedUser.role,
+          isActive: updatedUser.isActive ?? true,
+          mustChangePassword: false,
+          avatarUrl: updatedUser.avatarUrl,
+        };
+        sessionGeneration.current += 1;
+        applyVerifiedUser(normalized, newToken);
+        // Advance authEpoch and sync sibling tabs so stale pre-change tokens cannot overwrite this session
+        api.broadcastLogin(newToken, normalized);
+        return;
+      }
+
+      if (newToken) {
+        api.setToken(newToken);
+        setToken(newToken);
+      }
+      setUser((prev) => {
+        if (!prev) return null;
+        const updated = { ...prev, mustChangePassword: false };
+        localStorage.setItem(USER_KEY, JSON.stringify(updated));
+        return updated;
+      });
+    },
+    [applyVerifiedUser],
+  );
 
   const enterDemoMode = () => {
     sessionGeneration.current += 1;

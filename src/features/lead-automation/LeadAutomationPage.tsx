@@ -102,8 +102,8 @@ const STATUS_BADGE_MAP: Record<AutomationProspectStatus, string> = {
 
 const SIMPLE_STATUS_LABELS: Record<AutomationProspectStatus, string> = {
   PENDING: "Pending",
-  ELIGIBLE: "Ready to Import",
-  IMPORTED: "Imported",
+  ELIGIBLE: "Ready for Pool",
+  IMPORTED: "In Calling Pool",
   DUPLICATE: "Duplicate",
   INVALID_PHONE: "Invalid Phone",
   MISSING_PHONE: "No Phone",
@@ -613,10 +613,10 @@ export const LeadAutomationPage: React.FC = () => {
             if (nextProg.status === "COMPLETED") {
               await Swal.fire({
                 icon: nextProg.failed > 0 ? "warning" : "success",
-                title: "Auto Import Completed",
+                title: "Pool Processing Completed",
                 text:
                   nextProg.message ||
-                  `${nextProg.imported} leads imported successfully.`,
+                  `${nextProg.imported} contact(s) added to the Automation Leads pool. Zero CRM enquiries created.`,
                 customClass: { container: "nw-swal-top-z" },
               });
             }
@@ -818,10 +818,10 @@ export const LeadAutomationPage: React.FC = () => {
     if (ids.length === 0 || busyAction) return;
     const confirm = await Swal.fire({
       icon: "question",
-      title: `Import ${ids.length} Lead(s) to CRM?`,
-      text: "Imported business contacts go straight into Unassigned Leads for manual assignment.",
+      title: `Add ${ids.length} Contact(s) to Automation Pool?`,
+      text: "Selected contacts stay in the separate Automation Leads calling pool for Excel export/printing. Zero CRM enquiries are created until a Sales Agent confirms interest.",
       showCancelButton: true,
-      confirmButtonText: "Import to CRM",
+      confirmButtonText: "Add to Automation Pool",
       confirmButtonColor: "#2563eb",
       customClass: { container: "nw-swal-top-z" },
     });
@@ -928,10 +928,10 @@ export const LeadAutomationPage: React.FC = () => {
         summary?.eligibleAutoImportCount ?? summary?.eligibleLeads ?? 0;
       const confirm = await Swal.fire({
         icon: "question",
-        title: "Enable Auto Import?",
-        text: `${eligibleCount} eligible business contacts are currently available. Eligible contacts will automatically be imported into Unassigned Automation Leads, including future eligible contacts.`,
+        title: "Enable Auto Add to Automation Pool?",
+        text: `${eligibleCount} eligible business contacts are currently available. Eligible contacts will be added to the separate Automation Leads calling pool (zero CRM enquiries created).`,
         showCancelButton: true,
-        confirmButtonText: "Enable Auto Import",
+        confirmButtonText: "Enable Auto Add",
         cancelButtonText: "Cancel",
         confirmButtonColor: "#059669",
         customClass: { container: "nw-swal-top-z" },
@@ -1176,13 +1176,13 @@ export const LeadAutomationPage: React.FC = () => {
               data-testid="automation-mode-badge"
               className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-800"
             >
-              Mode: Automatic Fetch + {isAutoImportEnabled ? "Auto Import" : "Manual Review"}
+              Mode: Automatic Fetch + {isAutoImportEnabled ? "Auto Add to Pool" : "Manual Review"}
             </span>
             <button
               type="button"
               role="switch"
               aria-checked={isAutoImportEnabled}
-              aria-label={`Auto Import ${isAutoImportEnabled ? "Enabled" : "Disabled"}`}
+              aria-label={`Auto Add to Automation Pool ${isAutoImportEnabled ? "Enabled" : "Disabled"}`}
               data-testid="auto-import-toggle"
               disabled={Boolean(busyAction)}
               onClick={() => void handleToggleAutoImport(!isAutoImportEnabled)}
@@ -1207,7 +1207,7 @@ export const LeadAutomationPage: React.FC = () => {
                 <Loader2 className="h-3 w-3 animate-spin shrink-0" />
               )}
               <span>
-                Auto Import: {isAutoImportEnabled ? "Enabled" : "Disabled"}
+                Auto Add to Pool: {isAutoImportEnabled ? "Enabled" : "Disabled"}
               </span>
             </button>
             {isDisconnected && liveStatus?.connectionError && (

@@ -6,6 +6,9 @@ import type {
   AutomationRunRecord,
   AutomationVerificationStatus,
   BacklogAutoImportProgress,
+  CallingPoolCountResponse,
+  CallingPoolListResponse,
+  CallingPoolPrintResponse,
   LeadAutomationConfig,
   LeadAutomationProviderStatus,
   LeadAutomationSearchEngineKey,
@@ -196,6 +199,102 @@ export const leadAutomationService = {
   }): Promise<ApiResponse<PaginatedResponse<AutomationRunRecord>>> {
     return api.get<PaginatedResponse<AutomationRunRecord>>(
       `/lead-automation/runs${toQuery(params)}`,
+    );
+  },
+
+  listCallingPool(params: {
+    search?: string;
+    category?: string;
+    location?: string;
+    provider?: string;
+    searchEngine?: string;
+    verificationStatus?: string;
+    conversionStatus?: "UNCONVERTED" | "CONVERTED" | "ALL";
+    dateFrom?: string;
+    dateTo?: string;
+    poolDateFrom?: string;
+    poolDateTo?: string;
+    sortMode?: ProspectSortMode;
+    page?: number;
+    limit?: number;
+  }): Promise<ApiResponse<CallingPoolListResponse>> {
+    return api.get<CallingPoolListResponse>(
+      `/lead-automation/pool${toQuery(params)}`,
+    );
+  },
+
+  getCallingPoolCount(): Promise<ApiResponse<CallingPoolCountResponse>> {
+    return api.get<CallingPoolCountResponse>("/lead-automation/pool/count");
+  },
+
+  async exportCallingPoolExcel(payload: {
+    scope: "all" | "filtered" | "selected";
+    selectedIds?: string[];
+    filters?: {
+      search?: string;
+      category?: string;
+      location?: string;
+      provider?: string;
+      searchEngine?: string;
+      verificationStatus?: string;
+      dateFrom?: string;
+      dateTo?: string;
+      poolDateFrom?: string;
+      poolDateTo?: string;
+    };
+  }): Promise<{ exportedCount: number; filename: string; empty: boolean }> {
+    const response = await api.authorizedFetch("/lead-automation/pool/export", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      let message = "Failed to export automation contacts.";
+      try {
+        const errJson = (await response.json()) as { message?: string };
+        if (errJson?.message) message = errJson.message;
+      } catch {
+        // Ignore parse error
+      }
+      throw new Error(message);
+    }
+    const exportedCount = Number(response.headers.get("X-Export-Count") || "0");
+    const filename =
+      response.headers.get("X-Export-Filename") ||
+      `neuways-automation-contacts-${payload.scope}.xlsx`;
+    if (exportedCount === 0) {
+      return { exportedCount: 0, filename, empty: true };
+    }
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+    return { exportedCount, filename, empty: false };
+  },
+
+  getCallingPoolPrintData(payload: {
+    scope: "filtered" | "selected";
+    selectedIds?: string[];
+    filters?: {
+      search?: string;
+      category?: string;
+      location?: string;
+      provider?: string;
+      searchEngine?: string;
+      verificationStatus?: string;
+      dateFrom?: string;
+      dateTo?: string;
+      poolDateFrom?: string;
+      poolDateTo?: string;
+    };
+  }): Promise<ApiResponse<CallingPoolPrintResponse>> {
+    return api.post<CallingPoolPrintResponse, typeof payload>(
+      "/lead-automation/pool/print",
+      payload,
     );
   },
 };

@@ -300,9 +300,18 @@ test("Phase 2-7 UI: QuickCallLogModal supports all 15 outcomes, Negotiation fiel
   );
   assert.ok(
     adminDash.includes("SalesFollowUpManager") &&
-      adminDash.includes("Booked in Outer Side") &&
-      adminDash.includes("In Negotiation"),
-    "AdminDashboardPage integrates simplified organization follow-up and outcome visibility",
+      adminDash.includes("Connected & Discussed") &&
+      adminDash.includes("/leads?tab=active&stage=CONNECTED") &&
+      adminDash.includes("Details Shared") &&
+      adminDash.includes("/leads?tab=active&stage=DETAILS_SHARED") &&
+      adminDash.includes('label: "Negotiation"') &&
+      adminDash.includes("/leads?tab=active&outcome=NEGOTIATION") &&
+      adminDash.includes('label: "Deal Lost"') &&
+      adminDash.includes("closureType=DEAL_LOST") &&
+      adminDash.includes('label: "Rejected"') &&
+      adminDash.includes("closureType=REJECTED") &&
+      !adminDash.includes("Booked in Outer Side"),
+    "AdminDashboardPage integrates simplified organization follow-up, Connected & Discussed, Details Shared, Negotiation, separate Rejected/Deal Lost, and removes Booked in Outer Side from pipeline display only",
   );
 });
 

@@ -107,8 +107,17 @@ export const LoginPage: React.FC = () => {
     : undefined;
 
   const handleAuthSuccess = () => {
-    const stored = localStorage.getItem("nueways_user");
-    const role = stored ? JSON.parse(stored)?.role : user?.role;
+    let storedRole: string | undefined;
+    try {
+      const stored = localStorage.getItem("nueways_user");
+      if (stored) {
+        const parsed = JSON.parse(stored) as { role?: string } | null;
+        storedRole = typeof parsed?.role === "string" ? parsed.role : undefined;
+      }
+    } catch {
+      storedRole = undefined;
+    }
+    const role = storedRole || user?.role;
 
     // Validate if fromLocation is authorized for the authenticated role
     const isSales = role === "SALES";
@@ -398,7 +407,7 @@ export const LoginPage: React.FC = () => {
           {/* Session Security Indicator */}
           <div className="mt-6 pt-5 border-t border-edge flex items-center justify-center gap-1.5 text-[11px] text-content-muted">
             <ShieldCheck className="h-3.5 w-3.5 text-status-success" />
-            <span>Encrypted renewable 7-day authentication session</span>
+            <span>Encrypted renewable 30-day authentication session</span>
           </div>
         </div>
       </div>

@@ -48,7 +48,7 @@ export interface AuthContextType {
     credentials: LoginCredentials,
   ) => Promise<{ success: boolean; error?: string; retryAfterSeconds?: number }>;
   logout: () => void;
-  clearMustChangePassword: (newToken?: string) => void;
+  clearMustChangePassword: (newToken?: string, updatedUser?: UserProfile) => void;
   enterDemoMode: () => void;
   exitDemoMode: () => void;
 }

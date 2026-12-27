@@ -1,12 +1,26 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ChevronDown, ChevronRight, RefreshCw, RotateCcw, Search, Info } from 'lucide-react';
-import { Card } from '../../components/ui/Card.js';
-import { Button } from '../../components/ui/Button.js';
-import { LoadingState } from '../../components/ui/LoadingState.js';
-import { ErrorState } from '../../components/ui/ErrorState.js';
-import { useAuth } from '../../context/AuthContext.js';
-import { useSmartNavigation } from '../../context/NavigationHistoryContext.js';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  ChevronDown,
+  ChevronRight,
+  Download,
+  Printer,
+  RefreshCw,
+  RotateCcw,
+  Search,
+} from "lucide-react";
+import { Card } from "../../components/ui/Card.js";
+import { Button } from "../../components/ui/Button.js";
+import { LoadingState } from "../../components/ui/LoadingState.js";
+import { ErrorState } from "../../components/ui/ErrorState.js";
+import { useAuth } from "../../context/AuthContext.js";
+import { useSmartNavigation } from "../../context/NavigationHistoryContext.js";
 import {
   marketingManagerService,
   MM_OUTCOME_COLUMNS,
@@ -14,16 +28,16 @@ import {
   MmEmployeeRow,
   MmHierarchyOptionsResponse,
   MmTeamPerformanceResponse,
-} from '../../services/marketing-manager.service.js';
+} from "../../services/marketing-manager.service.js";
 
-const VIEW_STATE_KEY = 'mm-team-performance-matrix';
+const VIEW_STATE_KEY = "mm-team-performance-matrix";
 
 const PRESET_OPTIONS: Array<{ key: MmDatePreset; label: string }> = [
-  { key: 'today', label: 'Today' },
-  { key: 'yesterday', label: 'Yesterday' },
-  { key: 'week', label: 'This Week' },
-  { key: 'month', label: 'This Month' },
-  { key: 'custom', label: 'Custom Range' },
+  { key: "today", label: "Today" },
+  { key: "yesterday", label: "Yesterday" },
+  { key: "week", label: "This Week" },
+  { key: "month", label: "This Month" },
+  { key: "custom", label: "Custom Range" },
 ];
 
 interface SavedMatrixState {
@@ -40,7 +54,11 @@ interface SavedMatrixState {
 }
 
 const formatRole = (role: string) =>
-  role === 'TEAM_LEADER' ? 'Team Leader' : role === 'SALES' ? 'Sales Agent' : 'Manager';
+  role === "TEAM_LEADER"
+    ? "Team Leader"
+    : role === "SALES"
+      ? "Sales Agent"
+      : "Manager";
 
 export const MarketingManagerTeamPerformancePage: React.FC = () => {
   const navigate = useNavigate();
@@ -49,18 +67,20 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
   const restored = useMemo(
     () => getViewState<SavedMatrixState>(VIEW_STATE_KEY) || {},
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user?.id]
+    [user?.id],
   );
 
-  const [period, setPeriod] = useState<MmDatePreset>(restored.period || 'month');
-  const [startDate, setStartDate] = useState(restored.startDate || '');
-  const [endDate, setEndDate] = useState(restored.endDate || '');
-  const [managerId, setManagerId] = useState(restored.managerId || '');
-  const [teamLeaderId, setTeamLeaderId] = useState(restored.teamLeaderId || '');
-  const [salesAgentId, setSalesAgentId] = useState(restored.salesAgentId || '');
-  const [search, setSearch] = useState(restored.search || '');
+  const [period, setPeriod] = useState<MmDatePreset>(
+    restored.period || "month",
+  );
+  const [startDate, setStartDate] = useState(restored.startDate || "");
+  const [endDate, setEndDate] = useState(restored.endDate || "");
+  const [managerId, setManagerId] = useState(restored.managerId || "");
+  const [teamLeaderId, setTeamLeaderId] = useState(restored.teamLeaderId || "");
+  const [salesAgentId, setSalesAgentId] = useState(restored.salesAgentId || "");
+  const [search, setSearch] = useState(restored.search || "");
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(
-    () => new Set(restored.collapsedIds || [])
+    () => new Set(restored.collapsedIds || []),
   );
 
   const [hierarchy, setHierarchy] = useState<MmHierarchyOptionsResponse>({
@@ -70,6 +90,7 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
   });
   const [data, setData] = useState<MmTeamPerformanceResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isExporting, setIsExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const reqIdRef = useRef(0);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -89,43 +110,97 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
   const filteredSalesAgents = useMemo(() => {
     let list = hierarchy.salesAgents;
     if (managerId) list = list.filter((sa) => sa.managerId === managerId);
-    if (teamLeaderId) list = list.filter((sa) => sa.teamLeaderId === teamLeaderId);
+    if (teamLeaderId)
+      list = list.filter((sa) => sa.teamLeaderId === teamLeaderId);
     return list;
   }, [hierarchy.salesAgents, managerId, teamLeaderId]);
 
-  const fetchMatrix = useCallback(async () => {
-    if (period === 'custom' && (!startDate || !endDate)) return;
-    const reqId = ++reqIdRef.current;
-    setIsLoading(true);
-    setError(null);
-    try {
-      const res = await marketingManagerService.getTeamPerformance({
-        period,
-        startDate: period === 'custom' ? startDate : undefined,
-        endDate: period === 'custom' ? endDate : undefined,
-        managerId: managerId || undefined,
-        teamLeaderId: teamLeaderId || undefined,
-        salesAgentId: salesAgentId || undefined,
-        search: search.trim() || undefined,
-      });
-      if (reqId !== reqIdRef.current) return;
-      if (!res.success || !res.data) {
+  const fetching = useRef(false);
+  const fetchMatrix = useCallback(
+    async (background = false) => {
+      if (background && fetching.current) return;
+      if (period === "custom" && (!startDate || !endDate)) {
+        setIsLoading(false);
         setData(null);
-        setError(res.message || 'Failed to load team performance matrix.');
+        setError("Select both dates to view team performance.");
         return;
       }
-      setData(res.data);
-    } catch (err: unknown) {
-      if (reqId !== reqIdRef.current) return;
-      setData(null);
-      setError(err instanceof Error ? err.message : 'Unable to load performance data.');
-    } finally {
-      if (reqId === reqIdRef.current) setIsLoading(false);
-    }
-  }, [period, startDate, endDate, managerId, teamLeaderId, salesAgentId, search]);
+      const reqId = ++reqIdRef.current;
+      fetching.current = true;
+      if (!background) setIsLoading(true);
+      setError(null);
+      try {
+        const res = await marketingManagerService.getTeamPerformance({
+          period,
+          startDate: period === "custom" ? startDate : undefined,
+          endDate: period === "custom" ? endDate : undefined,
+          managerId: managerId || undefined,
+          teamLeaderId: teamLeaderId || undefined,
+          salesAgentId: salesAgentId || undefined,
+          search: search.trim() || undefined,
+        });
+        if (reqId !== reqIdRef.current) return;
+        if (!res.success || !res.data) {
+          const isTransient =
+            res.statusCode === 0 ||
+            res.statusCode === 408 ||
+            res.statusCode === 429 ||
+            res.statusCode === 502 ||
+            res.statusCode === 503 ||
+            res.statusCode === 504 ||
+            res.error === "SessionChanged";
+          if (background && isTransient) {
+            return;
+          }
+          setData(null);
+          setError(res.message || "Failed to load team performance matrix.");
+          return;
+        }
+        const result = res.data;
+        if (
+          ![...result.rows, result.grandTotal].every((row) =>
+            Number.isFinite(row.newLeads),
+          )
+        ) {
+          setData(null);
+          setError(
+            "New Leads counts are missing. Check the Marketing Manager API version and refresh.",
+          );
+          return;
+        }
+        setData(result);
+      } catch (err: unknown) {
+        if (reqId !== reqIdRef.current) return;
+        if (background) return;
+        setData(null);
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load performance data.",
+        );
+      } finally {
+        if (reqId === reqIdRef.current) {
+          fetching.current = false;
+          setIsLoading(false);
+        }
+      }
+    },
+    [period, startDate, endDate, managerId, teamLeaderId, salesAgentId, search],
+  );
 
   useEffect(() => {
     void fetchMatrix();
+    const refreshVisible = () => {
+      if (document.visibilityState === "visible") void fetchMatrix(true);
+    };
+    document.addEventListener("visibilitychange", refreshVisible);
+    const timer = window.setInterval(refreshVisible, 60000);
+    return () => {
+      reqIdRef.current++;
+      fetching.current = false;
+      document.removeEventListener("visibilitychange", refreshVisible);
+      window.clearInterval(timer);
+    };
   }, [fetchMatrix]);
 
   // Restore scroll positions once after initial matrix data renders
@@ -133,10 +208,16 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
     if (!data || restoredScrollRef.current) return;
     restoredScrollRef.current = true;
     requestAnimationFrame(() => {
-      if (scrollContainerRef.current && typeof restored.scrollLeft === 'number') {
+      if (
+        scrollContainerRef.current &&
+        typeof restored.scrollLeft === "number"
+      ) {
         scrollContainerRef.current.scrollLeft = restored.scrollLeft;
       }
-      if (typeof restored.scrollTop === 'number' && typeof window !== 'undefined') {
+      if (
+        typeof restored.scrollTop === "number" &&
+        typeof window !== "undefined"
+      ) {
         window.scrollTo(0, restored.scrollTop);
       }
     });
@@ -153,9 +234,19 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
       search,
       collapsedIds: Array.from(collapsedIds),
       scrollLeft: scrollContainerRef.current?.scrollLeft || 0,
-      scrollTop: typeof window !== 'undefined' ? window.scrollY : 0,
+      scrollTop: typeof window !== "undefined" ? window.scrollY : 0,
     } satisfies SavedMatrixState);
-  }, [saveViewState, period, startDate, endDate, managerId, teamLeaderId, salesAgentId, search, collapsedIds]);
+  }, [
+    saveViewState,
+    period,
+    startDate,
+    endDate,
+    managerId,
+    teamLeaderId,
+    salesAgentId,
+    search,
+    collapsedIds,
+  ]);
 
   const handleToggleCollapse = (empId: string) => {
     setCollapsedIds((prev) => {
@@ -167,26 +258,233 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
   };
 
   const handleReset = () => {
-    setPeriod('month');
-    setStartDate('');
-    setEndDate('');
-    setManagerId('');
-    setTeamLeaderId('');
-    setSalesAgentId('');
-    setSearch('');
+    setPeriod("month");
+    setStartDate("");
+    setEndDate("");
+    setManagerId("");
+    setTeamLeaderId("");
+    setSalesAgentId("");
+    setSearch("");
     setCollapsedIds(new Set());
   };
 
-  const handleCountClick = (row: MmEmployeeRow, metric: string, count: number) => {
-    if (count <= 0 || row.rowType !== 'EMPLOYEE') return;
-    persistCurrentState();
+  const buildDrilldownUrl = (targetEmployeeId: string, metric: string) => {
     const sp = new URLSearchParams({
-      employeeId: row.employeeId,
+      employeeId: targetEmployeeId,
       metric,
       period,
-      ...(period === 'custom' && startDate && endDate ? { startDate, endDate } : {}),
+      ...(period === "custom" && startDate && endDate
+        ? { startDate, endDate }
+        : {}),
+      ...(managerId ? { managerId } : {}),
+      ...(teamLeaderId ? { teamLeaderId } : {}),
+      ...(salesAgentId ? { salesAgentId } : {}),
+      ...(search.trim() ? { search: search.trim() } : {}),
     });
-    navigate(`/marketing-manager/team-performance/stage?${sp.toString()}`);
+    return `/marketing-manager/team-performance/stage?${sp.toString()}`;
+  };
+
+  const handleCountClick = (
+    row: MmEmployeeRow,
+    metric: string,
+    count: number,
+  ) => {
+    if (count <= 0) return;
+    persistCurrentState();
+    navigate(buildDrilldownUrl(row.employeeId, metric));
+  };
+
+  const handleOrgCountClick = (metric: string, count: number) => {
+    if (count <= 0) return;
+    persistCurrentState();
+    navigate(buildDrilldownUrl("ALL", metric));
+  };
+
+  const handleEmployeeNameClick = (row: MmEmployeeRow) => {
+    if (row.rowType !== "EMPLOYEE") return;
+    persistCurrentState();
+    navigate(buildDrilldownUrl(row.employeeId, "TOTAL_ASSIGNED"));
+  };
+
+  const handleExportExcel = async () => {
+    if (isExporting || (period === "custom" && (!startDate || !endDate)))
+      return;
+    setIsExporting(true);
+    try {
+      await marketingManagerService.exportTeamPerformanceExcel({
+        period,
+        startDate: period === "custom" ? startDate : undefined,
+        endDate: period === "custom" ? endDate : undefined,
+        managerId: managerId || undefined,
+        teamLeaderId: teamLeaderId || undefined,
+        salesAgentId: salesAgentId || undefined,
+        search: search.trim() || undefined,
+      });
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to export team performance summary.",
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handlePrintSummary = () => {
+    if (!data) return;
+    const esc = (v: unknown) =>
+      String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    const generatedAt = new Date().toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
+    const filterSummary =
+      [
+        managerId
+          ? `Manager: ${hierarchy.managers.find((m) => m.id === managerId)?.name || managerId}`
+          : "",
+        teamLeaderId
+          ? `TL: ${hierarchy.teamLeaders.find((t) => t.id === teamLeaderId)?.name || teamLeaderId}`
+          : "",
+        salesAgentId
+          ? `Agent: ${hierarchy.salesAgents.find((a) => a.id === salesAgentId)?.name || salesAgentId}`
+          : "",
+        search.trim() ? `Search: ${search.trim()}` : "",
+      ]
+        .filter(Boolean)
+        .join(" | ") || "All Active Sales Hierarchy";
+
+    const allRows = data.rows;
+    const formatPrintMetric = (v: unknown) =>
+      typeof v === "number" && Number.isFinite(v) ? esc(v) : "—";
+    const section1Rows = allRows
+      .map((r) => {
+        const isTotal = r.rowType === "TEAM_TOTAL";
+        const indent = "&nbsp;".repeat(r.depth * 3);
+        return `<tr class="${isTotal ? "subtotal" : ""}">
+          <td>${isTotal ? "" : esc(r.srNo)}</td>
+          <td>${indent}${esc(r.name)}</td>
+          <td>${esc(isTotal ? "Team Total" : formatRole(r.role))}</td>
+          <td class="num">${formatPrintMetric(r.totalAssignedLeads)}</td>
+          <td class="num">${formatPrintMetric(r.newLeads)}</td>
+          <td class="num">${formatPrintMetric(r.pendingFollowUps)}</td>
+          <td class="num">${formatPrintMetric(r.todaysFollowUps)}</td>
+          <td class="num">${formatPrintMetric(r.futureFollowUps)}</td>
+        </tr>`;
+      })
+      .join("");
+
+    const section2Rows = allRows
+      .map((r) => {
+        const isTotal = r.rowType === "TEAM_TOTAL";
+        const indent = "&nbsp;".repeat(r.depth * 2);
+        return `<tr class="${isTotal ? "subtotal" : ""}">
+          <td>${isTotal ? "" : esc(r.srNo)}</td>
+          <td>${indent}${esc(r.name)}</td>
+          <td>${esc(isTotal ? "Team Total" : formatRole(r.role))}</td>
+          ${MM_OUTCOME_COLUMNS.map((c) => `<td class="num">${esc(r.outcomes[c.key] || 0)}</td>`).join("")}
+        </tr>`;
+      })
+      .join("");
+
+    const gt = data.grandTotal;
+    const printWin = window.open("", "_blank", "width=1200,height=800");
+    if (!printWin) return;
+    printWin.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Neuways CRM — Team Performance Summary</title>
+  <style>
+    @page { size: A4 landscape; margin: 10mm; }
+    body { font-family: Arial, sans-serif; color: #0f172a; margin: 0; font-size: 9.5px; }
+    header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #1d4ed8; padding-bottom: 6px; margin-bottom: 10px; }
+    header h1 { margin: 0; font-size: 15px; color: #1d4ed8; }
+    header .meta { font-size: 9px; color: #475569; text-align: right; }
+    h2 { font-size: 11px; margin: 10px 0 4px; color: #1e293b; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+    thead { display: table-header-group; }
+    tr { page-break-inside: avoid; }
+    th, td { border: 1px solid #cbd5e1; padding: 4px 5px; text-align: left; }
+    th { background: #f1f5f9; font-size: 8.5px; text-transform: uppercase; }
+    td.num, th.num { text-align: center; font-variant-numeric: tabular-nums; }
+    tr.subtotal td { background: #f8fafc; font-weight: bold; }
+    tr.grand td { background: #eff6ff; font-weight: bold; border-top: 2px solid #1d4ed8; }
+    .page-break { page-break-before: always; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Neuways CRM — Team Performance Summary</h1>
+      <div style="font-size:9px;color:#475569;">Period: ${esc(data.period.preset.toUpperCase())} (${esc(data.period.startDateKey)} to ${esc(data.period.endDateKey)} IST) · ${esc(filterSummary)}</div>
+    </div>
+    <div class="meta">Generated: ${esc(generatedAt)} IST<br/>Aggregate Performance Only (No Customer PII)</div>
+  </header>
+
+  <h2>Section 1: Employee Ownership &amp; Follow-up Summary</h2>
+  <table>
+    <thead>
+      <tr>
+        <th class="num" style="width:5%;">Sr.</th>
+        <th style="width:28%;">Employee Name</th>
+        <th style="width:13%;">Role</th>
+        <th class="num">Total Assigned</th>
+        <th class="num">New Leads</th>
+        <th class="num">Pending Follow-ups</th>
+        <th class="num">Today's Follow-ups</th>
+        <th class="num">Future Follow-ups</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${section1Rows}
+      <tr class="grand">
+        <td></td>
+        <td>Organization Total</td>
+        <td>All Roles</td>
+        <td class="num">${esc(gt.totalAssignedLeads)}</td>
+        <td class="num">${esc(gt.newLeads)}</td>
+        <td class="num">${esc(gt.pendingFollowUps)}</td>
+        <td class="num">${esc(gt.todaysFollowUps)}</td>
+        <td class="num">${esc(gt.futureFollowUps)}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2 class="page-break">Section 2: Interaction Outcomes (Selected Period Activity)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th class="num" style="width:4%;">Sr.</th>
+        <th style="width:18%;">Employee Name</th>
+        <th style="width:9%;">Role</th>
+        ${MM_OUTCOME_COLUMNS.map((c) => `<th class="num">${esc(c.label)}</th>`).join("")}
+      </tr>
+    </thead>
+    <tbody>
+      ${section2Rows}
+      <tr class="grand">
+        <td></td>
+        <td>Organization Total</td>
+        <td>All Roles</td>
+        ${MM_OUTCOME_COLUMNS.map((c) => `<td class="num">${esc(gt.outcomes[c.key] || 0)}</td>`).join("")}
+      </tr>
+    </tbody>
+  </table>
+  <script>window.onload = function(){ window.focus(); window.print(); };</script>
+</body>
+</html>`);
+    printWin.document.close();
   };
 
   // Hide descendants of collapsed hierarchy rows
@@ -194,7 +492,7 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
     if (!data?.rows) return [];
     const byId = new Map<string, MmEmployeeRow>();
     for (const r of data.rows) {
-      if (r.rowType === 'EMPLOYEE') byId.set(r.employeeId, r);
+      if (r.rowType === "EMPLOYEE") byId.set(r.employeeId, r);
     }
     const isHidden = (row: MmEmployeeRow): boolean => {
       let cur = row.parentId;
@@ -212,26 +510,72 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
   const renderMetricCell = (
     row: MmEmployeeRow,
     metric: string,
-    value: number,
-    highlightClass?: string
+    value: number | undefined | null,
+    highlightClass?: string,
   ) => {
-    const isClickable = row.rowType === 'EMPLOYEE' && value > 0;
+    const isValidNumber = typeof value === "number" && Number.isFinite(value);
+    const isClickable = isValidNumber && value > 0;
     return (
       <td
         key={metric}
-        className={`px-2.5 py-2.5 text-center border-r border-edge-subtle tabular-nums text-xs ${highlightClass || ''}`}
+        className={`px-2.5 py-2.5 text-center border-r border-edge-subtle tabular-nums text-xs ${highlightClass || ""}`}
       >
         {isClickable ? (
           <button
             type="button"
             onClick={() => handleCountClick(row, metric, value)}
-            className="font-bold text-brand-primary hover:underline cursor-pointer px-1.5 py-0.5 rounded hover:bg-blue-50"
+            className="font-bold text-brand-primary hover:underline cursor-pointer px-1.5 py-0.5 rounded hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
           >
             {value}
           </button>
-        ) : (
-          <span className={row.rowType === 'TEAM_TOTAL' ? 'font-bold text-content-primary' : 'text-content-subtle'}>
+        ) : isValidNumber ? (
+          <span
+            className={
+              row.rowType === "TEAM_TOTAL"
+                ? "font-bold text-content-muted"
+                : "text-content-subtle"
+            }
+          >
             {value}
+          </span>
+        ) : (
+          <span
+            className="text-amber-600 font-medium"
+            title="Metric unavailable from current server response"
+          >
+            —
+          </span>
+        )}
+      </td>
+    );
+  };
+
+  const renderOrgMetricCell = (
+    metric: string,
+    value: number | undefined | null,
+  ) => {
+    const isValidNumber = typeof value === "number" && Number.isFinite(value);
+    return (
+      <td
+        key={`org-${metric}`}
+        className="px-2.5 py-2.5 text-center border-r border-edge tabular-nums"
+      >
+        {isValidNumber && value > 0 ? (
+          <button
+            type="button"
+            onClick={() => handleOrgCountClick(metric, value)}
+            className="font-bold text-brand-primary hover:underline cursor-pointer px-1.5 py-0.5 rounded hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+          >
+            {value}
+          </button>
+        ) : isValidNumber ? (
+          <span className="text-content-subtle">{value}</span>
+        ) : (
+          <span
+            className="text-amber-600 font-medium"
+            title="Metric unavailable from current server response"
+          >
+            —
           </span>
         )}
       </td>
@@ -245,18 +589,42 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
           <h1 className="text-xl sm:text-2xl font-black text-content-primary tracking-tight">
             Team Performance Matrix
           </h1>
-          <p className="text-xs text-content-muted mt-0.5">
-            All 23 columns (Employee info, 5 summary metrics, and all 15 interaction outcomes) backed by MongoDB.
-          </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" icon={<RotateCcw className="h-3.5 w-3.5" />} onClick={handleReset}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            icon={<Download className="h-3.5 w-3.5 text-emerald-600" />}
+            onClick={() => void handleExportExcel()}
+            disabled={isExporting || isLoading || !data}
+          >
+            {isExporting ? "Exporting..." : "Export Excel"}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            icon={<Printer className="h-3.5 w-3.5 text-indigo-600" />}
+            onClick={handlePrintSummary}
+            disabled={isLoading || !data}
+          >
+            Print Summary
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            icon={<RotateCcw className="h-3.5 w-3.5" />}
+            onClick={handleReset}
+          >
             Reset Filters
           </Button>
           <Button
             variant="primary"
             size="sm"
-            icon={<RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />}
+            icon={
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`}
+              />
+            }
             onClick={() => void fetchMatrix()}
             disabled={isLoading}
           >
@@ -275,8 +643,8 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
               onClick={() => setPeriod(p.key)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                 period === p.key
-                  ? 'bg-brand-primary text-white border-brand-primary'
-                  : 'bg-surface-card text-content-secondary border-edge hover:bg-surface-subtle'
+                  ? "bg-brand-primary text-white border-brand-primary"
+                  : "bg-surface-card text-content-secondary border-edge hover:bg-surface-subtle"
               }`}
             >
               {p.label}
@@ -284,7 +652,7 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
           ))}
         </div>
 
-        {period === 'custom' && (
+        {period === "custom" && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-md">
             <input
               type="date"
@@ -320,8 +688,8 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
             value={managerId}
             onChange={(e) => {
               setManagerId(e.target.value);
-              setTeamLeaderId('');
-              setSalesAgentId('');
+              setTeamLeaderId("");
+              setSalesAgentId("");
             }}
             className="px-3 py-2 border border-edge rounded-lg text-xs bg-surface-card"
           >
@@ -338,7 +706,7 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
             value={teamLeaderId}
             onChange={(e) => {
               setTeamLeaderId(e.target.value);
-              setSalesAgentId('');
+              setSalesAgentId("");
             }}
             className="px-3 py-2 border border-edge rounded-lg text-xs bg-surface-card"
           >
@@ -364,20 +732,16 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
             ))}
           </select>
         </div>
-
-        <div className="flex items-start gap-2 text-[11px] text-content-muted bg-blue-50/60 border border-blue-200 rounded-lg px-3 py-2">
-          <Info className="h-3.5 w-3.5 text-brand-primary shrink-0 mt-0.5" />
-          <span>
-            <strong>Current Ownership</strong> (Assigned, Pending, Today&apos;s, Future) reflects who currently owns each lead/task.{' '}
-            <strong>Selected-Period Activity</strong> (all 15 Outcomes) credits the employee who actually performed the interaction in Asia/Kolkata — even after reassignment.
-          </span>
-        </div>
       </Card>
 
       {isLoading ? (
-        <LoadingState message="Calculating real-time 22-column performance matrix..." />
+        <LoadingState message="Calculating real-time 23-column performance matrix..." />
       ) : error ? (
-        <ErrorState title="Unable to Load Performance Matrix" message={error} onRetry={() => void fetchMatrix()} />
+        <ErrorState
+          title="Unable to Load Performance Matrix"
+          message={error}
+          onRetry={() => void fetchMatrix()}
+        />
       ) : (
         <Card className="p-0 overflow-hidden">
           <div
@@ -398,13 +762,19 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
                   </th>
                   <th
                     className="px-2.5 py-3 border-r border-edge text-center w-[95px] bg-blue-50/70"
-                    title="Current Ownership: Leads currently assigned to this employee"
+                    title="Current Ownership: CRM leads currently assigned to this employee (excluding unconfirmed automation contacts)"
                   >
                     Total Assigned Leads
                   </th>
                   <th
+                    className="px-2.5 py-3 border-r border-edge text-center w-[85px] bg-sky-50/70"
+                    title="Current Ownership: Untouched new CRM leads assigned to this employee created in the selected IST period"
+                  >
+                    New Leads
+                  </th>
+                  <th
                     className="px-2.5 py-3 border-r border-edge text-center w-[90px] bg-amber-50/70"
-                    title="Current Ownership: Active pending/in-progress/rescheduled follow-ups"
+                    title="Unique open leads with an overdue follow-up (IST). Each lead counts once."
                   >
                     Pending Follow-ups
                   </th>
@@ -434,25 +804,32 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
               <tbody className="divide-y divide-edge-subtle bg-surface-card">
                 {visibleRows.length === 0 ? (
                   <tr>
-                    <td colSpan={22} className="px-4 py-8 text-center text-xs text-content-muted">
+                    <td
+                      colSpan={23}
+                      className="px-4 py-8 text-center text-xs text-content-muted"
+                    >
                       No matching sales employees found.
                     </td>
                   </tr>
                 ) : (
                   visibleRows.map((row) => {
-                    const isTotal = row.rowType === 'TEAM_TOTAL';
+                    const isTotal = row.rowType === "TEAM_TOTAL";
                     const isCollapsed = collapsedIds.has(row.employeeId);
-                    const stickyBg = isTotal ? 'bg-slate-50' : 'bg-white';
+                    const stickyBg = isTotal ? "bg-slate-50" : "bg-white";
 
                     return (
                       <tr
                         key={row.employeeId}
-                        className={isTotal ? 'bg-slate-50 font-semibold' : 'hover:bg-blue-50/30'}
+                        className={
+                          isTotal
+                            ? "bg-slate-50 font-semibold"
+                            : "hover:bg-blue-50/30"
+                        }
                       >
                         <td
                           className={`sticky left-0 z-10 ${stickyBg} px-3 py-2.5 border-r border-edge text-center text-xs text-content-muted tabular-nums`}
                         >
-                          {isTotal ? '' : row.srNo}
+                          {isTotal ? "" : row.srNo}
                         </td>
                         <td
                           className={`sticky left-[56px] z-10 ${stickyBg} px-3 py-2.5 border-r border-edge text-xs`}
@@ -464,9 +841,15 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
                             {!isTotal && row.hasChildren ? (
                               <button
                                 type="button"
-                                onClick={() => handleToggleCollapse(row.employeeId)}
+                                onClick={() =>
+                                  handleToggleCollapse(row.employeeId)
+                                }
                                 className="p-0.5 rounded hover:bg-slate-200 text-content-secondary shrink-0 cursor-pointer"
-                                aria-label={isCollapsed ? `Expand ${row.name}` : `Collapse ${row.name}`}
+                                aria-label={
+                                  isCollapsed
+                                    ? `Expand ${row.name}`
+                                    : `Collapse ${row.name}`
+                                }
                               >
                                 {isCollapsed ? (
                                   <ChevronRight className="h-3.5 w-3.5" />
@@ -477,27 +860,55 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
                             ) : (
                               <span className="w-4 shrink-0" />
                             )}
-                            <span
-                              className={`truncate ${
-                                isTotal ? 'text-brand-primary italic' : 'text-content-primary font-medium'
-                              }`}
-                            >
-                              {row.name}
-                            </span>
+                            {isTotal ? (
+                              <span className="truncate text-brand-primary italic">
+                                {row.name}
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleEmployeeNameClick(row)}
+                                className="truncate text-brand-primary hover:underline font-medium text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded"
+                                title={`View ${row.name}'s restricted masked leads`}
+                              >
+                                {row.name}
+                              </button>
+                            )}
                           </div>
                         </td>
                         <td
                           className={`sticky left-[266px] z-10 ${stickyBg} px-3 py-2.5 border-r border-edge text-[11px] text-content-secondary whitespace-nowrap`}
                         >
-                          {isTotal ? 'Team Total' : formatRole(row.role)}
+                          {isTotal ? "Team Total" : formatRole(row.role)}
                         </td>
 
-                        {renderMetricCell(row, 'TOTAL_ASSIGNED', row.totalAssignedLeads)}
-                        {renderMetricCell(row, 'PENDING_FOLLOW_UPS', row.pendingFollowUps)}
-                        {renderMetricCell(row, 'TODAYS_FOLLOW_UPS', row.todaysFollowUps)}
-                        {renderMetricCell(row, 'FUTURE_FOLLOW_UPS', row.futureFollowUps)}
+                        {renderMetricCell(
+                          row,
+                          "TOTAL_ASSIGNED",
+                          row.totalAssignedLeads,
+                        )}
+                        {renderMetricCell(row, "NEW_LEADS", row.newLeads)}
+                        {renderMetricCell(
+                          row,
+                          "PENDING_FOLLOW_UPS",
+                          row.pendingFollowUps,
+                        )}
+                        {renderMetricCell(
+                          row,
+                          "TODAYS_FOLLOW_UPS",
+                          row.todaysFollowUps,
+                        )}
+                        {renderMetricCell(
+                          row,
+                          "FUTURE_FOLLOW_UPS",
+                          row.futureFollowUps,
+                        )}
                         {MM_OUTCOME_COLUMNS.map((col) =>
-                          renderMetricCell(row, col.key, row.outcomes[col.key] || 0)
+                          renderMetricCell(
+                            row,
+                            col.key,
+                            row.outcomes[col.key] || 0,
+                          ),
                         )}
                       </tr>
                     );
@@ -509,31 +920,34 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
                   <tr>
                     <td className="sticky left-0 z-30 bg-blue-50 px-3 py-2.5 border-r border-edge" />
                     <td className="sticky left-[56px] z-30 bg-blue-50 px-3 py-2.5 border-r border-edge text-brand-primary">
-                      Organization Total (Individual Rows)
+                      Organization Total
                     </td>
                     <td className="sticky left-[266px] z-30 bg-blue-50 px-3 py-2.5 border-r border-edge text-brand-primary">
                       All Roles
                     </td>
-                    <td className="px-2.5 py-2.5 text-center border-r border-edge tabular-nums">
-                      {data.grandTotal.totalAssignedLeads}
-                    </td>
-                    <td className="px-2.5 py-2.5 text-center border-r border-edge tabular-nums">
-                      {data.grandTotal.pendingFollowUps}
-                    </td>
-                    <td className="px-2.5 py-2.5 text-center border-r border-edge tabular-nums">
-                      {data.grandTotal.todaysFollowUps}
-                    </td>
-                    <td className="px-2.5 py-2.5 text-center border-r border-edge tabular-nums">
-                      {data.grandTotal.futureFollowUps}
-                    </td>
-                    {MM_OUTCOME_COLUMNS.map((col) => (
-                      <td
-                        key={col.key}
-                        className="px-2.5 py-2.5 text-center border-r border-edge tabular-nums"
-                      >
-                        {data.grandTotal.outcomes[col.key] || 0}
-                      </td>
-                    ))}
+                    {renderOrgMetricCell(
+                      "TOTAL_ASSIGNED",
+                      data.grandTotal.totalAssignedLeads,
+                    )}
+                    {renderOrgMetricCell("NEW_LEADS", data.grandTotal.newLeads)}
+                    {renderOrgMetricCell(
+                      "PENDING_FOLLOW_UPS",
+                      data.grandTotal.pendingFollowUps,
+                    )}
+                    {renderOrgMetricCell(
+                      "TODAYS_FOLLOW_UPS",
+                      data.grandTotal.todaysFollowUps,
+                    )}
+                    {renderOrgMetricCell(
+                      "FUTURE_FOLLOW_UPS",
+                      data.grandTotal.futureFollowUps,
+                    )}
+                    {MM_OUTCOME_COLUMNS.map((col) =>
+                      renderOrgMetricCell(
+                        col.key,
+                        data.grandTotal.outcomes[col.key] || 0,
+                      ),
+                    )}
                   </tr>
                 </tfoot>
               )}

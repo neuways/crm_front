@@ -29,7 +29,9 @@ import {
   isLeadAssignmentLockedForSupervisor,
 } from '../../utils/leadAssignment.js';
 import { enquiryService } from '../../services/enquiry.service.js';
+import { leadAutomationService } from '../../services/lead-automation.service.js';
 import { IEnquiry, isAutomationEnquiry } from '../../types/enquiry.types.js';
+import type { AutomationProspectRecord } from '../../types/lead-automation.types.js';
 import type { HierarchyDirectoryOptions } from '../../components/ui/HierarchyLeadFilter.js';
 import {
   normalizeJourneyStageKey,
@@ -170,6 +172,9 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
   const isTeamLeaderRole = currentUser.role === 'TEAM_LEADER';
   const canAccessUnassigned = currentUser.role === 'ADMIN' || currentUser.role === 'MANAGER' || isTeamLeaderRole;
   const isManagerRole = currentUser.role === 'MANAGER' || isTeamLeaderRole;
+  const isAllLeadsScope =
+    currentUser.role === 'ADMIN' &&
+    searchParams.get('scope')?.toLowerCase() === 'all';
   const rejectedInFlightRef = useRef<Promise<void> | null>(null);
   const hasLoadedFullRejectedRef = useRef<boolean>(false);
   const hasAssignedBadgeCountRef = useRef<boolean>(false);
@@ -314,6 +319,9 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
   }));
   const [debouncedAutoSearch, setDebouncedAutoSearch] = useState<string>(() => (restoredLeadsState?.autoFilters?.search || '').trim());
   const autoFetchSeqRef = useRef<number>(0);
+  const [automationPoolCount, setAutomationPoolCount] = useState<number | null>(null);
+  const [isExportingPool, setIsExportingPool] = useState<boolean>(false);
+  const [isPrintingPool, setIsPrintingPool] = useState<boolean>(false);
 
   // Assigned leads server-paginated state (Admin & Manager only)
   const [assignedLeads, setAssignedLeads] = useState<NewLeadItem[]>([]);
@@ -617,6 +625,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
   // Defensive client-side guard ensuring Assigned Leads strictly contain assigned hierarchy members (excluding TL/Manager self)
   const matchesAssignedLeadScope = useCallback(
     (enquiry: IEnquiry): boolean => {
+      if (isAllLeadsScope) return true;
       const assigneeId = extractEnquiryAssigneeId(enquiry).toLowerCase();
       if (!assigneeId) return false;
       if (!isManagerRole) return true;
@@ -627,7 +636,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
         .toLowerCase();
       return Boolean(currentId) && assigneeId !== currentId;
     },
-    [currentUser, isManagerRole]
+    [currentUser, isManagerRole, isAllLeadsScope]
   );
 
   // Shared query params for Team Leader's Leads / Manager's Leads listing & export
@@ -720,7 +729,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
       if (!includeAssigned && !includeUnassigned && !includeManagerLeads) return;
       const countSeq = includeUnassigned ? ++unassignedCountsSeqRef.current : 0;
       try {
-        const [assignedBadgeRes, unassignedBadgeRes, managerLeadsBadgeRes] = await Promise.all([
+        const [assignedBadgeRes, unassignedBadgeRes, managerLeadsBadgeRes, poolCountRes] = await Promise.all([
           includeAssigned
             ? enquiryService.getEnquiries({
                 assignedOnly: true,
@@ -750,7 +759,14 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
                 limit: 1,
               })
             : Promise.resolve(null),
+          currentUser.role === 'ADMIN' && includeUnassigned
+            ? leadAutomationService.getCallingPoolCount().catch(() => null)
+            : Promise.resolve(null),
         ]);
+
+        if (poolCountRes && poolCountRes.success && poolCountRes.data) {
+          setAutomationPoolCount(poolCountRes.data.unconverted);
+        }
 
         if (assignedBadgeRes?.success && assignedBadgeRes.data) {
           const total =
@@ -862,77 +878,99 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     applyUnassignedCounts,
   ]);
 
-  // Fetch Automation unassigned leads from backend (strict origin=AUTOMATION separation)
+  // Fetch Automation Leads directly from the separated AutomationProspect calling pool (Admin-only).
+  // Never queries CRM Enquiry documents and never mixes into the parent Unassigned Leads badge.
   const fetchAutoUnassignedLeads = useCallback(async () => {
     if (!canAccessUnassigned) return;
     const reqSeq = ++autoFetchSeqRef.current;
-    const countSeq = ++unassignedCountsSeqRef.current;
     setIsLoadingAutoUnassigned(true);
     setAutoUnassignedError(null);
     try {
-      const res = await enquiryService.getEnquiries({
-        unassigned: true,
-        assignedOnly: false,
-        leadOrigin: 'AUTOMATION',
-        status: 'ACTIVE',
-        excludeCompletedDeals: true,
-        page: autoUnassignedPage,
-        limit: autoUnassignedLimit,
-        search: debouncedAutoSearch || undefined,
-        automationCategory: autoFilters.category.trim() || undefined,
-        automationLocation: autoFilters.location.trim() || undefined,
-        automationProvider: autoFilters.provider !== 'ALL' ? autoFilters.provider : undefined,
-        automationSearchEngine: autoFilters.searchEngine !== 'ALL' ? autoFilters.searchEngine : undefined,
-        automationVerificationStatus:
-          autoFilters.verificationStatus !== 'ALL' ? autoFilters.verificationStatus : undefined,
-        fetchedDateFrom: autoFilters.fetchedDateFrom || undefined,
-        fetchedDateTo: autoFilters.fetchedDateTo || undefined,
-        importedDateFrom: autoFilters.importedDateFrom || undefined,
-        importedDateTo: autoFilters.importedDateTo || undefined,
-        sortBy: sortMode === 'RECENTLY_UPDATED' ? 'updatedAt' : 'createdAt',
-        sortOrder: 'desc',
-        sortMode:
-          sortMode !== 'RECENTLY_UPDATED' && !autoFilters.category.trim()
-            ? 'MIXED'
-            : undefined,
-        dateField: startDateFilter || endDateFilter ? dateFieldFilter : undefined,
-        startDate: startDateFilter || undefined,
-        endDate: endDateFilter || undefined,
-      });
+      if (currentUser.role === 'ADMIN') {
+        const res = await leadAutomationService.listCallingPool({
+          search: debouncedAutoSearch || undefined,
+          category: autoFilters.category.trim() || undefined,
+          location: autoFilters.location.trim() || undefined,
+          provider: autoFilters.provider !== 'ALL' ? autoFilters.provider : undefined,
+          searchEngine: autoFilters.searchEngine !== 'ALL' ? autoFilters.searchEngine : undefined,
+          verificationStatus:
+            autoFilters.verificationStatus !== 'ALL' ? autoFilters.verificationStatus : undefined,
+          conversionStatus: autoFilters.callingStatus || 'UNCONVERTED',
+          dateFrom: autoFilters.fetchedDateFrom || undefined,
+          dateTo: autoFilters.fetchedDateTo || undefined,
+          poolDateFrom: autoFilters.importedDateFrom || undefined,
+          poolDateTo: autoFilters.importedDateTo || undefined,
+          sortMode: sortMode === 'RECENTLY_UPDATED' ? 'LATEST' : 'MIXED',
+          page: autoUnassignedPage,
+          limit: autoUnassignedLimit,
+        });
 
-      if (reqSeq !== autoFetchSeqRef.current) return;
+        if (reqSeq !== autoFetchSeqRef.current) return;
 
-      if (res.success && res.data) {
-        const rawRows = res.data.enquiries || [];
-        const rows = rawRows.filter((e) => !hasValidAssignedUser(e) && isAutomationEnquiry(e));
-        const serverTotal =
-          res.data.pagination?.total ??
-          res.data.pagination?.totalCount ??
-          rows.length;
-        const effectiveTotal = rawRows.length !== rows.length ? rows.length : serverTotal;
-        const computedTotalPages =
-          effectiveTotal === 0
-            ? 1
-            : (res.data.pagination?.totalPages ??
-              Math.max(1, Math.ceil(effectiveTotal / autoUnassignedLimit)));
-
-        if (rows.length === 0 && effectiveTotal > 0 && autoUnassignedPage > computedTotalPages && computedTotalPages >= 1) {
-          setAutoUnassignedPage(computedTotalPages);
-          return;
+        if (res.success && res.data) {
+          const mappedRows: IEnquiry[] = (res.data.items || []).map((p: AutomationProspectRecord) => {
+            const id = String(p._id || p.id || '');
+            return {
+              id,
+              _id: id,
+              name: p.businessName || p.contactName || 'Business Contact',
+              mobile: p.originalPhone || p.normalizedPhone || '',
+              normalizedMobile: p.normalizedPhone || '',
+              email: p.email || undefined,
+              source: p.provider || 'SerpApi',
+              status: 'ACTIVE',
+              isActive: true,
+              leadOrigin: 'AUTOMATION',
+              assignedTo: null,
+              conversionStatus: p.conversionStatus || 'UNCONVERTED',
+              convertedEnquiryId: p.convertedEnquiryId || null,
+              automationMetadata: {
+                provider: p.provider,
+                searchEngine: p.searchEngineLabel || p.searchEngine,
+                prospectId: id,
+                businessName: p.businessName,
+                businessCategory: p.businessCategory || p.normalizedCategoryLabel,
+                businessAddress: p.businessAddress,
+                businessLocality: p.businessLocality,
+                city: p.city,
+                state: p.state,
+                website: p.website,
+                googleMapsUrl: p.googleMapsUrl,
+                originalSourceUrl: p.originalSourceUrl,
+                searchKeyword: p.searchKeyword,
+                searchLocation: p.searchLocation,
+                requestedLocation: p.searchLocation,
+                originalPhone: p.originalPhone,
+                fetchedAt: p.fetchedAt,
+                importedAt: p.addedToPoolAt || p.fetchedAt,
+                verificationStatus: p.verificationStatus,
+                rating: p.rating,
+                reviewCount: p.reviewCount,
+                email: p.email,
+              },
+              createdAt: p.addedToPoolAt || p.fetchedAt,
+              updatedAt: p.addedToPoolAt || p.fetchedAt,
+            } as unknown as IEnquiry;
+          });
+          setAutoUnassignedLeads(mappedRows);
+          setAutoUnassignedFilteredTotal(res.data.total ?? mappedRows.length);
+          setAutoUnassignedTotalPages(Math.max(1, res.data.totalPages || 1));
+          if (typeof res.data.poolTotal === 'number') {
+            setAutomationPoolCount(res.data.poolTotal);
+          }
+        } else {
+          setAutoUnassignedError(res.message || 'Failed to load automation calling pool.');
         }
-
-        setAutoUnassignedLeads(rows);
-        setAutoUnassignedFilteredTotal(effectiveTotal);
-        setAutoUnassignedTotalPages(Math.max(1, computedTotalPages));
-        applyUnassignedCounts(res.data.unassignedCounts, countSeq);
-      } else {
-        setAutoUnassignedError(res.message || 'Failed to load automation leads.');
-        if (countSeq >= unassignedCountsSeqRef.current) setUnassignedCountsError(true);
+        return;
       }
+
+      // Non-Admin supervisors retain empty list without access to the Admin prospect pool
+      setAutoUnassignedLeads([]);
+      setAutoUnassignedFilteredTotal(0);
+      setAutoUnassignedTotalPages(1);
     } catch (err: unknown) {
       if (reqSeq === autoFetchSeqRef.current) {
         setAutoUnassignedError(err instanceof Error ? err.message : 'Error fetching automation leads.');
-        if (countSeq >= unassignedCountsSeqRef.current) setUnassignedCountsError(true);
       }
     } finally {
       if (reqSeq === autoFetchSeqRef.current) {
@@ -941,6 +979,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     }
   }, [
     canAccessUnassigned,
+    currentUser.role,
     autoUnassignedPage,
     autoUnassignedLimit,
     debouncedAutoSearch,
@@ -949,15 +988,12 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     autoFilters.provider,
     autoFilters.searchEngine,
     autoFilters.verificationStatus,
+    autoFilters.callingStatus,
     autoFilters.fetchedDateFrom,
     autoFilters.fetchedDateTo,
     autoFilters.importedDateFrom,
     autoFilters.importedDateTo,
     sortMode,
-    dateFieldFilter,
-    startDateFilter,
-    endDateFilter,
-    applyUnassignedCounts,
   ]);
 
   // Fetch assigned active pipeline leads from backend (strict DB filtering & server pagination)
@@ -974,7 +1010,10 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     setIsLoadingAssigned(true);
     setAssignedError(null);
     const isDealDoneStage = stageFilter === 'DEAL_DONE';
+    const useUnrestrictedAllScope =
+      isAllLeadsScope && stageFilter === 'ALL' && outcomeQueryFilter === 'ALL';
     const hasFilters =
+      useUnrestrictedAllScope ||
       stageFilter !== 'ALL' ||
       projectFilter !== 'ALL' ||
       outcomeQueryFilter !== 'ALL' ||
@@ -987,9 +1026,11 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     try {
       const [res, badgeRes] = await Promise.all([
         enquiryService.getEnquiries({
-          assignedOnly: true,
+          assignedOnly: !useUnrestrictedAllScope,
           unassigned: false,
-          ...(isDealDoneStage
+          ...(useUnrestrictedAllScope
+            ? { excludeCompletedDeals: false }
+            : isDealDoneStage
             ? { completedDeals: true, excludeCompletedDeals: false }
             : { status: 'ACTIVE', excludeCompletedDeals: true }),
           currentStage: stageFilter !== 'ALL' ? stageFilter : undefined,
@@ -1118,6 +1159,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     dateFieldFilter,
     startDateFilter,
     endDateFilter,
+    isAllLeadsScope,
     matchesAssignedLeadScope,
     mergeProjectOptions,
   ]);
@@ -1840,6 +1882,198 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
 
   const isAdminRole = currentUser.role === 'ADMIN';
 
+  const getPoolFiltersPayload = useCallback(
+    () => ({
+      search: debouncedAutoSearch || undefined,
+      category: autoFilters.category.trim() || undefined,
+      location: autoFilters.location.trim() || undefined,
+      provider: autoFilters.provider !== 'ALL' ? autoFilters.provider : undefined,
+      searchEngine: autoFilters.searchEngine !== 'ALL' ? autoFilters.searchEngine : undefined,
+      verificationStatus:
+        autoFilters.verificationStatus !== 'ALL' ? autoFilters.verificationStatus : undefined,
+      dateFrom: autoFilters.fetchedDateFrom || undefined,
+      dateTo: autoFilters.fetchedDateTo || undefined,
+      poolDateFrom: autoFilters.importedDateFrom || undefined,
+      poolDateTo: autoFilters.importedDateTo || undefined,
+    }),
+    [debouncedAutoSearch, autoFilters]
+  );
+
+  const handleExportPoolExcel = useCallback(
+    async (scope: 'all' | 'filtered' | 'selected') => {
+      if (!isAdminRole || isExportingPool) return;
+      const selectedList = Array.from(selectedAutoIds);
+      if (scope === 'selected' && selectedList.length === 0) {
+        await Swal.fire({
+          icon: 'warning',
+          title: 'No Contacts Selected',
+          text: 'Please select at least one automation contact before exporting selected rows.',
+          confirmButtonColor: '#2563eb',
+        });
+        return;
+      }
+      setIsExportingPool(true);
+      try {
+        const result = await leadAutomationService.exportCallingPoolExcel({
+          scope,
+          ...(scope === 'selected' ? { selectedIds: selectedList } : {}),
+          ...(scope === 'filtered' ? { filters: getPoolFiltersPayload() } : {}),
+        });
+        if (result.empty || result.exportedCount === 0) {
+          await Swal.fire({
+            icon: 'warning',
+            title: 'No Eligible Contacts',
+            text: 'No eligible calling contacts matched your export request.',
+            confirmButtonColor: '#2563eb',
+          });
+          return;
+        }
+        await Swal.fire({
+          icon: 'success',
+          title: 'Export Successful',
+          text: `${result.exportedCount} eligible contact${result.exportedCount === 1 ? '' : 's'} exported to Excel. Zero CRM enquiries created.`,
+          confirmButtonColor: '#2563eb',
+        });
+      } catch (err: unknown) {
+        await Swal.fire({
+          icon: 'error',
+          title: 'Export Failed',
+          text: err instanceof Error ? err.message : 'Unable to export automation contacts.',
+          confirmButtonColor: '#2563eb',
+        });
+      } finally {
+        setIsExportingPool(false);
+      }
+    },
+    [isAdminRole, isExportingPool, selectedAutoIds, getPoolFiltersPayload]
+  );
+
+  const handlePrintPool = useCallback(
+    async (scope: 'filtered' | 'selected') => {
+      if (!isAdminRole || isPrintingPool) return;
+      const selectedList = Array.from(selectedAutoIds);
+      if (scope === 'selected' && selectedList.length === 0) {
+        await Swal.fire({
+          icon: 'warning',
+          title: 'No Contacts Selected',
+          text: 'Please select at least one contact before printing.',
+          confirmButtonColor: '#2563eb',
+        });
+        return;
+      }
+      setIsPrintingPool(true);
+      try {
+        const res = await leadAutomationService.getCallingPoolPrintData({
+          scope,
+          ...(scope === 'selected' ? { selectedIds: selectedList } : {}),
+          ...(scope === 'filtered' ? { filters: getPoolFiltersPayload() } : {}),
+        });
+        if (!res.success || !res.data || res.data.items.length === 0) {
+          await Swal.fire({
+            icon: 'warning',
+            title: 'No Eligible Contacts',
+            text: 'No eligible calling contacts available to print.',
+            confirmButtonColor: '#2563eb',
+          });
+          return;
+        }
+        const esc = (s: unknown) =>
+          String(s ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+        const genDate = new Date(res.data.generatedAt).toLocaleString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        });
+        const rowsHtml = res.data.items
+          .map(
+            (row) => `<tr>
+              <td>${esc(row.serialNumber)}</td>
+              <td>${esc(row.businessName)}</td>
+              <td class="phone">${esc(row.mobileNumber)}</td>
+              <td>${esc(row.category)}</td>
+              <td>${esc(row.location)}</td>
+              <td class="remarks">&nbsp;</td>
+            </tr>`
+          )
+          .join('');
+        const printWin = window.open('', '_blank', 'width=960,height=720');
+        if (!printWin) {
+          await Swal.fire({
+            icon: 'warning',
+            title: 'Pop-up Blocked',
+            text: 'Please allow pop-ups to open the A4 printable calling sheet.',
+            confirmButtonColor: '#2563eb',
+          });
+          return;
+        }
+        printWin.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Neuways CRM — Calling Sheet</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    body { font-family: Arial, sans-serif; color: #0f172a; margin: 0; font-size: 11px; }
+    header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #1d4ed8; padding-bottom: 8px; margin-bottom: 12px; }
+    header h1 { margin: 0; font-size: 16px; color: #1d4ed8; }
+    header .meta { font-size: 10px; color: #475569; text-align: right; }
+    table { width: 100%; border-collapse: collapse; }
+    thead { display: table-header-group; }
+    tr { page-break-inside: avoid; }
+    th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
+    th { background: #f1f5f9; font-size: 10px; text-transform: uppercase; letter-spacing: 0.03em; }
+    td.phone { font-family: monospace; white-space: nowrap; }
+    td.remarks { width: 22%; }
+    @media print { .no-print { display: none; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Neuways CRM — Automation Calling Sheet</h1>
+      <div style="font-size:10px;color:#475569;">Offline Sales Distribution · Total Contacts: ${esc(res.data.total)}</div>
+    </div>
+    <div class="meta">Generated: ${esc(genDate)} IST</div>
+  </header>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:6%;">Sr.</th>
+        <th style="width:24%;">Business Name</th>
+        <th style="width:16%;">Mobile Number</th>
+        <th style="width:16%;">Category</th>
+        <th style="width:16%;">Location</th>
+        <th style="width:22%;">Calling Remarks</th>
+      </tr>
+    </thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>
+  <script>window.onload = function(){ window.focus(); window.print(); };</script>
+</body>
+</html>`);
+        printWin.document.close();
+      } catch (err: unknown) {
+        await Swal.fire({
+          icon: 'error',
+          title: 'Print Failed',
+          text: err instanceof Error ? err.message : 'Unable to prepare printable calling sheet.',
+          confirmButtonColor: '#2563eb',
+        });
+      } finally {
+        setIsPrintingPool(false);
+      }
+    },
+    [isAdminRole, isPrintingPool, selectedAutoIds, getPoolFiltersPayload]
+  );
+
   const activeSelectedUnassignedIds = useMemo(() => {
     const merged = new Set<string>();
     selectedManualIds.forEach((id) => merged.add(id));
@@ -1851,6 +2085,20 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     async (scope: 'ALL' | 'MANUAL' | 'AUTOMATION' | 'FILTERED' | 'SELECTED') => {
       if (!isAdminRole || exportUnassignedInFlightRef.current) return;
       setIsExportMenuOpen(false);
+
+      // Route Automation calling-pool exports strictly to the separated AutomationProspect pool
+      if (scope === 'AUTOMATION') {
+        await handleExportPoolExcel('all');
+        return;
+      }
+      if (scope === 'FILTERED' && unassignedSubTab === 'AUTOMATION') {
+        await handleExportPoolExcel('filtered');
+        return;
+      }
+      if (scope === 'SELECTED' && unassignedSubTab === 'AUTOMATION') {
+        await handleExportPoolExcel('selected');
+        return;
+      }
 
       if (scope === 'SELECTED' && activeSelectedUnassignedIds.length === 0) {
         await Swal.fire({
@@ -1941,6 +2189,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     },
     [
       isAdminRole,
+      handleExportPoolExcel,
       activeSelectedUnassignedIds,
       unassignedSubTab,
       debouncedUnassignedSearch,
@@ -2271,7 +2520,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
                 activeTab === 'UNASSIGNED' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'
               }`}
             >
-              {renderUnassignedBadgeValue(unassignedCounts?.total, true)}
+              {renderUnassignedBadgeValue(unassignedCounts?.manual, true)}
             </span>
           </button>
         )}
@@ -2654,7 +2903,9 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
                       : 'bg-slate-200 text-slate-700'
                   }`}
                 >
-                  {renderUnassignedBadgeValue(unassignedCounts?.automation)}
+                  {isAdminRole
+                    ? renderUnassignedBadgeValue(automationPoolCount ?? 0)
+                    : renderUnassignedBadgeValue(unassignedCounts?.automation)}
                 </span>
               </button>
             </div>
@@ -2692,7 +2943,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
                         <div className="flex items-center justify-between text-xs font-semibold text-content-primary">
                           <span>All Unassigned Leads</span>
                           <span className="text-[10px] text-content-muted">
-                            {unassignedCounts ? unassignedCounts.total : '—'}
+                            {unassignedCounts ? unassignedCounts.manual : '—'}
                           </span>
                         </div>
                         <div className="text-[10px] text-content-muted">
@@ -2726,7 +2977,11 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
                         <div className="flex items-center justify-between text-xs font-semibold text-content-primary">
                           <span>Automation Leads Only</span>
                           <span className="text-[10px] text-content-muted">
-                            {unassignedCounts ? unassignedCounts.automation : '—'}
+                            {isAdminRole
+                              ? automationPoolCount ?? 0
+                              : unassignedCounts
+                                ? unassignedCounts.automation
+                                : '—'}
                           </span>
                         </div>
                         <div className="text-[10px] text-content-muted">
@@ -2815,6 +3070,11 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
               isLoading={isLoadingAutoUnassigned}
               error={autoUnassignedError}
               isAdmin={currentUser.role === 'ADMIN'}
+              isPoolMode={currentUser.role === 'ADMIN'}
+              isExporting={isExportingPool}
+              isPrinting={isPrintingPool}
+              onExportExcel={handleExportPoolExcel}
+              onPrint={handlePrintPool}
               onRetry={fetchAutoUnassignedLeads}
               onOpenLeadDetails={handleOpenUnassignedDetails}
               onAssignClick={handleOpenSingleAssign}

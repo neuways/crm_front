@@ -19,6 +19,8 @@ import {
   ExternalLink,
   Copy,
   Check,
+  Download,
+  Printer,
 } from "lucide-react";
 import {
   IEnquiry,
@@ -67,6 +69,7 @@ export interface AutomationFilterState {
   provider: string;
   searchEngine: string;
   verificationStatus: string;
+  callingStatus?: "UNCONVERTED" | "CONVERTED" | "ALL";
   fetchedDateFrom: string;
   fetchedDateTo: string;
   importedDateFrom: string;
@@ -78,6 +81,12 @@ export interface AutomationUnassignedLeadTableProps {
   isLoading: boolean;
   error: string | null;
   isAdmin: boolean;
+  /** True when reading from the separated AutomationProspect calling pool (no CRM assign actions). */
+  isPoolMode?: boolean;
+  isExporting?: boolean;
+  isPrinting?: boolean;
+  onExportExcel?: (scope: "all" | "filtered" | "selected") => void;
+  onPrint?: (scope: "filtered" | "selected") => void;
   onRetry: () => void;
   onOpenLeadDetails: (lead: IEnquiry) => void;
   onAssignClick: (lead: IEnquiry) => void;
@@ -105,6 +114,11 @@ export const AutomationUnassignedLeadTable: React.FC<
   isLoading,
   error,
   isAdmin,
+  isPoolMode = false,
+  isExporting = false,
+  isPrinting = false,
+  onExportExcel,
+  onPrint,
   onRetry,
   onOpenLeadDetails,
   onAssignClick,
@@ -144,6 +158,7 @@ export const AutomationUnassignedLeadTable: React.FC<
           filters.provider !== "ALL" ||
           filters.searchEngine !== "ALL" ||
           filters.verificationStatus !== "ALL" ||
+          (isPoolMode && filters.callingStatus && filters.callingStatus !== "UNCONVERTED") ||
           filters.fetchedDateFrom ||
           filters.fetchedDateTo ||
           filters.importedDateFrom ||
@@ -223,10 +238,18 @@ export const AutomationUnassignedLeadTable: React.FC<
         data-testid={`automation-business-name-link-${crmId}`}
         onClick={(e) => {
           e.stopPropagation();
-          onOpenLeadDetails(lead);
+          if (isPoolMode) {
+            setDetailLead(lead);
+          } else {
+            onOpenLeadDetails(lead);
+          }
         }}
         className={`font-bold text-brand-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary rounded text-left cursor-pointer ${className}`}
-        title="Open CRM Lead Details & Follow-up Workflow"
+        title={
+          isPoolMode
+            ? "View business contact details"
+            : "Open CRM Lead Details & Follow-up Workflow"
+        }
       >
         {displayName}
       </button>
@@ -350,6 +373,24 @@ export const AutomationUnassignedLeadTable: React.FC<
             <option value="ADMIN_VERIFIED">Admin Verified</option>
           </select>
 
+          {isPoolMode && (
+            <select
+              aria-label="Filter by Calling Pool Status"
+              data-testid="automation-filter-calling-status"
+              value={filters.callingStatus || "UNCONVERTED"}
+              onChange={(e) =>
+                updateFilter({
+                  callingStatus: e.target.value as "UNCONVERTED" | "CONVERTED" | "ALL",
+                })
+              }
+              className="min-h-[36px] px-3 py-1 bg-surface-subtle border border-edge rounded-xl text-content-primary focus:outline-none focus:border-brand-primary"
+            >
+              <option value="UNCONVERTED">Available for Calling</option>
+              <option value="CONVERTED">Converted to CRM</option>
+              <option value="ALL">All Pool Contacts</option>
+            </select>
+          )}
+
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-[11px] font-medium text-content-muted">Fetched:</span>
             <input
@@ -369,7 +410,9 @@ export const AutomationUnassignedLeadTable: React.FC<
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] font-medium text-content-muted">Imported:</span>
+            <span className="text-[11px] font-medium text-content-muted">
+              {isPoolMode ? "Added to Pool:" : "Imported:"}
+            </span>
             <input
               type="date"
               aria-label="Imported from date"
@@ -397,14 +440,62 @@ export const AutomationUnassignedLeadTable: React.FC<
             <span>Reset Filters</span>
           </button>
         </div>
+
+        {isPoolMode && isAdmin && (onExportExcel || onPrint) && (
+          <div className="pt-2 border-t border-edge flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] text-content-muted">
+              Offline calling distribution — exporting or printing never creates CRM enquiries.
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {onExportExcel && (
+                <>
+                  <button
+                    type="button"
+                    data-testid="pool-export-all-btn"
+                    disabled={isExporting || isPrinting}
+                    onClick={() => onExportExcel("all")}
+                    className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>{isExporting ? "Exporting..." : "Export All Eligible"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="pool-export-filtered-btn"
+                    disabled={isExporting || isPrinting}
+                    onClick={() => onExportExcel("filtered")}
+                    className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-xl border border-emerald-200 bg-white hover:bg-emerald-50 text-emerald-700 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export Filtered</span>
+                  </button>
+                </>
+              )}
+              {onPrint && (
+                <button
+                  type="button"
+                  data-testid="pool-print-filtered-btn"
+                  disabled={isExporting || isPrinting}
+                  onClick={() => onPrint("filtered")}
+                  className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>{isPrinting ? "Preparing..." : "Print Filtered"}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Bulk Assignment Bar */}
+      {/* Bulk Action Bar (Pool Export/Print in pool mode, CRM Assign in legacy mode) */}
       {selectedLeadIds.size > 0 && (
         <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 text-xs text-indigo-800 font-semibold">
             <Sparkles className="w-4 h-4 shrink-0" />
-            <span>{selectedLeadIds.size} automation lead(s) selected</span>
+            <span>
+              {selectedLeadIds.size} automation contact(s) selected
+            </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -414,16 +505,45 @@ export const AutomationUnassignedLeadTable: React.FC<
             >
               Clear Selection
             </button>
-            {selectedLeadObjects.length > 0 && (
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={() => onBulkAssignClick(selectedLeadObjects)}
-                icon={<UserCheck className="w-3.5 h-3.5" />}
-                className="min-h-[36px]"
-              >
-                Assign Selected on Page ({selectedLeadObjects.length})
-              </Button>
+            {isPoolMode ? (
+              <>
+                {isAdmin && onExportExcel && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={isExporting || isPrinting}
+                    onClick={() => onExportExcel("selected")}
+                    icon={<Download className="w-3.5 h-3.5" />}
+                    className="min-h-[36px]"
+                  >
+                    Export Selected ({selectedLeadIds.size})
+                  </Button>
+                )}
+                {isAdmin && onPrint && (
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={isExporting || isPrinting}
+                    onClick={() => onPrint("selected")}
+                    icon={<Printer className="w-3.5 h-3.5" />}
+                    className="min-h-[36px]"
+                  >
+                    Print Selected ({selectedLeadIds.size})
+                  </Button>
+                )}
+              </>
+            ) : (
+              selectedLeadObjects.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => onBulkAssignClick(selectedLeadObjects)}
+                  icon={<UserCheck className="w-3.5 h-3.5" />}
+                  className="min-h-[36px]"
+                >
+                  Assign Selected on Page ({selectedLeadObjects.length})
+                </Button>
+              )
             )}
           </div>
         </div>
@@ -514,8 +634,20 @@ export const AutomationUnassignedLeadTable: React.FC<
                           )}
                         </div>
                       </div>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
-                        Unassigned
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold border shrink-0 ${
+                          isPoolMode && (lead as any).conversionStatus === "CONVERTED"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : isPoolMode
+                              ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                              : "bg-slate-100 text-slate-700 border-slate-200"
+                        }`}
+                      >
+                        {isPoolMode
+                          ? (lead as any).conversionStatus === "CONVERTED"
+                            ? "Converted"
+                            : "Calling Pool"
+                          : "Unassigned"}
                       </span>
                     </div>
 
@@ -577,7 +709,7 @@ export const AutomationUnassignedLeadTable: React.FC<
                       >
                         <Eye className="w-3.5 h-3.5" /> View Details
                       </button>
-                      {onLogCallClick && lead.status !== "CLOSED" && (
+                      {!isPoolMode && onLogCallClick && lead.status !== "CLOSED" && (
                         <button
                           type="button"
                           onClick={() => onLogCallClick(lead)}
@@ -586,7 +718,7 @@ export const AutomationUnassignedLeadTable: React.FC<
                           <PhoneCall className="w-3.5 h-3.5 text-amber-600" /> Log Call
                         </button>
                       )}
-                      {onFollowUpClick && (
+                      {!isPoolMode && onFollowUpClick && (
                         <button
                           type="button"
                           onClick={() => onFollowUpClick(lead)}
@@ -595,13 +727,15 @@ export const AutomationUnassignedLeadTable: React.FC<
                           <ArrowRight className="w-3.5 h-3.5 text-brand-primary" /> Follow-up
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => onAssignClick(lead)}
-                        className="min-h-[38px] flex-1 inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-semibold text-brand-primary bg-brand-primary/10 border border-brand-primary/30 rounded-xl"
-                      >
-                        <UserCheck className="w-3.5 h-3.5" /> Assign
-                      </button>
+                      {!isPoolMode && (
+                        <button
+                          type="button"
+                          onClick={() => onAssignClick(lead)}
+                          className="min-h-[38px] flex-1 inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-semibold text-brand-primary bg-brand-primary/10 border border-brand-primary/30 rounded-xl"
+                        >
+                          <UserCheck className="w-3.5 h-3.5" /> Assign
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -631,7 +765,9 @@ export const AutomationUnassignedLeadTable: React.FC<
                     <th className="py-3.5 px-3 min-w-[130px]">Location</th>
                     <th className="py-3.5 px-3 min-w-[120px]">Source &amp; Platform</th>
                     <th className="py-3.5 px-3 min-w-[130px]">Fetched Date &amp; Time</th>
-                    <th className="py-3.5 px-3 whitespace-nowrap">Assignment Status</th>
+                    <th className="py-3.5 px-3 whitespace-nowrap">
+                      {isPoolMode ? "Pool Status" : "Assignment Status"}
+                    </th>
                     <th className="py-3.5 px-3 text-right whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
@@ -749,10 +885,22 @@ export const AutomationUnassignedLeadTable: React.FC<
                           )}
                         </td>
 
-                        {/* 8. Assignment Status */}
+                        {/* 8. Assignment / Pool Status */}
                         <td className="py-3 px-3 whitespace-nowrap">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                            Unassigned
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                              isPoolMode && (lead as any).conversionStatus === "CONVERTED"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : isPoolMode
+                                  ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                  : "bg-slate-100 text-slate-700 border-slate-200"
+                            }`}
+                          >
+                            {isPoolMode
+                              ? (lead as any).conversionStatus === "CONVERTED"
+                                ? "Converted"
+                                : "Calling Pool"
+                              : "Unassigned"}
                           </span>
                         </td>
 
@@ -771,7 +919,7 @@ export const AutomationUnassignedLeadTable: React.FC<
                               <Eye className="w-3 h-3" />
                               <span>View Details</span>
                             </button>
-                            {onLogCallClick && lead.status !== "CLOSED" && (
+                            {!isPoolMode && onLogCallClick && lead.status !== "CLOSED" && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -785,7 +933,7 @@ export const AutomationUnassignedLeadTable: React.FC<
                                 <span>Log Call</span>
                               </button>
                             )}
-                            {onFollowUpClick && (
+                            {!isPoolMode && onFollowUpClick && (
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -799,18 +947,20 @@ export const AutomationUnassignedLeadTable: React.FC<
                                 <span>Follow-up</span>
                               </button>
                             )}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onAssignClick(lead);
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-brand-primary bg-brand-primary/10 hover:bg-brand-primary/20 border border-brand-primary/30 rounded-xl cursor-pointer"
-                              title="Assign this automation lead to an employee"
-                            >
-                              <UserCheck className="w-3.5 h-3.5" />
-                              <span>Assign</span>
-                            </button>
+                            {!isPoolMode && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onAssignClick(lead);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-brand-primary bg-brand-primary/10 hover:bg-brand-primary/20 border border-brand-primary/30 rounded-xl cursor-pointer"
+                                title="Assign this automation lead to an employee"
+                              >
+                                <UserCheck className="w-3.5 h-3.5" />
+                                <span>Assign</span>
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -888,8 +1038,8 @@ export const AutomationUnassignedLeadTable: React.FC<
         lead={detailLead}
         isAdmin={isAdmin}
         onClose={() => setDetailLead(null)}
-        onAssignClick={onAssignClick}
-        onFollowUpClick={onFollowUpClick}
+        onAssignClick={isPoolMode ? undefined : onAssignClick}
+        onFollowUpClick={isPoolMode ? undefined : onFollowUpClick}
       />
     </div>
   );

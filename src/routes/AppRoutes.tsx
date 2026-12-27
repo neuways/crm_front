@@ -5,10 +5,13 @@ import { ProtectedRoute } from '../components/auth/ProtectedRoute.js';
 import { AppLayout } from '../components/layout/AppLayout.js';
 import { LoginPage } from '../features/auth/LoginPage.js';
 
-function lazyNamed<TProps extends Record<string, any>>(
-  loader: () => Promise<Record<string, React.ComponentType<TProps>>>,
-  exportName: string
-): React.LazyExoticComponent<React.ComponentType<TProps>> {
+function lazyNamed<
+  TModule extends Record<K, React.ComponentType<any>>,
+  K extends keyof TModule & string,
+>(
+  loader: () => Promise<TModule>,
+  exportName: K
+): React.LazyExoticComponent<TModule[K]> {
   return lazy(() => loader().then((mod) => ({ default: mod[exportName] })));
 }
 

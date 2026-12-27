@@ -715,7 +715,7 @@ export const JOURNEY_STAGE_META: Record<
   },
   DEAL_DONE: {
     key: "DEAL_DONE",
-    label: "04. Deal Done",
+    label: "Deal Done",
     cls: "bg-emerald-50 text-emerald-800 border-emerald-300 font-bold",
   },
 };
@@ -732,7 +732,7 @@ export const JOURNEY_STAGE_FILTER_OPTIONS: ReadonlyArray<{
   { value: "SITE_VISIT_PLANNED", label: "Site Visit Planned" },
   { value: "SITE_VISIT_COMPLETED", label: "Site Visit Done" },
   { value: "NEGOTIATION", label: "Negotiation" },
-  { value: "DEAL_DONE", label: "04. Deal Done" },
+  { value: "DEAL_DONE", label: "Deal Done" },
 ];
 
 const JOURNEY_STAGE_RANK: Record<JourneyDisplayStageKey, number> = {
@@ -760,7 +760,9 @@ export function normalizeJourneyStageKey(
 
   if (
     upper === "FOLLOW_UP" ||
-    upper === "Follow-up" ||
+    upper === "01. FOLLOW-UP" ||
+    upper === "01. FOLLOW_UP" ||
+    upper === "01. FOLLOW UP" ||
     upper === "FOLLOW-UP" ||
     upper === "FOLLOW UP"
   ) {
@@ -784,6 +786,7 @@ export function normalizeJourneyStageKey(
     upper === "MEETING_SCHEDULED" ||
     upper === "MEETING_PLAN" ||
     upper === "02. MEETING PLAN" ||
+    upper === "02. MEETING_PLAN" ||
     upper === "MEETING PLAN" ||
     upper === "MEETING PLANNED" ||
     upper === "MEETING AGREED"
@@ -801,6 +804,7 @@ export function normalizeJourneyStageKey(
     upper === "SITE_VISIT_PLANNED" ||
     upper === "SITE_VISIT_PLAN" ||
     upper === "03. SITE VISIT PLAN" ||
+    upper === "03. SITE_VISIT_PLAN" ||
     upper === "SITE VISIT PLAN" ||
     upper === "SITE VISIT PLANNED"
   ) {
@@ -820,6 +824,7 @@ export function normalizeJourneyStageKey(
   if (
     upper === "DEAL_DONE" ||
     upper === "04. DEAL DONE" ||
+    upper === "04. DEAL_DONE" ||
     upper === "DEAL DONE"
   ) {
     return "DEAL_DONE";

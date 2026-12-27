@@ -23,6 +23,12 @@ import { api } from '../src/services/api.js';
 import { AuthProvider } from '../src/context/AuthContext.js';
 import { ChangePasswordModal } from '../src/components/auth/ChangePasswordModal.js';
 import { UserRole } from '../src/types/auth.types.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  computeEmployeeSummaryMetrics,
+  filterEmployeeDirectory,
+} from '../src/features/admin/EmployeeManagementPage.js';
 
 test('User Service: listEmployees hits GET /api/v1/users with Bearer header', async () => {
   const originalFetch = globalThis.fetch;
@@ -417,4 +423,99 @@ test('Role Authorization: Route access rules differentiate ADMIN from SALES and 
   const salesRoutes: UserRole[] = ['ADMIN', 'MANAGER', 'SALES'];
   assert.strictEqual(isAllowed('SALES', salesRoutes), true, 'SALES can access sales dashboard');
   assert.strictEqual(isAllowed('ADMIN', salesRoutes), true, 'ADMIN can view sales dashboard');
+});
+
+test('Employee Summary Metrics: Counts all six metrics accurately including Marketing Managers and inactive accounts', () => {
+  const sampleEmployees = [
+    { name: 'Super Admin', email: 'admin@neuways.com', phone: '9000000001', role: 'ADMIN' as UserRole, isActive: true },
+    { name: 'Vikram Manager', email: 'vikram@neuways.com', phone: '9000000002', role: 'MANAGER' as UserRole, isActive: true },
+    { name: 'Anita Manager', email: 'anita@neuways.com', phone: '9000000003', role: 'MANAGER' as UserRole, isActive: false },
+    { name: 'Rohan TL', email: 'rohan@neuways.com', phone: '9000000004', role: 'TEAM_LEADER' as UserRole, isActive: true },
+    { name: 'Rahul Sales', email: 'rahul@neuways.com', phone: '9000000005', role: 'SALES' as UserRole, isActive: true },
+    { name: 'Priya Sales', email: 'priya@neuways.com', phone: '9000000006', role: 'SALES' as UserRole, isActive: true },
+    { name: 'Suresh Sales', email: 'suresh@neuways.com', phone: '9000000007', role: 'SALES' as UserRole, isActive: false },
+    { name: 'Meera Marketing', email: 'meera@neuways.com', phone: '9000000008', role: 'MARKETING_MANAGER' as UserRole, isActive: true },
+  ];
+
+  const metrics = computeEmployeeSummaryMetrics(sampleEmployees);
+  assert.strictEqual(metrics.total, 8, 'Total counts all authorized employees including Admin and inactive');
+  assert.strictEqual(metrics.managers, 2, 'Counts all Managers (active and inactive)');
+  assert.strictEqual(metrics.teamLeaders, 1, 'Counts all Team Leaders');
+  assert.strictEqual(metrics.sales, 3, 'Counts all Sales Agents');
+  assert.strictEqual(metrics.marketingManagers, 1, 'Counts Marketing Managers explicitly');
+  assert.strictEqual(metrics.active, 6, 'Active count strictly reflects enabled accounts (isActive=true)');
+});
+
+test('Employee Directory Filtering: Supports KPI role/status filtering, combined filters, and name/email/mobile search', () => {
+  const sampleEmployees = [
+    { name: 'Super Admin', email: 'admin@neuways.com', phone: '9000000001', role: 'ADMIN' as UserRole, isActive: true },
+    { name: 'Vikram Manager', email: 'vikram@neuways.com', phone: '9000000002', role: 'MANAGER' as UserRole, isActive: true },
+    { name: 'Rohan TL', email: 'rohan@neuways.com', phone: '9000000004', role: 'TEAM_LEADER' as UserRole, isActive: true },
+    { name: 'Rahul Sales', email: 'rahul@neuways.com', phone: '9811223344', role: 'SALES' as UserRole, isActive: true },
+    { name: 'Suresh Sales', email: 'suresh@neuways.com', phone: '9822334455', role: 'SALES' as UserRole, isActive: false },
+    { name: 'Meera Marketing', email: 'meera@neuways.com', phone: '9833445566', role: 'MARKETING_MANAGER' as UserRole, isActive: true },
+  ];
+
+  assert.strictEqual(filterEmployeeDirectory(sampleEmployees, '', 'ALL', 'ALL').length, 6);
+  assert.strictEqual(filterEmployeeDirectory(sampleEmployees, '', 'MANAGER', 'ALL').length, 1);
+  assert.strictEqual(filterEmployeeDirectory(sampleEmployees, '', 'TEAM_LEADER', 'ALL').length, 1);
+  assert.strictEqual(filterEmployeeDirectory(sampleEmployees, '', 'SALES', 'ALL').length, 2);
+  assert.strictEqual(filterEmployeeDirectory(sampleEmployees, '', 'MARKETING_MANAGER', 'ALL').length, 1);
+  assert.strictEqual(filterEmployeeDirectory(sampleEmployees, '', 'ALL', 'ACTIVE').length, 5);
+  assert.strictEqual(filterEmployeeDirectory(sampleEmployees, '', 'SALES', 'INACTIVE').length, 1);
+  assert.strictEqual(filterEmployeeDirectory(sampleEmployees, 'meera', 'ALL', 'ALL')[0]?.name, 'Meera Marketing');
+  assert.strictEqual(filterEmployeeDirectory(sampleEmployees, 'rahul@neuways', 'ALL', 'ALL')[0]?.name, 'Rahul Sales');
+  assert.strictEqual(filterEmployeeDirectory(sampleEmployees, '9822334455', 'ALL', 'ALL')[0]?.name, 'Suresh Sales');
+});
+
+test('Employee Management Page UI Contract: Compact header, unified 6-metric strip, filter toolbar, and removed legacy labels', () => {
+  const pagePath = path.resolve(process.cwd(), 'src/features/admin/EmployeeManagementPage.tsx');
+  const src = fs.readFileSync(pagePath, 'utf8');
+
+  // Compact header updates
+  assert.ok(src.includes('Employee Management'), 'Uses updated concise page title');
+  assert.ok(!src.includes('Employee & User Management'), 'Removes old verbose title');
+  assert.ok(!src.includes('Employee Provisioning'), 'Removes redundant secondary breadcrumb');
+  assert.ok(!src.includes('Provision and manage CRM access for Managers and Sales Agents'), 'Removes unnecessary subtitle paragraph');
+
+  // Unified 6-metric summary strip order and test IDs
+  const stripStart = src.indexOf('data-testid="employee-summary-strip"');
+  assert.ok(stripStart !== -1, 'Renders unified employee summary strip');
+  const orderedLabels = [
+    'Total Employees',
+    'Managers',
+    'Team Leaders',
+    'Sales Agents',
+    'Marketing Managers',
+    'Active Employees',
+  ];
+  let lastIdx = -1;
+  for (const label of orderedLabels) {
+    const idx = src.indexOf(`label: '${label}'`);
+    assert.ok(idx > lastIdx, `KPI "${label}" appears in the approved order`);
+    lastIdx = idx;
+  }
+
+  // Redundant oversized KPI card labels removed
+  for (const removed of [
+    'Total Directory',
+    'All Staff',
+    'Frontline Team',
+    'Sales Squad Leads',
+    'Supervisors',
+    'Operational',
+    'Pipeline Role',
+    'Team Lead Role',
+    'Management Role',
+    'Registered',
+  ]) {
+    assert.ok(!src.includes(removed), `Removes redundant legacy label "${removed}"`);
+  }
+
+  // Filter toolbar contracts
+  assert.ok(src.includes('Search by employee name, email or mobile...'), 'Uses concise search placeholder');
+  assert.ok(src.includes('data-testid="employee-reset-filters-btn"'), 'Includes Reset Filters button');
+  assert.ok(src.includes('data-testid="employee-role-filter"'), 'Includes Role filter dropdown');
+  assert.ok(src.includes('data-testid="employee-status-filter"'), 'Includes Status filter dropdown');
+  assert.ok(src.includes('Google Ready') && src.includes('Temp Password'), 'Preserves protected employee table columns and indicators');
 });

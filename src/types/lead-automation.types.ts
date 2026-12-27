@@ -272,8 +272,11 @@ export interface LeadAutomationConfig {
   updatedAt?: string;
 }
 
+export type AutomationConversionStatus = "UNCONVERTED" | "CONVERTED";
+
 export interface AutomationProspectRecord {
   _id: string;
+  id?: string;
   provider: string;
   searchEngine: LeadAutomationSearchEngineKey;
   searchEngineLabel: "Google Maps" | "Google Search";
@@ -326,7 +329,41 @@ export interface AutomationProspectRecord {
   duplicateReason?: string;
   validationReason?: string;
   crmLeadId?: string | null;
+  inAutomationPool?: boolean;
+  addedToPoolAt?: string | null;
+  conversionStatus?: AutomationConversionStatus;
+  convertedEnquiryId?: string | null;
+  convertedByName?: string | null;
+  convertedAt?: string | null;
+  legacyEnquiryId?: string | null;
   lastError?: string;
+}
+
+export interface CallingPoolCountResponse {
+  total: number;
+  unconverted: number;
+  converted: number;
+}
+
+export interface CallingPoolListResponse extends PaginatedResponse<AutomationProspectRecord> {
+  poolTotal: number;
+  convertedTotal: number;
+}
+
+export interface CallingPoolPrintRow {
+  serialNumber: number;
+  id: string;
+  businessName: string;
+  mobileNumber: string;
+  category: string;
+  location: string;
+}
+
+export interface CallingPoolPrintResponse {
+  generatedAt: string;
+  total: number;
+  scope: "filtered" | "selected";
+  items: CallingPoolPrintRow[];
 }
 
 export interface AutomationRunRecord {
