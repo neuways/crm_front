@@ -1,0 +1,12 @@
+warning: in the working copy of 'src/context/AuthContext.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/features/admin/AdminDashboardPage.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/features/manager/ManagerDashboardPage.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/features/marketing-manager/MarketingManagerDashboardPage.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/features/marketing-manager/MarketingManagerTeamPerformancePage.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/features/sales-dashboard/SalesDashboardPage.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/features/sales-dashboard/components/SalesFollowUpManager.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/features/team-performance/EmployeePerformanceDetailsPage.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/features/team-performance/TeamPerformancePage.tsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/services/marketing-manager.service.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/admin-dashboard.test.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/sales-followup-phase1-ui.test.ts', LF will be replaced by CRLF the next time Git touches it

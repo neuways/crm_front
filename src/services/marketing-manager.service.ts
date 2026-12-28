@@ -269,17 +269,168 @@ export interface MmDashboardNewLeadRow {
   assignmentStatus: 'ASSIGNED' | 'UNASSIGNED';
   canAssign: boolean;
   pool: MmLeadPool | null;
-  currentStage: string;
-  currentStageLabel: string;
   status: string;
-  lastFollowUpOutcome: string | null;
-  lastFollowUpOutcomeLabel: string | null;
-  nextFollowUpDateTime: string | null;
-  assignedDate: string | null;
   createdAt: string | null;
 }
 
+export interface MmNewLeadsSummaryRow {
+  srNo: number;
+  employeeId: string;
+  employeeName: string;
+  employeeRole: SalesHierarchyRole | 'UNASSIGNED';
+  reportingManager: string | null;
+  reportingTeamLeader: string | null;
+  newLeadsCount: number;
+  isUnassigned: boolean;
+}
+
+export interface MmNewLeadsSummaryResponse {
+  period: {
+    preset: MmDatePreset;
+    timeZone: string;
+    startDateKey: string;
+    endDateKey: string;
+    todayKey: string;
+  };
+  total: number;
+  rows: MmNewLeadsSummaryRow[];
+}
+
+export interface MmTodaysFollowUpsSummaryRow {
+  srNo: number;
+  employeeId: string;
+  employeeName: string;
+  employeeRole: SalesHierarchyRole;
+  reportingManager: string | null;
+  reportingTeamLeader: string | null;
+  todaysFollowUpsCount: number;
+}
+
+export interface MmTodaysFollowUpsSummaryResponse {
+  todayKey: string;
+  timeZone: string;
+  total: number;
+  rows: MmTodaysFollowUpsSummaryRow[];
+}
+
+export interface MmTodaysFollowUpDetailRow {
+  srNo: number;
+  id: string;
+  leadId: string;
+  customerName: string;
+  assignedEmployee: string;
+  assignedEmployeeRole: SalesHierarchyRole;
+  mobile: string;
+  email: string;
+  leadSource: string;
+  currentStage: string;
+  currentStageLabel: string;
+  previousOutcome: string | null;
+  previousOutcomeLabel: string;
+  stageKey: string;
+  stageLabel: string;
+  scheduledDate: string | null;
+  scheduledTime: string | null;
+}
+
+export interface MmTodaysFollowUpsResponse {
+  employee: { id: string; name: string; role: SalesHierarchyRole } | null;
+  todayKey: string;
+  timeZone: string;
+  employeeTotal: number;
+  stages: Array<{ key: string; label: string; count: number }>;
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  rows: MmTodaysFollowUpDetailRow[];
+}
+
+export type MmWorkloadCategory = 'NEW' | 'PENDING' | 'TODAY' | 'FUTURE';
+
+export interface MmCombinedWorkloadSummaryRow {
+  srNo: number;
+  employeeId: string;
+  employeeName: string;
+  employeeRole: SalesHierarchyRole | 'UNASSIGNED';
+  reportingManager: string | null;
+  reportingTeamLeader: string | null;
+  newLeadsCount: number;
+  pendingCount: number;
+  todayCount: number;
+  futureCount: number;
+  isUnassigned: boolean;
+}
+
+export interface MmCombinedWorkloadSummaryResponse {
+  period: {
+    preset: MmDatePreset;
+    timeZone: string;
+    startDateKey: string;
+    endDateKey: string;
+    todayKey: string;
+  };
+  evaluatedAt: string;
+  nextTransitionAt: string;
+  totals: {
+    newLeads: number;
+    pending: number;
+    today: number;
+    future: number;
+  };
+  rows: MmCombinedWorkloadSummaryRow[];
+}
+
+export interface MmWorkloadDetailRow {
+  srNo: number;
+  id: string;
+  leadId: string;
+  customerName: string;
+  assignedEmployee: string;
+  assignedEmployeeRole: SalesHierarchyRole | 'UNASSIGNED';
+  mobile: string;
+  email: string;
+  leadSource: string;
+  currentStage: string;
+  currentStageLabel: string;
+  previousOutcome: string | null;
+  previousOutcomeLabel: string;
+  stageKey: string;
+  stageLabel: string;
+  scheduledDate: string | null;
+  scheduledTime: string | null;
+  overdueDurationLabel: string | null;
+  createdAt: string | null;
+}
+
+export interface MmWorkloadDetailsResponse {
+  employee: {
+    id: string;
+    name: string;
+    role: SalesHierarchyRole | 'UNASSIGNED';
+  } | null;
+  type: MmWorkloadCategory;
+  todayKey: string;
+  timeZone: string;
+  evaluatedAt: string;
+  nextTransitionAt: string;
+  counts: {
+    newLeads: number;
+    pending: number;
+    today: number;
+    future: number;
+  };
+  stages: Array<{ key: string; label: string; count: number }>;
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  rows: MmWorkloadDetailRow[];
+}
+
 export interface MmDashboardNewLeadsResponse {
+  employeeId: string | null;
+  employeeName: string | null;
   total: number;
   page: number;
   limit: number;
@@ -406,6 +557,19 @@ export const marketingManagerService = {
     );
   },
 
+  getDashboardNewLeadsSummary(params: {
+    period: MmDatePreset;
+    dateFrom?: string;
+    dateTo?: string;
+    managerId?: string;
+    teamLeaderId?: string;
+    assignedTo?: string;
+  }): Promise<ApiResponse<MmNewLeadsSummaryResponse>> {
+    return api.get<MmNewLeadsSummaryResponse>(
+      `/marketing-manager/dashboard/new-leads/summary${buildQuery(params)}`
+    );
+  },
+
   getDashboardNewLeads(params: {
     period: MmDatePreset;
     dateFrom?: string;
@@ -413,7 +577,9 @@ export const marketingManagerService = {
     managerId?: string;
     teamLeaderId?: string;
     assignedTo?: string;
+    employeeId?: string;
     search?: string;
+    source?: string;
     outcome?: string;
     status?: string;
     page: number;
@@ -421,6 +587,63 @@ export const marketingManagerService = {
   }): Promise<ApiResponse<MmDashboardNewLeadsResponse>> {
     return api.get<MmDashboardNewLeadsResponse>(
       `/marketing-manager/dashboard/new-leads${buildQuery(params)}`
+    );
+  },
+
+  getDashboardTodaysFollowUpsSummary(params: {
+    managerId?: string;
+    teamLeaderId?: string;
+    assignedTo?: string;
+  }): Promise<ApiResponse<MmTodaysFollowUpsSummaryResponse>> {
+    return api.get<MmTodaysFollowUpsSummaryResponse>(
+      `/marketing-manager/dashboard/todays-follow-ups/summary${buildQuery(params)}`
+    );
+  },
+
+  getDashboardTodaysFollowUps(params: {
+    managerId?: string;
+    teamLeaderId?: string;
+    assignedTo?: string;
+    employeeId?: string;
+    stage?: string;
+    search?: string;
+    page: number;
+    limit: number;
+  }): Promise<ApiResponse<MmTodaysFollowUpsResponse>> {
+    return api.get<MmTodaysFollowUpsResponse>(
+      `/marketing-manager/dashboard/todays-follow-ups${buildQuery(params)}`
+    );
+  },
+
+  getDashboardWorkloadSummary(params: {
+    period: MmDatePreset;
+    dateFrom?: string;
+    dateTo?: string;
+    managerId?: string;
+    teamLeaderId?: string;
+    assignedTo?: string;
+  }): Promise<ApiResponse<MmCombinedWorkloadSummaryResponse>> {
+    return api.get<MmCombinedWorkloadSummaryResponse>(
+      `/marketing-manager/dashboard/workload/summary${buildQuery(params)}`
+    );
+  },
+
+  getDashboardWorkloadDetails(params: {
+    period: MmDatePreset;
+    dateFrom?: string;
+    dateTo?: string;
+    managerId?: string;
+    teamLeaderId?: string;
+    assignedTo?: string;
+    employeeId?: string;
+    type?: MmWorkloadCategory;
+    stage?: string;
+    search?: string;
+    page: number;
+    limit: number;
+  }): Promise<ApiResponse<MmWorkloadDetailsResponse>> {
+    return api.get<MmWorkloadDetailsResponse>(
+      `/marketing-manager/dashboard/workload${buildQuery(params)}`
     );
   },
 

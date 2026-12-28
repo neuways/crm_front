@@ -19,6 +19,7 @@ import { Card } from "../../components/ui/Card.js";
 import { Button } from "../../components/ui/Button.js";
 import { LoadingState } from "../../components/ui/LoadingState.js";
 import { ErrorState } from "../../components/ui/ErrorState.js";
+import { subscribeToFollowUpSyncEvents } from "../sales-dashboard/hooks/useLeadQualificationOverview.js";
 import { useAuth } from "../../context/AuthContext.js";
 import { useSmartNavigation } from "../../context/NavigationHistoryContext.js";
 import {
@@ -194,11 +195,15 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
       if (document.visibilityState === "visible") void fetchMatrix(true);
     };
     document.addEventListener("visibilitychange", refreshVisible);
+    const unsubscribeSync = subscribeToFollowUpSyncEvents(() => {
+      void fetchMatrix(true);
+    });
     const timer = window.setInterval(refreshVisible, 60000);
     return () => {
       reqIdRef.current++;
       fetching.current = false;
       document.removeEventListener("visibilitychange", refreshVisible);
+      unsubscribeSync();
       window.clearInterval(timer);
     };
   }, [fetchMatrix]);

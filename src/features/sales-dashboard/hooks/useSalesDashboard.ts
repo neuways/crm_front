@@ -322,6 +322,7 @@ export const useSalesDashboard = (options?: {
   scheduleCountsOnly?: boolean;
   includeQualification?: boolean;
   includeProjects?: boolean;
+  newLeadsOnly?: boolean;
   classificationMode?: "default" | "manager_activity" | "activity";
   onProjectsLoaded?: (projects: string[]) => void;
 }): UseSalesDashboardReturn => {
@@ -331,6 +332,7 @@ export const useSalesDashboard = (options?: {
   const scheduleCountsOnly = options?.scheduleCountsOnly ?? false;
   const includeQualification = options?.includeQualification ?? true;
   const includeProjects = options?.includeProjects ?? false;
+  const newLeadsOnly = options?.newLeadsOnly ?? false;
   const classificationMode = options?.classificationMode ?? "activity";
   const onProjectsLoadedRef = useRef(options?.onProjectsLoaded);
   onProjectsLoadedRef.current = options?.onProjectsLoaded;
@@ -395,6 +397,7 @@ export const useSalesDashboard = (options?: {
             excludeCompletedDeals: true,
             assignedOnly: true,
             unassigned: false,
+            ...(newLeadsOnly ? { newLeadsOnly: true } : {}),
             ...(includeProjects ? { includeProjects: true } : {}),
           }),
           includeSummary
@@ -554,6 +557,7 @@ export const useSalesDashboard = (options?: {
                   excludeCompletedDeals: true,
                   assignedOnly: true,
                   unassigned: false,
+                  ...(newLeadsOnly ? { newLeadsOnly: true } : {}),
                 }),
               ),
             );
@@ -612,6 +616,7 @@ export const useSalesDashboard = (options?: {
       scheduleCountsOnly,
       includeQualification,
       includeProjects,
+      newLeadsOnly,
       classificationMode,
     ],
   );
@@ -619,7 +624,8 @@ export const useSalesDashboard = (options?: {
   const addNewLead = useCallback(
     (lead: NewLeadItem) => {
       setNewLeads((prev) => {
-        const updated = [lead, ...prev];
+        const deduped = prev.filter((item) => item.id !== lead.id);
+        const updated = [lead, ...deduped];
         return updated.map((item, idx) => ({
           ...item,
           srNo: String(idx + 1).padStart(2, "0"),

@@ -85,7 +85,7 @@ test("Admin Dashboard Page: Displays all 8 required organization-wide metrics", 
     "Calculates active sales agent count",
   );
 
-  // 4. Compact 6-card KPI Summary (Total Leads, New Leads, Today's Leads, Pending Follow-ups, Future Follow-ups, Deals Done)
+  // 4. Compact 6-card KPI Summary (Total Leads, New Leads, Today's Follow-ups, Pending Follow-ups, Future Follow-ups, Deals Done)
   for (const kpiTestId of [
     'testId: "admin-kpi-total-leads"',
     'testId: "admin-kpi-new-leads"',
@@ -129,12 +129,17 @@ test("Admin Dashboard Page: Displays all 8 required organization-wide metrics", 
     "Calculates active pipeline count separately from all-time totalLeadsCount",
   );
   assert.ok(
-    content.includes("Today's Leads"),
-    "KPI 2: Today's Leads is present",
+    content.includes('label: "Today\'s Follow-ups"') &&
+      !content.includes('label: "Today\'s Leads"'),
+    "KPI 2: Today's Follow-ups label is present (obsolete Today's Leads label removed)",
+  );
+  assert.ok(
+    content.includes("Follow-ups scheduled for today and awaiting completion"),
+    "KPI 2: Today's Follow-ups describes remaining scheduled follow-ups awaiting completion",
   );
   assert.ok(
     content.includes("todaysLeadCount"),
-    "Uses followUpSchedule.counts.today for Today's Leads",
+    "Uses followUpSchedule.counts.today for Today's Follow-ups",
   );
 
   // 5. Leads grouped by canonical journey stage (Compact Lead Pipeline Overview - exact 10 items, no Booked in Outer Side)

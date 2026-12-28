@@ -40,6 +40,9 @@ const LeadAutomationPage = lazyNamed(() => import('../features/lead-automation/L
 const MarketingManagerDashboardPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerDashboardPage.js'), 'MarketingManagerDashboardPage');
 const MarketingManagerBreakdownPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerBreakdownPage.js'), 'MarketingManagerBreakdownPage');
 const MarketingManagerDashboardLeadsPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerDashboardLeadsPage.js'), 'MarketingManagerDashboardLeadsPage');
+const MarketingManagerNewLeadsPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerNewLeadsPage.js'), 'MarketingManagerNewLeadsPage');
+const MarketingManagerTodaysFollowUpsPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerTodaysFollowUpsPage.js'), 'MarketingManagerTodaysFollowUpsPage');
+const MarketingManagerWorkloadPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerWorkloadPage.js'), 'MarketingManagerWorkloadPage');
 const MarketingManagerTeamPerformancePage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerTeamPerformancePage.js'), 'MarketingManagerTeamPerformancePage');
 const MarketingManagerStageDetailsPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerStageDetailsPage.js'), 'MarketingManagerStageDetailsPage');
 const MarketingManagerUnassignedLeadsPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerUnassignedLeadsPage.js'), 'MarketingManagerUnassignedLeadsPage');
@@ -167,6 +170,30 @@ export const AppRoutes: React.FC = () => {
           element={
             <ProtectedRoute allowedRoles={['MARKETING_MANAGER']}>
               <MarketingManagerUnassignedLeadsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="marketing-manager/new-leads"
+          element={
+            <ProtectedRoute allowedRoles={['MARKETING_MANAGER']}>
+              <MarketingManagerNewLeadsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="marketing-manager/todays-follow-ups"
+          element={
+            <ProtectedRoute allowedRoles={['MARKETING_MANAGER']}>
+              <MarketingManagerTodaysFollowUpsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="marketing-manager/workload"
+          element={
+            <ProtectedRoute allowedRoles={['MARKETING_MANAGER']}>
+              <MarketingManagerWorkloadPage />
             </ProtectedRoute>
           }
         />

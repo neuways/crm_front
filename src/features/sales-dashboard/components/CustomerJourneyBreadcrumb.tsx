@@ -508,7 +508,7 @@ export const CustomerJourneyBreadcrumb: React.FC<CustomerJourneyBreadcrumbProps>
   return (
     <div
       data-testid="customer-journey-breadcrumb"
-      className="bg-surface-card border border-edge rounded-card shadow-xs overflow-hidden"
+      className="hidden md:block bg-surface-card border border-edge rounded-card shadow-xs overflow-hidden"
     >
       {/* Top Header Strip */}
       <div className="px-4 sm:px-5 py-3.5 bg-slate-50/80 border-b border-edge flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">

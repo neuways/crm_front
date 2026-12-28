@@ -90,9 +90,9 @@ const BUCKET_SECTIONS: BucketSectionConfig[] = [
   },
   {
     key: 'TODAY',
-    title: "Today's Leads",
+    title: "Today's Follow-ups",
     badgeText: "Today's Follow-ups",
-    description: 'Follow-ups scheduled for today awaiting action.',
+    description: 'Follow-ups scheduled for today and awaiting completion.',
     emptyTitle: 'No Pending Follow-ups for Today',
     emptySubtitle: 'Follow-ups scheduled for today will appear here automatically.',
     icon: CalendarClock,
@@ -739,29 +739,11 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                   </div>
                   <p className="text-xs text-content-muted mt-1">
                     {classificationMode !== 'default' && cfg.key === 'TODAY'
-                      ? selectedPeriod === 'week'
-                        ? isOutcomeCategoriesView
-                          ? 'Actual interactions and deals completed this week.'
-                          : 'Customer interactions and progress updated this week.'
-                        : selectedPeriod === 'month'
-                        ? isOutcomeCategoriesView
-                          ? 'Actual interactions and deals completed this month.'
-                          : 'Customer interactions and progress updated this month.'
-                        : isOutcomeCategoriesView
-                        ? 'Actual interactions and deals completed today.'
-                        : 'Customer interactions and progress updated today.'
+                      ? 'Follow-ups scheduled for today and awaiting completion.'
                       : classificationMode !== 'default' && cfg.key === 'PENDING' && selectedPeriod
-                      ? selectedPeriod === 'week'
-                        ? 'Overdue follow-ups scheduled this week awaiting completion.'
-                        : selectedPeriod === 'month'
-                        ? 'Overdue follow-ups scheduled this month awaiting completion.'
-                        : 'Follow-ups scheduled earlier today awaiting completion.'
+                      ? 'Scheduled date has passed without completion.'
                       : classificationMode !== 'default' && cfg.key === 'FUTURE' && selectedPeriod
-                      ? selectedPeriod === 'week'
-                        ? 'Upcoming follow-ups scheduled for later this week.'
-                        : selectedPeriod === 'month'
-                        ? 'Upcoming follow-ups scheduled for later this month.'
-                        : 'No future-day follow-ups fall within today (switch to This Week or This Month).'
+                      ? 'Upcoming follow-ups scheduled for future dates.'
                       : cfg.description}
                   </p>
                 </div>

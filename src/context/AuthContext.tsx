@@ -57,6 +57,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const pendingReverifyRef = useRef<boolean>(false);
   const restoreInFlight = useRef<Promise<void> | null>(null);
   const sessionGeneration = useRef(0);
+  const retryOwner = useRef<{ generation: number; epoch: number } | null>(null);
+  const autoRetryUsed = useRef(false);
 
   const startRateLimitCooldown = useCallback((seconds?: number) => {
     const safeSec =
@@ -81,6 +83,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const clearRateLimitCooldownState = useCallback(() => {
     setCooldownUntilMs(null);
     setRetryAfterSeconds(0);
+  }, []);
+
+  const clearLoginRateLimitCooldownState = useCallback(() => {
     setLoginCooldownUntilMs(null);
     setLoginRetryAfterSeconds(0);
   }, []);
@@ -139,6 +144,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const clearClientSession = useCallback(() => {
     sessionGeneration.current += 1;
+    retryOwner.current = null;
+    autoRetryUsed.current = false;
+    clearRateLimitCooldownState();
     setIsInitializing(false);
     setSessionError(null);
     localStorage.removeItem(TOKEN_KEY);
@@ -149,7 +157,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     setUser(null);
     setIsDemoMode(false);
     pendingReverifyRef.current = false;
-  }, []);
+  }, [clearRateLimitCooldownState]);
 
   // Centralized logout: Clears client-side session, unregisters FCM device token, and revokes server refresh session
   const logout = useCallback(() => {
@@ -194,7 +202,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       localStorage.removeItem(TOKEN_KEY);
       lastRestoreUnauthAtRef.current = 0;
       pendingReverifyRef.current = false;
-      api.clearSessionAuthCooldowns();
+      // API success clears its own endpoint. Preserve unrelated Retry-After windows.
+      retryOwner.current = null;
+      autoRetryUsed.current = false;
       clearRateLimitCooldownState();
       setSessionError(null);
       setIsInitializing(false);
@@ -223,19 +233,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     const generation = sessionGeneration.current;
     const isCurrent = () => generation === sessionGeneration.current;
 
-    const activeMeCooldown = api.getRateLimitCooldownSeconds("/auth/me");
-    const activeRefreshCooldown = api.getRateLimitCooldownSeconds("/auth/refresh");
-    const activeCooldown = Math.max(activeMeCooldown, activeRefreshCooldown);
-    if (activeCooldown > 0) {
-      pendingReverifyRef.current = false;
-      startRateLimitCooldown(activeCooldown);
-      setSessionError("Too many requests. Please wait before trying again.");
-      setIsInitializing(false);
-      return Promise.resolve();
-    }
-
+    // Start with /me. The API client enforces its own endpoint-specific cooldown
+    // before sending /me or, only after a 401, attempting /refresh.
+    retryOwner.current = null;
     setSessionError(null);
-    setIsInitializing(true);
+    if (!userRef.current) {
+      setIsInitializing(true);
+    }
 
     const stopWithTemporaryError = (
       message?: string,
@@ -244,6 +248,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!isCurrent()) return;
       if (options?.isRateLimit) {
         pendingReverifyRef.current = false;
+        if (!userRef.current && !autoRetryUsed.current) {
+          retryOwner.current = { generation, epoch: api.getAuthEpoch() };
+        }
         startRateLimitCooldown(options.retryAfterSec);
         // Never log out an already-authenticated employee solely because of HTTP 429
         if (!userRef.current) {
@@ -358,7 +365,86 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     return restoreInFlight.current;
   }, [applyVerifiedUser, clearClientSession, startRateLimitCooldown]);
 
+  // One automatic probe after cooldown. A second 429 requires a manual retry.
+  useEffect(() => {
+    const owner = retryOwner.current;
+    if (
+      !owner ||
+      cooldownUntilMs !== null ||
+      isInitializing ||
+      isLoading ||
+      user ||
+      isDemoMode ||
+      !sessionError ||
+      autoRetryUsed.current
+    ) {
+      return;
+    }
+    if (typeof window === "undefined") return;
+
+    const retry = () => {
+      if (
+        retryOwner.current !== owner ||
+        owner.generation !== sessionGeneration.current ||
+        owner.epoch !== api.getAuthEpoch() ||
+        userRef.current ||
+        restoreInFlight.current
+      ) {
+        return;
+      }
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        return;
+      }
+      const remainingMe = api.getRateLimitCooldownSeconds("/auth/me");
+      if (remainingMe > 0) {
+        startRateLimitCooldown(remainingMe);
+        return;
+      }
+      retryOwner.current = null;
+      autoRetryUsed.current = true;
+      console.info("[CRM session]", {
+        event: "auto_retry_start",
+        trigger: "cooldown_expired",
+        ts: new Date().toISOString(),
+      });
+      void restoreSession();
+    };
+    const timer = window.setTimeout(retry, 100 + Math.floor(Math.random() * 250));
+    window.addEventListener("online", retry);
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", retry);
+    }
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("online", retry);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", retry);
+      }
+    };
+  }, [
+    cooldownUntilMs,
+    isInitializing,
+    isLoading,
+    user,
+    isDemoMode,
+    sessionError,
+    restoreSession,
+    startRateLimitCooldown,
+  ]);
+
   const retrySessionVerification = useCallback(async (): Promise<void> => {
+    if (restoreInFlight.current) {
+      return restoreInFlight.current;
+    }
+    autoRetryUsed.current = false;
+    console.info("[CRM session]", {
+      event: "manual_retry_start",
+      trigger: "user_click",
+      ts: new Date().toISOString(),
+    });
     await restoreSession();
   }, [restoreSession]);
 
@@ -410,7 +496,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         pendingReverifyRef.current &&
         !restoreInFlight.current &&
         api.getRateLimitCooldownSeconds("/auth/me") === 0 &&
-        api.getRateLimitCooldownSeconds("/auth/refresh") === 0 &&
         (typeof navigator === "undefined" || navigator.onLine !== false)
       ) {
         lastReconnectAttemptAtRef.current = nowMs;
@@ -488,7 +573,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       if (typeof document !== "undefined" && document.visibilityState === "hidden") {
         return;
       }
-      void api.checkAndRefreshOnResume();
+      if (!restoreInFlight.current) {
+        void api.checkAndRefreshOnResume();
+      }
       void fcmService.refreshTokenIfNeeded(user.id);
     };
 
@@ -564,6 +651,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       sessionStorage.removeItem(DEMO_MODE_KEY);
       setIsDemoMode(false);
       sessionGeneration.current += 1;
+      clearLoginRateLimitCooldownState();
       applyVerifiedUser(receivedUser, receivedToken);
       api.broadcastLogin(receivedToken, receivedUser);
 
@@ -617,6 +705,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const enterDemoMode = () => {
     sessionGeneration.current += 1;
+    retryOwner.current = null;
+    autoRetryUsed.current = false;
+    clearRateLimitCooldownState();
     pendingReverifyRef.current = false;
     setSessionError(null);
     setIsInitializing(false);
@@ -633,6 +724,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const exitDemoMode = () => {
     sessionGeneration.current += 1;
+    retryOwner.current = null;
+    autoRetryUsed.current = false;
+    clearRateLimitCooldownState();
     pendingReverifyRef.current = false;
     setSessionError(null);
     sessionStorage.removeItem(DEMO_MODE_KEY);

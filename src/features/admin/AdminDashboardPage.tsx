@@ -28,6 +28,7 @@ import { ErrorState } from "../../components/ui/ErrorState.js";
 import { SalesFollowUpManager } from "../sales-dashboard/components/SalesFollowUpManager.js";
 import { LeadQualificationMatrix } from "../sales-dashboard/components/LeadQualificationMatrix.js";
 import { useLeadQualificationOverview } from "../sales-dashboard/hooks/useLeadQualificationOverview.js";
+import { useIstMidnightRefresh } from "../../hooks/useIstMidnightRefresh.js";
 import { NewLeadTable } from "../sales-dashboard/components/NewLeadTable.js";
 import { QuickCallLogModal } from "../sales-dashboard/components/QuickCallLogModal.js";
 import { NewEnquiryModal } from "../sales-dashboard/components/NewEnquiryModal.js";
@@ -520,6 +521,15 @@ export const AdminDashboardPage: React.FC = () => {
     };
   }, [handleRefreshAll]);
 
+  useIstMidnightRefresh(
+    () => {
+      void fetchDashboardData();
+      void fetchAdminNewLeads();
+      void refreshQualification();
+    },
+    { nextTransitionAt: followUpSchedule.nextTransitionAt },
+  );
+
   const handleOpenQuickReassign = async (item: SalesFollowUpItem) => {
     setIsReassignModalMode(true);
     try {
@@ -780,14 +790,14 @@ export const AdminDashboardPage: React.FC = () => {
     {
       key: "todays-leads",
       testId: "admin-kpi-todays-leads",
-      label: "Today's Leads",
+      label: "Today's Follow-ups",
       value: todaysLeadCount,
       isLoading: isLoading && !summary,
       valueCls: "text-content-primary",
       iconWrapCls: "bg-indigo-50 text-indigo-600",
       icon: CalendarClock,
-      ariaLabel: `View today's leads (${todaysLeadCount})`,
-      title: "Follow-ups and interactions in the selected period",
+      ariaLabel: `View today's follow-ups (${todaysLeadCount})`,
+      title: "Follow-ups scheduled for today and awaiting completion",
       onClick: handleOpenTodaysLeads,
     },
     {
@@ -800,7 +810,7 @@ export const AdminDashboardPage: React.FC = () => {
       iconWrapCls: "bg-rose-50 text-rose-600",
       icon: Clock,
       ariaLabel: `View pending follow-ups (${pendingFollowUpCount})`,
-      title: "Pending / overdue follow-ups requiring action in selected period",
+      title: "All unresolved overdue follow-ups requiring action",
       onClick: () => navigate("/follow-ups/pending"),
     },
     {
@@ -813,7 +823,7 @@ export const AdminDashboardPage: React.FC = () => {
       iconWrapCls: "bg-purple-50 text-purple-600",
       icon: CalendarDays,
       ariaLabel: `View future follow-ups (${futureFollowUpCount})`,
-      title: "Scheduled follow-ups from tomorrow onward in selected period",
+      title: "All upcoming follow-ups scheduled from tomorrow onward",
       onClick: () => navigate("/follow-ups/future"),
     },
     {

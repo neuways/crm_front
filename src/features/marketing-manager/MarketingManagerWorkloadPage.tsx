@@ -1,0 +1,668 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { CalendarClock, RefreshCw, RotateCcw, Search } from 'lucide-react';
+import { Card } from '../../components/ui/Card.js';
+import { Button } from '../../components/ui/Button.js';
+import { BackButton } from '../../components/ui/BackButton.js';
+import { LoadingState } from '../../components/ui/LoadingState.js';
+import { ErrorState } from '../../components/ui/ErrorState.js';
+import { subscribeToFollowUpSyncEvents } from '../sales-dashboard/hooks/useLeadQualificationOverview.js';
+import { useIstMidnightRefresh } from '../../hooks/useIstMidnightRefresh.js';
+import {
+  marketingManagerService,
+  MmDatePreset,
+  MmHierarchyOptionsResponse,
+  MmWorkloadCategory,
+  MmWorkloadDetailsResponse,
+} from '../../services/marketing-manager.service.js';
+
+const CATEGORY_TABS: Array<{
+  key: MmWorkloadCategory;
+  label: string;
+  activeCls: string;
+  idleCls: string;
+  badgeCls: string;
+}> = [
+  {
+    key: 'NEW',
+    label: 'New Leads',
+    activeCls: 'bg-brand-primary text-white border-brand-primary',
+    idleCls: 'bg-white text-content-secondary border-edge hover:bg-blue-50',
+    badgeCls: 'bg-blue-100 text-brand-primary',
+  },
+  {
+    key: 'PENDING',
+    label: 'Pending',
+    activeCls: 'bg-rose-600 text-white border-rose-600',
+    idleCls: 'bg-white text-content-secondary border-edge hover:bg-rose-50',
+    badgeCls: 'bg-rose-100 text-rose-700',
+  },
+  {
+    key: 'TODAY',
+    label: "Today's",
+    activeCls: 'bg-amber-600 text-white border-amber-600',
+    idleCls: 'bg-white text-content-secondary border-edge hover:bg-amber-50',
+    badgeCls: 'bg-amber-100 text-amber-800',
+  },
+  {
+    key: 'FUTURE',
+    label: 'Future',
+    activeCls: 'bg-emerald-600 text-white border-emerald-600',
+    idleCls: 'bg-white text-content-secondary border-edge hover:bg-emerald-50',
+    badgeCls: 'bg-emerald-100 text-emerald-700',
+  },
+];
+
+const parseCategory = (raw: string | null): MmWorkloadCategory => {
+  const upper = String(raw || '').trim().toUpperCase();
+  if (upper === 'NEW' || upper === 'PENDING' || upper === 'TODAY' || upper === 'FUTURE') {
+    return upper;
+  }
+  return 'TODAY';
+};
+
+const parsePeriod = (raw: string | null): MmDatePreset => {
+  const lower = String(raw || '').trim().toLowerCase();
+  if (
+    lower === 'today' ||
+    lower === 'yesterday' ||
+    lower === 'week' ||
+    lower === 'month' ||
+    lower === 'custom'
+  ) {
+    return lower;
+  }
+  return 'month';
+};
+
+const formatRole = (role: string | null | undefined) =>
+  role === 'TEAM_LEADER'
+    ? 'Team Leader'
+    : role === 'SALES'
+      ? 'Sales Agent'
+      : role === 'MANAGER'
+        ? 'Manager'
+        : role === 'UNASSIGNED'
+          ? 'Unassigned Pool'
+          : 'Employee';
+
+const formatIstDateLabel = (dateKey: string | null | undefined): string => {
+  if (!dateKey) return '—';
+  const dt = new Date(`${dateKey}T00:00:00+05:30`);
+  if (Number.isNaN(dt.getTime())) return dateKey;
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(dt);
+};
+
+const formatIstDateTime = (iso: string | null | undefined): string => {
+  if (!iso) return '—';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).format(dt);
+};
+
+export const MarketingManagerWorkloadPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const employeeId = searchParams.get('employeeId') || '';
+  const activeType = parseCategory(searchParams.get('type'));
+  const period = parsePeriod(searchParams.get('period'));
+  const dateFrom = searchParams.get('dateFrom') || '';
+  const dateTo = searchParams.get('dateTo') || '';
+  const managerId = searchParams.get('managerId') || '';
+  const teamLeaderId = searchParams.get('teamLeaderId') || '';
+  const assignedTo = searchParams.get('assignedTo') || '';
+  const selectedStage = searchParams.get('stage') || 'ALL';
+  const appliedSearch = searchParams.get('search') || '';
+  const page = Math.max(1, Number(searchParams.get('page') || '1') || 1);
+  const rawLimit = Number(searchParams.get('limit') || '10');
+  const limit: 10 | 25 | 50 = rawLimit === 25 || rawLimit === 50 ? rawLimit : 10;
+
+  const [searchInput, setSearchInput] = useState(appliedSearch);
+  const [hierarchy, setHierarchy] = useState<MmHierarchyOptionsResponse>({
+    managers: [],
+    teamLeaders: [],
+    salesAgents: [],
+  });
+  const [data, setData] = useState<MmWorkloadDetailsResponse | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const reqRef = useRef(0);
+
+  useEffect(() => {
+    setSearchInput(appliedSearch);
+  }, [appliedSearch]);
+
+  useEffect(() => {
+    void marketingManagerService.getHierarchyOptions().then((res) => {
+      if (res.success && res.data) setHierarchy(res.data);
+    });
+  }, []);
+
+  const filteredTeamLeaders = useMemo(() => {
+    if (!managerId) return hierarchy.teamLeaders;
+    return hierarchy.teamLeaders.filter((tl) => tl.managerId === managerId);
+  }, [hierarchy.teamLeaders, managerId]);
+
+  const filteredSalesAgents = useMemo(() => {
+    let list = hierarchy.salesAgents;
+    if (managerId) list = list.filter((sa) => sa.managerId === managerId);
+    if (teamLeaderId) list = list.filter((sa) => sa.teamLeaderId === teamLeaderId);
+    return list;
+  }, [hierarchy.salesAgents, managerId, teamLeaderId]);
+
+  const updateParams = useCallback(
+    (updates: Record<string, string | undefined>) => {
+      const next = new URLSearchParams(searchParams);
+      for (const [k, v] of Object.entries(updates)) {
+        if (!v || (k === 'stage' && v === 'ALL')) next.delete(k);
+        else next.set(k, v);
+      }
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
+
+  const loadWorkload = useCallback(async () => {
+    const reqId = ++reqRef.current;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await marketingManagerService.getDashboardWorkloadDetails({
+        period,
+        dateFrom: period === 'custom' && dateFrom ? dateFrom : undefined,
+        dateTo: period === 'custom' && dateTo ? dateTo : undefined,
+        managerId: managerId || undefined,
+        teamLeaderId: teamLeaderId || undefined,
+        assignedTo: assignedTo || undefined,
+        employeeId: employeeId || undefined,
+        type: activeType,
+        stage: activeType !== 'NEW' && selectedStage !== 'ALL' ? selectedStage : undefined,
+        search: appliedSearch.trim() || undefined,
+        page,
+        limit,
+      });
+      if (reqId !== reqRef.current) return;
+      if (!res.success || !res.data) {
+        setData(null);
+        setError(res.message || 'Failed to load workload details.');
+        return;
+      }
+      setData(res.data);
+    } catch (err: unknown) {
+      if (reqId !== reqRef.current) return;
+      setData(null);
+      setError(err instanceof Error ? err.message : 'Unable to fetch workload details.');
+    } finally {
+      if (reqId === reqRef.current) setIsLoading(false);
+    }
+  }, [
+    period,
+    dateFrom,
+    dateTo,
+    managerId,
+    teamLeaderId,
+    assignedTo,
+    employeeId,
+    activeType,
+    selectedStage,
+    appliedSearch,
+    page,
+    limit,
+  ]);
+
+  useEffect(() => {
+    void loadWorkload();
+  }, [loadWorkload]);
+
+  useEffect(() => {
+    return subscribeToFollowUpSyncEvents(() => {
+      void loadWorkload();
+    });
+  }, [loadWorkload]);
+
+  useIstMidnightRefresh(
+    () => {
+      void loadWorkload();
+    },
+    { nextTransitionAt: data?.nextTransitionAt },
+  );
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    updateParams({ search: searchInput.trim() || undefined, page: '1' });
+  };
+
+  const handleResetFilters = () => {
+    setSearchInput('');
+    const next = new URLSearchParams();
+    next.set('type', activeType);
+    next.set('period', period);
+    if (employeeId) next.set('employeeId', employeeId);
+    if (period === 'custom' && dateFrom && dateTo) {
+      next.set('dateFrom', dateFrom);
+      next.set('dateTo', dateTo);
+    }
+    next.set('page', '1');
+    next.set('limit', String(limit));
+    setSearchParams(next, { replace: true });
+  };
+
+  const getTabCount = (key: MmWorkloadCategory): number => {
+    if (!data?.counts) return 0;
+    if (key === 'NEW') return data.counts.newLeads;
+    if (key === 'PENDING') return data.counts.pending;
+    if (key === 'TODAY') return data.counts.today;
+    return data.counts.future;
+  };
+
+  const headingName =
+    data?.employee?.name ||
+    (employeeId === 'UNASSIGNED'
+      ? 'Unassigned Pool'
+      : employeeId
+        ? 'Employee'
+        : 'All Employees');
+  const headingRole = data?.employee?.role ? formatRole(data.employee.role) : null;
+  const activeCount = getTabCount(activeType);
+  const subtitle =
+    activeType === 'NEW'
+      ? 'Untouched eligible CRM enquiries sorted newest created first. Contact details are masked.'
+      : activeType === 'PENDING'
+        ? 'Overdue unresolved follow-ups whose scheduled date/time (IST) has passed, sorted oldest first.'
+        : activeType === 'TODAY'
+          ? 'Remaining unresolved follow-ups scheduled for today (IST), sorted earliest first.'
+          : 'Upcoming unresolved follow-ups scheduled for future dates (IST), sorted nearest first.';
+
+  const colSpan = activeType === 'NEW' ? 8 : activeType === 'PENDING' ? 12 : 11;
+
+  return (
+    <div className="space-y-4 w-full max-w-full min-w-0" data-testid="mm-workload-details-page">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pb-2 border-b border-edge">
+        <div className="min-w-0">
+          <BackButton fallbackPath="/marketing-manager/dashboard" className="mb-2" />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="p-2 rounded-lg bg-blue-50 text-brand-primary shrink-0">
+              <CalendarClock className="h-4 w-4" />
+            </div>
+            <h1 className="text-xl sm:text-2xl font-black text-content-primary tracking-tight">
+              {headingName} — Team Follow-up Workload
+            </h1>
+            {headingRole && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-content-secondary border border-edge">
+                {headingRole}
+              </span>
+            )}
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums bg-blue-50 text-brand-primary border border-blue-200">
+              {data?.todayKey ? `${formatIstDateLabel(data.todayKey)} (IST)` : 'Asia/Kolkata'}
+            </span>
+          </div>
+          <p className="text-xs text-content-muted mt-1">{subtitle}</p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            icon={<RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />}
+            onClick={() => void loadWorkload()}
+            disabled={isLoading}
+          >
+            Refresh
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<RotateCcw className="h-3.5 w-3.5" />}
+            onClick={handleResetFilters}
+          >
+            Reset
+          </Button>
+        </div>
+      </div>
+
+      {/* Category Tabs */}
+      <div className="flex flex-wrap items-center gap-2" data-testid="mm-workload-tabs">
+        {CATEGORY_TABS.map((tab) => {
+          const isActive = activeType === tab.key;
+          const cnt = getTabCount(tab.key);
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              data-testid={`mm-workload-tab-${tab.key}`}
+              onClick={() => updateParams({ type: tab.key, stage: 'ALL', page: '1' })}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                isActive ? tab.activeCls : tab.idleCls
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`inline-flex items-center justify-center min-w-[24px] px-1.5 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums ${
+                  isActive ? 'bg-white/20 text-white' : tab.badgeCls
+                }`}
+              >
+                {cnt.toLocaleString('en-IN')}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Stage-wise Breakdown (PENDING / TODAY / FUTURE only; NEW leads have no follow-up stages) */}
+      {activeType !== 'NEW' && (
+        <Card className="p-3.5" data-testid="mm-workload-stage-breakdown">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <span className="text-xs font-bold text-content-primary uppercase tracking-wide">
+              Stage-wise Workload Breakdown
+            </span>
+            <button
+              type="button"
+              onClick={() => updateParams({ stage: 'ALL', page: '1' })}
+              className={`px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums border cursor-pointer transition-colors ${
+                selectedStage === 'ALL'
+                  ? 'bg-brand-primary text-white border-brand-primary'
+                  : 'bg-blue-50 text-brand-primary border-blue-200 hover:bg-blue-100'
+              }`}
+            >
+              All Stages ({activeCount.toLocaleString('en-IN')})
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+            {(data?.stages || []).map((st) => {
+              const isActive = selectedStage === st.key;
+              return (
+                <button
+                  key={st.key}
+                  type="button"
+                  data-testid={`mm-workload-stage-${st.key}`}
+                  onClick={() => updateParams({ stage: isActive ? 'ALL' : st.key, page: '1' })}
+                  className={`flex flex-col justify-between p-2.5 rounded-lg border text-left transition-colors cursor-pointer min-h-[60px] ${
+                    isActive
+                      ? 'bg-blue-50 border-brand-primary text-brand-primary'
+                      : 'bg-slate-50/50 border-edge-subtle hover:bg-blue-50/40'
+                  }`}
+                >
+                  <span className="text-[11px] font-medium leading-tight line-clamp-2">
+                    {st.label}
+                  </span>
+                  <span className="mt-1 text-sm font-extrabold tabular-nums">
+                    {st.count.toLocaleString('en-IN')}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </Card>
+      )}
+
+      {/* Search & Hierarchy Filter Toolbar */}
+      <Card className="p-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <select
+            aria-label="Filter by Manager"
+            value={managerId}
+            onChange={(e) =>
+              updateParams({
+                managerId: e.target.value || undefined,
+                teamLeaderId: undefined,
+                assignedTo: undefined,
+                page: '1',
+              })
+            }
+            className="px-3 py-1.5 border border-edge rounded-lg text-xs bg-white text-content-primary"
+          >
+            <option value="">All Managers</option>
+            {hierarchy.managers.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by Team Leader"
+            value={teamLeaderId}
+            onChange={(e) =>
+              updateParams({
+                teamLeaderId: e.target.value || undefined,
+                assignedTo: undefined,
+                page: '1',
+              })
+            }
+            className="px-3 py-1.5 border border-edge rounded-lg text-xs bg-white text-content-primary"
+          >
+            <option value="">All Team Leaders</option>
+            {filteredTeamLeaders.map((tl) => (
+              <option key={tl.id} value={tl.id}>
+                {tl.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by Sales Agent"
+            value={assignedTo}
+            onChange={(e) => updateParams({ assignedTo: e.target.value || undefined, page: '1' })}
+            className="px-3 py-1.5 border border-edge rounded-lg text-xs bg-white text-content-primary"
+          >
+            <option value="">All Sales Agents</option>
+            {filteredSalesAgents.map((sa) => (
+              <option key={sa.id} value={sa.id}>
+                {sa.name}
+              </option>
+            ))}
+          </select>
+
+          <form onSubmit={handleSearchSubmit} className="flex items-center gap-1.5">
+            <div className="relative flex-1">
+              <Search className="h-3.5 w-3.5 text-content-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                aria-label="Search workload leads"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Search lead, ID, source..."
+                className="pl-8 pr-3 py-1.5 border border-edge rounded-lg text-xs bg-white w-full"
+              />
+            </div>
+            <Button type="submit" variant="outline" size="sm">
+              Search
+            </Button>
+          </form>
+        </div>
+      </Card>
+
+      {/* Details Table */}
+      <Card className="p-0 overflow-hidden">
+        {isLoading ? (
+          <div className="p-6">
+            <LoadingState message="Loading workload leads..." />
+          </div>
+        ) : error ? (
+          <div className="p-6">
+            <ErrorState
+              title="Unable to Load Workload Leads"
+              message={error}
+              onRetry={() => void loadWorkload()}
+            />
+          </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[960px] border-collapse text-left text-xs">
+                <thead className="bg-slate-50 border-b border-edge text-[11px] font-bold uppercase text-content-primary">
+                  <tr>
+                    <th className="px-3 py-3 text-center w-[64px]">Sr. No.</th>
+                    <th className="px-3 py-3 min-w-[160px]">Lead Name</th>
+                    <th className="px-3 py-3">Enquiry ID</th>
+                    <th className="px-3 py-3 min-w-[150px]">Assigned Employee</th>
+                    <th className="px-3 py-3">Mobile Number</th>
+                    <th className="px-3 py-3">Email</th>
+                    <th className="px-3 py-3">Lead Source</th>
+                    {activeType === 'NEW' ? (
+                      <th className="px-3 py-3 whitespace-nowrap">Lead Added Date &amp; Time</th>
+                    ) : (
+                      <>
+                        <th className="px-3 py-3">Current Stage</th>
+                        <th className="px-3 py-3 min-w-[140px]">Previous Outcome</th>
+                        <th className="px-3 py-3 whitespace-nowrap">Scheduled Date</th>
+                        <th className="px-3 py-3 whitespace-nowrap">Scheduled Time</th>
+                        {activeType === 'PENDING' && (
+                          <th className="px-3 py-3 whitespace-nowrap">Overdue</th>
+                        )}
+                      </>
+                    )}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-edge-subtle bg-white">
+                  {!data?.rows.length ? (
+                    <tr>
+                      <td colSpan={colSpan} className="px-4 py-8 text-center text-content-muted">
+                        No matching records found for the selected category and filters.
+                      </td>
+                    </tr>
+                  ) : (
+                    data.rows.map((r) => (
+                      <tr key={r.id} className="hover:bg-slate-50/70">
+                        <td className="px-3 py-2.5 text-center tabular-nums text-content-muted">
+                          {r.srNo}
+                        </td>
+                        <td className="px-3 py-2.5 font-semibold text-content-primary">
+                          {r.customerName}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono font-semibold text-content-primary">
+                          {r.leadId}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="font-medium text-content-primary">
+                            {r.assignedEmployee}
+                          </div>
+                          <div className="text-[10px] text-content-muted">
+                            {formatRole(r.assignedEmployeeRole)}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 font-mono text-content-muted">
+                          {r.mobile || '**********'}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono text-content-muted">
+                          {r.email || '****'}
+                        </td>
+                        <td className="px-3 py-2.5 text-content-secondary">
+                          {r.leadSource || 'Direct'}
+                        </td>
+                        {activeType === 'NEW' ? (
+                          <td className="px-3 py-2.5 whitespace-nowrap tabular-nums text-content-primary">
+                            {formatIstDateTime(r.createdAt)}
+                          </td>
+                        ) : (
+                          <>
+                            <td className="px-3 py-2.5">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-brand-primary border border-blue-200">
+                                {r.stageLabel}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2.5 text-content-secondary">
+                              {r.previousOutcomeLabel}
+                            </td>
+                            <td className="px-3 py-2.5 whitespace-nowrap tabular-nums text-content-primary">
+                              {formatIstDateLabel(r.scheduledDate)}
+                            </td>
+                            <td className="px-3 py-2.5 whitespace-nowrap tabular-nums font-semibold text-content-primary">
+                              {r.scheduledTime || '—'}
+                            </td>
+                            {activeType === 'PENDING' && (
+                              <td className="px-3 py-2.5 whitespace-nowrap">
+                                {r.overdueDurationLabel ? (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 tabular-nums">
+                                    {r.overdueDurationLabel}
+                                  </span>
+                                ) : (
+                                  <span className="text-content-muted">—</span>
+                                )}
+                              </td>
+                            )}
+                          </>
+                        )}
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination Footer */}
+            {data && (
+              <div className="px-4 py-3 border-t border-edge bg-slate-50/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 text-content-muted">
+                  <span>
+                    Showing{' '}
+                    <span className="font-semibold text-content-primary tabular-nums">
+                      {data.rows.length ? (data.page - 1) * data.limit + 1 : 0}
+                    </span>
+                    –
+                    <span className="font-semibold text-content-primary tabular-nums">
+                      {(data.page - 1) * data.limit + data.rows.length}
+                    </span>{' '}
+                    of{' '}
+                    <span className="font-semibold text-content-primary tabular-nums">
+                      {data.total.toLocaleString('en-IN')}
+                    </span>
+                  </span>
+                  <select
+                    aria-label="Rows per page"
+                    value={limit}
+                    onChange={(e) => updateParams({ limit: e.target.value, page: '1' })}
+                    className="px-2 py-1 border border-edge rounded bg-white text-xs text-content-primary"
+                  >
+                    <option value="10">10 / page</option>
+                    <option value="25">25 / page</option>
+                    <option value="50">50 / page</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={data.page <= 1}
+                    onClick={() => updateParams({ page: String(Math.max(1, data.page - 1)) })}
+                  >
+                    Previous
+                  </Button>
+                  <span className="px-2 text-content-secondary tabular-nums font-medium">
+                    Page {data.page} of {data.totalPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={data.page >= data.totalPages}
+                    onClick={() =>
+                      updateParams({ page: String(Math.min(data.totalPages, data.page + 1)) })
+                    }
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </Card>
+    </div>
+  );
+};

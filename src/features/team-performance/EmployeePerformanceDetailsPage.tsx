@@ -32,6 +32,7 @@ import { FollowUpActivitySection } from './components/FollowUpActivitySection.js
 import { StageBreakdownSection } from './components/StageBreakdownSection.js';
 import { EmployeeLeadDrilldownSection } from './components/EmployeeLeadDrilldownSection.js';
 import { EmployeeHistoryTimelineSection } from './components/EmployeeHistoryTimelineSection.js';
+import { subscribeToFollowUpSyncEvents } from '../sales-dashboard/hooks/useLeadQualificationOverview.js';
 
 export interface EmployeePerformanceDetailsPageProps {
   isSelfView?: boolean;
@@ -255,6 +256,14 @@ export const EmployeePerformanceDetailsPage: React.FC<
   useEffect(() => {
     void fetchHistory();
   }, [fetchHistory]);
+
+  useEffect(() => {
+    return subscribeToFollowUpSyncEvents(() => {
+      void fetchDetails();
+      void fetchDrilldown();
+      void fetchHistory();
+    });
+  }, [fetchDetails, fetchDrilldown, fetchHistory]);
 
   const openSubordinateDetails = (subId: string) => {
     const next = new URLSearchParams();

@@ -125,13 +125,13 @@ test("Phase 1 UI: SalesFollowUpManager renders 3 stage-wise summary cards, 12 cl
 
   for (const requiredText of [
     "Pending Leads",
-    "Today's Leads",
+    'title: "Today\'s Follow-ups"',
     "Future Leads",
     "Pending Follow-ups",
     "Today's Follow-ups",
     "Future Follow-ups",
     "Scheduled date/time has passed without completion.",
-    "Follow-ups scheduled for today awaiting action.",
+    "Follow-ups scheduled for today and awaiting completion.",
     "Upcoming follow-ups scheduled for future dates.",
     "No Pending Follow-ups for Today",
     "Follow-ups scheduled for today will appear here automatically.",
@@ -168,6 +168,10 @@ test("Phase 1 UI: SalesFollowUpManager renders 3 stage-wise summary cards, 12 cl
     );
   }
 
+  assert.ok(
+    !mgrComp.includes('title: "Today\'s Leads"'),
+    "SalesFollowUpManager must not use obsolete Today's Leads section title",
+  );
   const pPos = mgrComp.indexOf("key: 'PENDING'");
   const tPos = mgrComp.indexOf("key: 'TODAY'");
   const fPos = mgrComp.indexOf("key: 'FUTURE'");

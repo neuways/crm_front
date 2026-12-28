@@ -31,6 +31,7 @@ import type {
   TeamPerformanceListResponse,
 } from '../../types/team-performance.types.js';
 import { PerformancePeriodBar } from './components/PerformancePeriodBar.js';
+import { subscribeToFollowUpSyncEvents } from '../sales-dashboard/hooks/useLeadQualificationOverview.js';
 
 function toTeamMemberPerformance(row: TeamPerformanceEmployeeRow): TeamMemberPerformance {
   return {
@@ -163,6 +164,12 @@ export const TeamPerformancePage: React.FC = () => {
 
   useEffect(() => {
     void fetchList();
+  }, [fetchList]);
+
+  useEffect(() => {
+    return subscribeToFollowUpSyncEvents(() => {
+      void fetchList();
+    });
   }, [fetchList]);
 
   const handleSort = (column: keyof TeamPerformanceEmployeeRow) => {

@@ -35,6 +35,7 @@ import {
   subscribeToFollowUpSyncEvents,
   useLeadQualificationOverview,
 } from "../sales-dashboard/hooks/useLeadQualificationOverview.js";
+import { useIstMidnightRefresh } from "../../hooks/useIstMidnightRefresh.js";
 import { NewLeadTable } from "../sales-dashboard/components/NewLeadTable.js";
 import { WorkloadRecordsDrilldown } from "./components/WorkloadRecordsDrilldown.js";
 import { NewEnquiryModal } from "../sales-dashboard/components/NewEnquiryModal.js";
@@ -535,6 +536,15 @@ export const ManagerDashboardPage: React.FC = () => {
       setWorkloadRefreshToken((prev) => prev + 1);
     });
   }, [fetchManagerData, fetchManagerNewLeads]);
+
+  useIstMidnightRefresh(
+    () => {
+      void fetchManagerData({ silent: true });
+      void fetchManagerNewLeads({ silent: true });
+      setWorkloadRefreshToken((prev) => prev + 1);
+    },
+    { nextTransitionAt: followUpSchedule.nextTransitionAt },
+  );
 
   const handleRefreshAll = useCallback(() => {
     void fetchManagerData();

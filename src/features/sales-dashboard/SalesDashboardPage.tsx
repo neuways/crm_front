@@ -14,11 +14,12 @@ import { NewLeadTable } from "./components/NewLeadTable.js";
 import { SalesFollowUpManager } from "./components/SalesFollowUpManager.js";
 import { LeadQualificationMatrix } from "./components/LeadQualificationMatrix.js";
 import { useLeadQualificationOverview } from "./hooks/useLeadQualificationOverview.js";
+import { useIstMidnightRefresh } from "../../hooks/useIstMidnightRefresh.js";
 import { NewEnquiryModal } from "./components/NewEnquiryModal.js";
 import { QuickCallLogModal } from "./components/QuickCallLogModal.js";
 import { useSalesDashboard } from "./hooks/useSalesDashboard.js";
 import { NewLeadItem } from "./types/dashboard.types.js";
-import { isWithinPeriod, matchesDatePeriod, matchesGlobalFilter } from "./utils/dashboardFilters.js";
+import { matchesDatePeriod, matchesGlobalFilter } from "./utils/dashboardFilters.js";
 
 interface OutletContextType {
   currentUser: UserProfile;
@@ -49,6 +50,7 @@ export const SalesDashboardPage: React.FC = () => {
     includeFollowUpSchedule: true,
     scheduleCountsOnly: true,
     includeQualification: false,
+    newLeadsOnly: true,
     classificationMode: "activity",
   });
 
@@ -64,13 +66,15 @@ export const SalesDashboardPage: React.FC = () => {
     void refreshQualification();
   };
 
+  useIstMidnightRefresh(() => {
+    refreshSalesDashboardLeads();
+    void refreshQualification();
+  }, { enabled: !isDemoMode, nextTransitionAt: followUpSchedule.nextTransitionAt });
+
   // 1. Filter leads by the selected date range period (Today, This Week, This Month)
+  // Do NOT match on updatedAt: logging a follow-up updates updatedAt and must never keep a processed lead in New Leads.
   const periodFilteredLeads = React.useMemo(() => {
-    return newLeads.filter(
-      (lead) =>
-        matchesDatePeriod(lead, selectedPeriod) ||
-        isWithinPeriod(lead.updatedAt, selectedPeriod)
-    );
+    return newLeads.filter((lead) => matchesDatePeriod(lead, selectedPeriod));
   }, [newLeads, selectedPeriod]);
 
   // 2. Filter leads by Global Filter text across supported lead fields

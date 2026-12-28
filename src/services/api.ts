@@ -123,6 +123,10 @@ interface AuthSyncMessage {
   refreshedAt?: number;
   cooldownKey?: string;
   cooldownUntilMs?: number;
+  sentAt?: number;
+  eventSeq?: number;
+  eventId?: string;
+  sessionId?: string | null;
   senderId?: string;
 }
 
@@ -213,6 +217,17 @@ class ApiClient {
   private lastRefreshedFromBroadcastAt = 0;
   private lastRefreshEpoch = -1;
   private lastResumeCheckAt = 0;
+  private lastLoginAt = 0;
+  private lastLogoutAt = 0;
+  private lastLifecycleAt = 0;
+  private lastLifecycleSeq = 0;
+  private lastLifecycleType: "LOGIN" | "LOGOUT" | null = null;
+  private localEventSeq = 0;
+  private eventIdCounter = 0;
+  private activeSessionId: string | null = null;
+  private lastLoggedOutSessionId: string | null = null;
+  private seenAuthEventIds = new Set<string>();
+  private needsSessionRevalidation = false;
   private authChannel: BroadcastChannel | null = null;
   private readonly tabId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -233,8 +248,38 @@ class ApiClient {
         if (!msg || msg.senderId === this.tabId) return;
 
         if (msg.type === "TOKEN_REFRESHED") {
+          if (this.rememberEventId(msg.eventId)) return;
           const incomingExp = msg.token ? decodeJwtExpMs(msg.token) : null;
           if (incomingExp !== null && incomingExp <= Date.now()) {
+            return;
+          }
+          const refreshAt =
+            typeof msg.refreshedAt === "number" ? msg.refreshedAt : undefined;
+          if (
+            this.lastLogoutAt > 0 &&
+            (refreshAt === undefined || refreshAt <= this.lastLogoutAt)
+          ) {
+            return;
+          }
+          if (
+            this.lastLoginAt > 0 &&
+            typeof refreshAt === "number" &&
+            refreshAt < this.lastLoginAt
+          ) {
+            return;
+          }
+          if (
+            msg.sessionId &&
+            this.lastLoggedOutSessionId &&
+            msg.sessionId === this.lastLoggedOutSessionId
+          ) {
+            return;
+          }
+          if (
+            msg.sessionId &&
+            this.activeSessionId &&
+            msg.sessionId !== this.activeSessionId
+          ) {
             return;
           }
           if (
@@ -249,7 +294,10 @@ class ApiClient {
           if (msg.user) {
             this.inMemoryUser = msg.user;
           }
-          this.lastRefreshedFromBroadcastAt = msg.refreshedAt || Date.now();
+          if (msg.sessionId && !this.activeSessionId) {
+            this.activeSessionId = msg.sessionId;
+          }
+          this.lastRefreshedFromBroadcastAt = refreshAt || Date.now();
           this.lastRefreshTimestamp = this.lastRefreshedFromBroadcastAt;
           this.lastRefreshEpoch = this.authEpoch;
           this.inflightGets.clear();
@@ -258,6 +306,41 @@ class ApiClient {
             msg.user ?? undefined,
           );
         } else if (msg.type === "LOGIN") {
+          if (this.rememberEventId(msg.eventId)) return;
+          if (
+            this.activeSessionId &&
+            msg.sessionId &&
+            msg.sessionId === this.activeSessionId &&
+            this.inMemoryToken === (msg.token ?? null)
+          ) {
+            return;
+          }
+          const eventAt =
+            typeof msg.sentAt === "number"
+              ? msg.sentAt
+              : typeof msg.refreshedAt === "number"
+                ? msg.refreshedAt
+                : undefined;
+          const order = this.compareLifecycleOrder(eventAt, msg.eventSeq);
+          if (order !== "newer") {
+            if (order === "ambiguous") {
+              this.needsSessionRevalidation = true;
+            }
+            return;
+          }
+          const acceptedAt = eventAt ?? Date.now();
+          this.lastLifecycleAt = acceptedAt;
+          this.lastLifecycleSeq =
+            typeof msg.eventSeq === "number"
+              ? Math.max(this.lastLifecycleSeq, msg.eventSeq)
+              : this.lastLifecycleSeq;
+          this.localEventSeq = Math.max(this.localEventSeq, this.lastLifecycleSeq);
+          this.lastLifecycleType = "LOGIN";
+          this.lastLoginAt = acceptedAt;
+          this.lastLogoutAt = 0;
+          this.activeSessionId = msg.sessionId ?? null;
+          this.lastLoggedOutSessionId = null;
+          this.needsSessionRevalidation = false;
           this.authEpoch += 1;
           this.inMemoryToken = msg.token ?? null;
           this.tokenGeneration += 1;
@@ -272,6 +355,44 @@ class ApiClient {
           this.shortCache.clear();
           this.onRemoteLoginHandler?.(this.inMemoryToken, msg.user);
         } else if (msg.type === "LOGOUT") {
+          if (this.rememberEventId(msg.eventId)) return;
+          if (
+            this.lastLifecycleType === "LOGOUT" &&
+            !this.inMemoryToken &&
+            !this.inMemoryUser &&
+            (!msg.sessionId || msg.sessionId === this.lastLoggedOutSessionId)
+          ) {
+            return;
+          }
+          if (
+            msg.sessionId &&
+            this.activeSessionId &&
+            msg.sessionId !== this.activeSessionId
+          ) {
+            return;
+          }
+          const eventAt =
+            typeof msg.sentAt === "number" ? msg.sentAt : undefined;
+          const order = this.compareLifecycleOrder(eventAt, msg.eventSeq);
+          if (order !== "newer") {
+            if (order === "ambiguous") {
+              this.needsSessionRevalidation = true;
+            }
+            return;
+          }
+          const acceptedAt = eventAt ?? Date.now();
+          this.lastLifecycleAt = acceptedAt;
+          this.lastLifecycleSeq =
+            typeof msg.eventSeq === "number"
+              ? Math.max(this.lastLifecycleSeq, msg.eventSeq)
+              : this.lastLifecycleSeq;
+          this.localEventSeq = Math.max(this.localEventSeq, this.lastLifecycleSeq);
+          this.lastLifecycleType = "LOGOUT";
+          this.lastLogoutAt = acceptedAt;
+          this.lastLoggedOutSessionId =
+            msg.sessionId ?? this.activeSessionId ?? null;
+          this.activeSessionId = null;
+          this.needsSessionRevalidation = false;
           this.authEpoch += 1;
           this.inMemoryToken = null;
           this.tokenGeneration += 1;
@@ -287,15 +408,52 @@ class ApiClient {
           this.onRemoteLogoutHandler?.();
         } else if (
           msg.type === "RATE_LIMIT_COOLDOWN" &&
-          msg.cooldownKey &&
+          typeof msg.cooldownKey === "string" &&
+          msg.cooldownKey.startsWith("/") &&
           typeof msg.cooldownUntilMs === "number"
         ) {
+          if (
+            msg.sessionId &&
+            this.activeSessionId &&
+            msg.sessionId !== this.activeSessionId
+          ) {
+            return;
+          }
+          if (
+            msg.sessionId &&
+            this.lastLoggedOutSessionId &&
+            msg.sessionId === this.lastLoggedOutSessionId
+          ) {
+            return;
+          }
+          if (
+            this.lastLogoutAt > 0 &&
+            typeof msg.sentAt === "number" &&
+            msg.sentAt <= this.lastLogoutAt
+          ) {
+            return;
+          }
+          if (
+            this.lastLoginAt > 0 &&
+            typeof msg.sentAt === "number" &&
+            msg.sentAt < this.lastLoginAt
+          ) {
+            return;
+          }
           const nowMs = Date.now();
           const maxAllowedUntilMs = nowMs + 3600 * 1000;
           if (msg.cooldownUntilMs > nowMs) {
             const boundedUntilMs = Math.min(msg.cooldownUntilMs, maxAllowedUntilMs);
             const existingUntil = this.rateLimitCooldownUntil.get(msg.cooldownKey) || 0;
             if (boundedUntilMs > existingUntil) {
+              if (msg.cooldownKey === "/auth/me" || msg.cooldownKey === "/auth/refresh") {
+                this.logSessionEvent("rate_limit_broadcast", {
+                  path: msg.cooldownKey,
+                  status: 429,
+                  retryAfterSeconds: Math.max(1, Math.ceil((boundedUntilMs - nowMs) / 1000)),
+                  source: "broadcast",
+                });
+              }
               this.rateLimitCooldownUntil.set(msg.cooldownKey, boundedUntilMs);
             }
           }
@@ -315,7 +473,104 @@ class ApiClient {
     }
   }
 
+  private logSessionEvent(
+    event: string,
+    detail: {
+      path?: string;
+      status?: number;
+      retryAfterSeconds?: number;
+      source?: "local" | "network" | "broadcast";
+      trigger?: string;
+    },
+  ): void {
+    const safePayload = {
+      event,
+      ...(detail.path ? { path: this.normalizeCooldownKey(detail.path) } : {}),
+      ...(detail.status !== undefined ? { status: detail.status } : {}),
+      ...(detail.retryAfterSeconds !== undefined
+        ? { retryAfterSeconds: detail.retryAfterSeconds }
+        : {}),
+      ...(detail.source ? { source: detail.source } : {}),
+      ...(detail.trigger ? { trigger: detail.trigger } : {}),
+      ts: new Date().toISOString(),
+    };
+    if (
+      event === "rate_limit_network" ||
+      event === "rate_limit_local" ||
+      event === "rate_limit_broadcast" ||
+      event === "refresh_conflict" ||
+      event === "network_error"
+    ) {
+      console.warn("[CRM session]", safePayload);
+    } else {
+      console.info("[CRM session]", safePayload);
+    }
+  }
+
+  private createEventId(): string {
+    return `${this.tabId}-${++this.eventIdCounter}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  private createSessionId(): string {
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  }
+
+  private rememberEventId(eventId?: string): boolean {
+    if (!eventId || typeof eventId !== "string") return false;
+    if (this.seenAuthEventIds.has(eventId)) return true;
+    this.seenAuthEventIds.add(eventId);
+    if (this.seenAuthEventIds.size > 200) {
+      const oldest = this.seenAuthEventIds.values().next().value;
+      if (oldest) this.seenAuthEventIds.delete(oldest);
+    }
+    return false;
+  }
+
+  private nextEventStamp(): { sentAt: number; eventSeq: number; eventId: string } {
+    const sentAt = Math.max(Date.now(), this.lastLifecycleAt);
+    this.localEventSeq = Math.max(this.localEventSeq, this.lastLifecycleSeq) + 1;
+    return {
+      sentAt,
+      eventSeq: this.localEventSeq,
+      eventId: this.createEventId(),
+    };
+  }
+
+  private compareLifecycleOrder(
+    incomingAt: number | undefined,
+    incomingSeq: number | undefined,
+  ): "newer" | "older" | "ambiguous" {
+    if (this.lastLifecycleAt === 0 && this.lastLifecycleSeq === 0) {
+      return "newer";
+    }
+    if (typeof incomingAt !== "number" || !Number.isFinite(incomingAt)) {
+      return "ambiguous";
+    }
+    if (incomingAt < this.lastLifecycleAt) {
+      return "older";
+    }
+    if (incomingAt > this.lastLifecycleAt) {
+      return "newer";
+    }
+    if (typeof incomingSeq === "number" && Number.isFinite(incomingSeq)) {
+      if (incomingSeq > this.lastLifecycleSeq) return "newer";
+      if (incomingSeq < this.lastLifecycleSeq) return "older";
+    }
+    return "ambiguous";
+  }
+
   broadcastLogin(token: string | null, user: UserProfile): void {
+    const { sentAt, eventSeq, eventId } = this.nextEventStamp();
+    const sessionId = this.createSessionId();
+    this.rememberEventId(eventId);
+    this.lastLifecycleAt = sentAt;
+    this.lastLifecycleSeq = eventSeq;
+    this.lastLifecycleType = "LOGIN";
+    this.lastLoginAt = sentAt;
+    this.lastLogoutAt = 0;
+    this.activeSessionId = sessionId;
+    this.lastLoggedOutSessionId = null;
+    this.needsSessionRevalidation = false;
     this.authEpoch += 1;
     this.inMemoryToken = token;
     this.tokenGeneration += 1;
@@ -328,10 +583,29 @@ class ApiClient {
     this.clearSessionAuthCooldowns();
     this.inflightGets.clear();
     this.shortCache.clear();
-    this.postAuthSync({ type: "LOGIN", token, user, refreshedAt: Date.now() });
+    this.postAuthSync({
+      type: "LOGIN",
+      token,
+      user,
+      refreshedAt: sentAt,
+      sentAt,
+      eventSeq,
+      eventId,
+      sessionId,
+    });
   }
 
   broadcastLogout(): void {
+    const { sentAt, eventSeq, eventId } = this.nextEventStamp();
+    const sessionId = this.activeSessionId;
+    this.rememberEventId(eventId);
+    this.lastLifecycleAt = sentAt;
+    this.lastLifecycleSeq = eventSeq;
+    this.lastLifecycleType = "LOGOUT";
+    this.lastLogoutAt = sentAt;
+    this.lastLoggedOutSessionId = sessionId;
+    this.activeSessionId = null;
+    this.needsSessionRevalidation = false;
     this.authEpoch += 1;
     this.inMemoryToken = null;
     this.tokenGeneration += 1;
@@ -344,7 +618,13 @@ class ApiClient {
     this.clearSessionAuthCooldowns();
     this.inflightGets.clear();
     this.shortCache.clear();
-    this.postAuthSync({ type: "LOGOUT" });
+    this.postAuthSync({
+      type: "LOGOUT",
+      sentAt,
+      eventSeq,
+      eventId,
+      sessionId,
+    });
   }
 
   clearSessionAuthCooldowns(): void {
@@ -400,12 +680,23 @@ class ApiClient {
             DEFAULT_RATE_LIMIT_COOLDOWN_SEC * Math.pow(2, Math.min(3, prevHits)),
           );
     this.rateLimitHitCounts.set(key, prevHits + 1);
-    const untilMs = Date.now() + waitSec * 1000;
+    const nowMs = Date.now();
+    const untilMs = nowMs + waitSec * 1000;
+    if (key === "/auth/me" || key === "/auth/refresh") {
+      this.logSessionEvent("rate_limit_network", {
+        path: key,
+        status: 429,
+        retryAfterSeconds: waitSec,
+        source: "network",
+      });
+    }
     this.rateLimitCooldownUntil.set(key, untilMs);
     this.postAuthSync({
       type: "RATE_LIMIT_COOLDOWN",
       cooldownKey: key,
       cooldownUntilMs: untilMs,
+      sentAt: nowMs,
+      sessionId: this.activeSessionId,
     });
     return waitSec;
   }
@@ -422,6 +713,7 @@ class ApiClient {
     this.tokenGeneration += 1;
     if (!token) {
       this.inMemoryUser = null;
+      this.activeSessionId = null;
     }
     if (tokenChanged) {
       this.lastRefreshTimestamp = 0;
@@ -571,6 +863,12 @@ class ApiClient {
 
         const refreshCooldownSec = this.getRateLimitCooldownSeconds("/auth/refresh");
         if (refreshCooldownSec > 0) {
+          this.logSessionEvent("rate_limit_local", {
+            path: "/auth/refresh",
+            status: 429,
+            retryAfterSeconds: refreshCooldownSec,
+            source: "local",
+          });
           return {
             status: "transient_error",
             statusCode: 429,
@@ -618,6 +916,11 @@ class ApiClient {
 
           if (!response.ok) {
             if (response.status === 401) {
+              this.logSessionEvent("refresh_unauthorized", {
+                path: "/auth/refresh",
+                status: 401,
+                source: "network",
+              });
               return { status: "unauthorized" };
             }
 
@@ -637,6 +940,11 @@ class ApiClient {
             }
 
             if (response.status === 409) {
+              this.logSessionEvent("refresh_conflict", {
+                path: "/auth/refresh",
+                status: 409,
+                source: "network",
+              });
               return {
                 status: "transient_error",
                 statusCode: 409,
@@ -709,6 +1017,8 @@ class ApiClient {
             token: this.inMemoryToken,
             user: nextUser ?? null,
             refreshedAt: now,
+            eventId: this.createEventId(),
+            sessionId: this.activeSessionId,
           });
           this.dispatchWindowEvent("nueways:network-online", {
             endpoint: "/auth/refresh",
@@ -739,6 +1049,11 @@ class ApiClient {
             };
           }
           const timedOut = bounded.didTimeout() || isAbortError(err);
+          this.logSessionEvent("network_error", {
+            path: "/auth/refresh",
+            status: timedOut ? 408 : 0,
+            source: "network",
+          });
           this.dispatchWindowEvent("nueways:network-offline", {
             statusCode: timedOut ? 408 : 0,
             error: err,
@@ -913,8 +1228,17 @@ class ApiClient {
       signal?: AbortSignal;
     },
   ): Promise<ApiResponse<T>> {
+    const cooldownKey = this.normalizeCooldownKey(endpoint);
     const activeCooldownSec = this.getRateLimitCooldownSeconds(endpoint);
     if (activeCooldownSec > 0) {
+      if (cooldownKey === "/auth/me" || cooldownKey === "/auth/refresh") {
+        this.logSessionEvent("rate_limit_local", {
+          path: cooldownKey,
+          status: 429,
+          retryAfterSeconds: activeCooldownSec,
+          source: "local",
+        });
+      }
       return this.buildErrorResponse<T>(
         429,
         { error: "TooManyRequests", message: RATE_LIMIT_FRIENDLY_MESSAGE },
@@ -1136,6 +1460,12 @@ class ApiClient {
 
     if (this.refreshPromise && this.refreshPromiseEpoch === this.authEpoch) {
       return this.refreshPromise;
+    }
+
+    const mustRevalidate = this.needsSessionRevalidation;
+    if (mustRevalidate) {
+      this.needsSessionRevalidation = false;
+      return this.refreshSessionSingleFlight(token);
     }
 
     const expMs = decodeJwtExpMs(token);
