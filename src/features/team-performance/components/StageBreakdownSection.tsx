@@ -30,7 +30,6 @@ export const StageBreakdownSection: React.FC<StageBreakdownSectionProps> = ({
     { label: 'Negotiation', count: stages.currentStages.negotiation, metricType: 'STAGE_NEGOTIATION', category: 'Pipeline' },
     { label: 'Deal Done', count: stages.currentStages.dealDone, metricType: 'STAGE_DEAL_DONE', category: 'Won' },
     { label: 'Deal Lost', count: stages.currentStages.dealLost, metricType: 'STAGE_DEAL_LOST', category: 'Closed' },
-    { label: 'Not Interested', count: stages.currentStages.notInterested, metricType: 'STAGE_NOT_INTERESTED', category: 'Closed' },
     { label: 'Junk', count: stages.currentStages.junk, metricType: 'STAGE_JUNK', category: 'Closed' },
     { label: 'Rejected', count: stages.currentStages.rejected, metricType: 'STAGE_REJECTED', category: 'Closed' },
     { label: 'Booked Outside', count: stages.currentStages.bookedOutside, metricType: 'STAGE_BOOKED_OUTER_SIDE', category: 'Closed' },
@@ -93,21 +92,27 @@ export const StageBreakdownSection: React.FC<StageBreakdownSectionProps> = ({
                   <td className="py-2.5 px-4">
                     <span
                       className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                        row.category === 'Won'
+                        row.metricType === 'STAGE_REJECTED'
+                          ? 'bg-red-50 text-red-700 border-red-200'
+                          : row.category === 'Won'
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                           : row.category === 'Closed'
                           ? 'bg-slate-100 text-slate-700 border-slate-200'
                           : 'bg-blue-50 text-brand-primary border-blue-200'
                       }`}
                     >
-                      {row.category}
+                      {row.metricType === 'STAGE_REJECTED' ? 'Rejected' : row.category}
                     </span>
                   </td>
                   <td className="py-2.5 px-4 text-right">
                     <button
                       type="button"
                       onClick={() => onDrilldown(row.metricType, `Stage: ${row.label}`)}
-                      className="min-w-[2.25rem] px-2 py-0.5 rounded font-bold text-brand-primary bg-blue-50 border border-blue-100 hover:bg-blue-100 cursor-pointer"
+                      className={`min-w-[2.25rem] px-2 py-0.5 rounded font-bold border cursor-pointer ${
+                        row.metricType === 'STAGE_REJECTED'
+                          ? 'text-red-700 bg-red-50 border-red-200 hover:bg-red-100'
+                          : 'text-brand-primary bg-blue-50 border-blue-100 hover:bg-blue-100'
+                      }`}
                     >
                       {row.count}
                     </button>
@@ -144,13 +149,23 @@ export const StageBreakdownSection: React.FC<StageBreakdownSectionProps> = ({
               className={`min-h-[60px] p-2.5 rounded-xl border text-left cursor-pointer ${
                 selected
                   ? 'ring-2 ring-brand-primary border-brand-primary bg-brand-primary/5'
+                  : row.metricType === 'STAGE_REJECTED'
+                  ? 'border-red-200 bg-red-50/60'
                   : 'border-edge bg-surface-card'
               }`}
             >
-              <span className="block text-[11px] font-semibold text-content-secondary leading-snug">
+              <span
+                className={`block text-[11px] font-semibold leading-snug ${
+                  row.metricType === 'STAGE_REJECTED' ? 'text-red-700' : 'text-content-secondary'
+                }`}
+              >
                 {row.label}
               </span>
-              <span className="block text-base font-extrabold text-content-primary mt-1">
+              <span
+                className={`block text-base font-extrabold mt-1 ${
+                  row.metricType === 'STAGE_REJECTED' ? 'text-red-700' : 'text-content-primary'
+                }`}
+              >
                 {row.count}
               </span>
             </button>

@@ -1,15 +1,54 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ShieldCheck } from 'lucide-react';
 import { Card } from '../../components/ui/Card.js';
 import { Button } from '../../components/ui/Button.js';
 import { LoadingState } from '../../components/ui/LoadingState.js';
 import { ErrorState } from '../../components/ui/ErrorState.js';
+import { subscribeToFollowUpSyncEvents } from '../sales-dashboard/hooks/useLeadQualificationOverview.js';
 import {
   marketingManagerService,
   MmDatePreset,
   MmStageDrilldownResponse,
 } from '../../services/marketing-manager.service.js';
+
+const MM_STAGE_LABELS: Record<string, string> = {
+  NEW_LEAD: 'New Lead',
+  NEW_NO_INTERACTION: 'New Lead',
+  FOLLOW_UP: 'Follow-up',
+  NO_ANSWER: 'No Answer',
+  SWITCHED_OFF: 'Switched Off',
+  CALL_BACK_REQUESTED: 'Call Back Requested',
+  CONNECTED: 'Connected & Discussed',
+  DETAILS_SHARED: 'Details Shared',
+  MEETING_PLAN: 'Meeting Scheduled',
+  MEETING_SCHEDULED: 'Meeting Scheduled',
+  MEETING_DONE: 'Meeting Done',
+  SITE_VISIT_PLAN: 'Site Visit Planned',
+  SITE_VISIT_PLANNED: 'Site Visit Planned',
+  SITE_VISIT_COMPLETED: 'Site Visit Done',
+  NEGOTIATION: 'Negotiation',
+  DEAL_DONE: 'Deal Done',
+  DEAL_LOST: 'Deal Lost',
+  NOT_INTERESTED: 'Rejected',
+  REJECTED: 'Rejected',
+  JUNK: 'Junk',
+  BOOKED_OUTER_SIDE: 'Booked Outside',
+  DNC: 'Do Not Contact',
+};
+
+const formatStageLabel = (stage: string): string => {
+  const key = String(stage || '').trim().toUpperCase().replace(/\s+/g, '_');
+  return MM_STAGE_LABELS[key] || String(stage || '').replace(/_/g, ' ') || '—';
+};
+
+const getStageBadgeClasses = (stage: string): string => {
+  const key = String(stage || '').trim().toUpperCase().replace(/\s+/g, '_');
+  if (key === 'REJECTED' || key === 'NOT_INTERESTED') {
+    return 'bg-red-50 text-red-700 border border-red-200';
+  }
+  return 'bg-blue-50 text-brand-primary border border-blue-200';
+};
 
 const formatIst = (iso: string | null) => {
   if (!iso) return '—';
@@ -44,8 +83,10 @@ export const MarketingManagerStageDetailsPage: React.FC = () => {
   const [data, setData] = useState<MmStageDrilldownResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const reqIdRef = useRef(0);
 
   const loadData = useCallback(async () => {
+    const reqId = ++reqIdRef.current;
     if (!employeeId || !metric) {
       setError('Missing employee or metric selection.');
       setIsLoading(false);
@@ -67,6 +108,7 @@ export const MarketingManagerStageDetailsPage: React.FC = () => {
         page,
         limit,
       });
+      if (reqId !== reqIdRef.current) return;
       if (!res.success || !res.data) {
         setData(null);
         setError(res.message || 'Failed to load stage details.');
@@ -74,15 +116,22 @@ export const MarketingManagerStageDetailsPage: React.FC = () => {
       }
       setData(res.data);
     } catch (err: unknown) {
+      if (reqId !== reqIdRef.current) return;
       setData(null);
       setError(err instanceof Error ? err.message : 'Unable to fetch records.');
     } finally {
-      setIsLoading(false);
+      if (reqId === reqIdRef.current) setIsLoading(false);
     }
   }, [employeeId, metric, period, startDate, endDate, managerId, teamLeaderId, salesAgentId, search, page, limit]);
 
   useEffect(() => {
     void loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    return subscribeToFollowUpSyncEvents(() => {
+      void loadData();
+    });
   }, [loadData]);
 
   return (
@@ -107,6 +156,11 @@ export const MarketingManagerStageDetailsPage: React.FC = () => {
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
             Read-only confidential view. Customer mobile numbers and email addresses are masked at the server.
           </p>
+          {data?.isOutcomeDrilldown && (
+            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1 mt-1.5 inline-block">
+              Historical interaction logs recorded in the selected period. Current Stage reflects each lead&apos;s live operational state.
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-2 text-xs">
@@ -172,7 +226,15 @@ export const MarketingManagerStageDetailsPage: React.FC = () => {
                       <td className="px-3 py-2.5 font-medium text-content-primary">{r.customerName}</td>
                       <td className="px-3 py-2.5 font-mono text-content-muted">**********</td>
                       <td className="px-3 py-2.5 font-mono text-content-muted">****</td>
-                      <td className="px-3 py-2.5">{r.currentStage}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold ${getStageBadgeClasses(
+                            r.currentStage
+                          )}`}
+                        >
+                          {formatStageLabel(r.currentStage)}
+                        </span>
+                      </td>
                       <td className="px-3 py-2.5">{r.leadStatus}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap">{formatIst(r.assignedDate)}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap">{r.followUpDateTime || '—'}</td>

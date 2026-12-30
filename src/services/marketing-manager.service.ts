@@ -23,6 +23,29 @@ export const MM_OUTCOME_COLUMNS = [
   { key: 'BOOKED_OUTER_SIDE', label: 'Booked in Outer Side', tone: 'text-fuchsia-700 bg-fuchsia-50 border-fuchsia-200' },
 ] as const;
 
+export const MM_CURRENT_STAGE_COLUMNS = [
+  { key: 'CURRENT_MEETING_SCHEDULED', field: 'meetingScheduled', label: 'Meeting Scheduled', tone: 'text-violet-700 bg-violet-50 border-violet-200' },
+  { key: 'CURRENT_SITE_VISIT_PLANNED', field: 'siteVisitPlanned', label: 'Site Visit Planned', tone: 'text-purple-700 bg-purple-50 border-purple-200' },
+  { key: 'CURRENT_MEETING_DONE', field: 'meetingDone', label: 'Meeting Done', tone: 'text-cyan-700 bg-cyan-50 border-cyan-200' },
+  { key: 'CURRENT_SITE_VISIT_COMPLETED', field: 'siteVisitCompleted', label: 'Site Visit Done', tone: 'text-teal-700 bg-teal-50 border-teal-200' },
+  { key: 'CURRENT_NEGOTIATION', field: 'negotiation', label: 'Negotiation', tone: 'text-sky-700 bg-sky-50 border-sky-200' },
+  { key: 'CURRENT_CONNECTED', field: 'connected', label: 'Connected', tone: 'text-blue-700 bg-blue-50 border-blue-200' },
+  { key: 'CURRENT_DETAILS_SHARED', field: 'detailsShared', label: 'Details Shared', tone: 'text-indigo-700 bg-indigo-50 border-indigo-200' },
+  { key: 'CURRENT_CALL_BACK_REQUESTED', field: 'callBackRequested', label: 'Call Back', tone: 'text-amber-700 bg-amber-50 border-amber-200' },
+  { key: 'CURRENT_NO_ANSWER', field: 'noAnswer', label: 'No Answer', tone: 'text-slate-700 bg-slate-50 border-slate-200' },
+  { key: 'CURRENT_SWITCHED_OFF', field: 'switchedOff', label: 'Switched Off', tone: 'text-slate-700 bg-slate-50 border-slate-200' },
+  { key: 'CURRENT_DEAL_DONE', field: 'dealDone', label: 'Deal Done', tone: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
+  { key: 'CURRENT_DEAL_LOST', field: 'dealLost', label: 'Deal Lost', tone: 'text-red-700 bg-red-50 border-red-200' },
+  { key: 'CURRENT_REJECTED', field: 'rejected', label: 'Rejected', tone: 'text-red-700 bg-red-50 border-red-200' },
+  { key: 'CURRENT_JUNK', field: 'junk', label: 'Junk', tone: 'text-rose-700 bg-rose-50 border-rose-200' },
+  { key: 'CURRENT_BOOKED_OUTER_SIDE', field: 'bookedOuterSide', label: 'Booked Outside', tone: 'text-fuchsia-700 bg-fuchsia-50 border-fuchsia-200' },
+  { key: 'CURRENT_DNC', field: 'dnc', label: 'DNC', tone: 'text-slate-700 bg-slate-100 border-slate-300' },
+] as const;
+
+export type MmCurrentStageKey = (typeof MM_CURRENT_STAGE_COLUMNS)[number]['key'];
+export type MmCurrentStageField = (typeof MM_CURRENT_STAGE_COLUMNS)[number]['field'];
+export type MmCurrentStageCounts = Record<MmCurrentStageField, number>;
+
 export type MmOutcomeKey = (typeof MM_OUTCOME_COLUMNS)[number]['key'];
 
 export interface MmHierarchyOption {
@@ -49,6 +72,8 @@ export interface MmDashboardSummary {
   todaysFollowUps: number;
   futureFollowUps: number;
   completedFollowUps: number;
+  currentMeetingScheduled: number;
+  currentSiteVisitPlanned: number;
   totalDealDone: number;
   totalRejectedLeads: number;
   totalDealLost: number;
@@ -67,6 +92,7 @@ export interface MmMetricsCounts {
   todaysFollowUps: number;
   futureFollowUps: number;
   completedFollowUps: number;
+  currentStages?: MmCurrentStageCounts;
   outcomes: Record<MmOutcomeKey, number>;
 }
 

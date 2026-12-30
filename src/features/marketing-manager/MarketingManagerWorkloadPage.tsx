@@ -113,6 +113,14 @@ const formatIstDateTime = (iso: string | null | undefined): string => {
   }).format(dt);
 };
 
+const getStageBadgeClasses = (stage: string | null | undefined): string => {
+  const key = String(stage || '').trim().toUpperCase().replace(/\s+/g, '_');
+  if (key === 'REJECTED' || key === 'NOT_INTERESTED') {
+    return 'bg-red-50 text-red-700 border border-red-200';
+  }
+  return 'bg-blue-50 text-brand-primary border border-blue-200';
+};
+
 export const MarketingManagerWorkloadPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -571,9 +579,13 @@ export const MarketingManagerWorkloadPage: React.FC = () => {
                           </td>
                         ) : (
                           <>
-                            <td className="px-3 py-2.5">
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-brand-primary border border-blue-200">
-                                {r.stageLabel}
+                            <td className="px-3 py-2.5 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${getStageBadgeClasses(
+                                  r.currentStage || r.currentStageLabel
+                                )}`}
+                              >
+                                {r.currentStageLabel || r.stageLabel}
                               </span>
                             </td>
                             <td className="px-3 py-2.5 text-content-secondary">

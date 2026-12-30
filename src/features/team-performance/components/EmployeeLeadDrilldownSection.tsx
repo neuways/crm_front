@@ -60,15 +60,66 @@ function buildPageNumbers(
 
 const STAGE_OPTIONS = [
   'ALL',
+  'NEW_LEAD',
   'FOLLOW_UP',
+  'NO_ANSWER',
+  'SWITCHED_OFF',
+  'CALL_BACK_REQUESTED',
+  'CONNECTED',
+  'DETAILS_SHARED',
   'MEETING_PLAN',
+  'MEETING_DONE',
   'SITE_VISIT_PLAN',
+  'SITE_VISIT_COMPLETED',
+  'NEGOTIATION',
   'DEAL_DONE',
   'DEAL_LOST',
   'REJECTED',
   'JUNK',
   'BOOKED_OUTER_SIDE',
+  'DNC',
 ];
+
+const STAGE_LABELS: Record<string, string> = {
+  NEW_LEAD: 'New Lead',
+  NEW_NO_INTERACTION: 'New Lead',
+  FOLLOW_UP: 'Follow-up',
+  NO_ANSWER: 'No Answer',
+  SWITCHED_OFF: 'Switched Off',
+  CALL_BACK_REQUESTED: 'Call Back Requested',
+  CONNECTED: 'Connected & Discussed',
+  DETAILS_SHARED: 'Details Shared',
+  MEETING_PLAN: 'Meeting Scheduled',
+  MEETING_SCHEDULED: 'Meeting Scheduled',
+  MEETING_DONE: 'Meeting Done',
+  SITE_VISIT_PLAN: 'Site Visit Planned',
+  SITE_VISIT_PLANNED: 'Site Visit Planned',
+  SITE_VISIT_COMPLETED: 'Site Visit Done',
+  NEGOTIATION: 'Negotiation',
+  DEAL_DONE: 'Deal Done',
+  DEAL_LOST: 'Deal Lost',
+  NOT_INTERESTED: 'Rejected',
+  REJECTED: 'Rejected',
+  JUNK: 'Junk',
+  BOOKED_OUTER_SIDE: 'Booked Outside',
+  DNC: 'Do Not Contact',
+};
+
+function formatStageLabel(stage: string): string {
+  const normalized = String(stage || '').trim().toUpperCase().replace(/\s+/g, '_');
+  if (STAGE_LABELS[normalized]) {
+    return STAGE_LABELS[normalized];
+  }
+  return String(stage || '').replace(/_/g, ' ');
+}
+
+function getStageBadgeClasses(stage: string): string {
+  const normalized = String(stage || '').trim().toUpperCase().replace(/\s+/g, '_');
+  if (normalized === 'REJECTED' || normalized === 'NOT_INTERESTED') {
+    return 'bg-red-50 text-red-700 border-red-200';
+  }
+  return 'bg-blue-50 text-brand-primary border-blue-200';
+}
 
 export const EmployeeLeadDrilldownSection: React.FC<
   EmployeeLeadDrilldownSectionProps
@@ -149,7 +200,7 @@ export const EmployeeLeadDrilldownSection: React.FC<
             >
               {STAGE_OPTIONS.map((st) => (
                 <option key={st} value={st}>
-                  {st === 'ALL' ? 'All Stages' : st.replace(/_/g, ' ')}
+                  {st === 'ALL' ? 'All Stages' : formatStageLabel(st)}
                 </option>
               ))}
             </select>
@@ -265,8 +316,12 @@ export const EmployeeLeadDrilldownSection: React.FC<
                           : '—'}
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap">
-                        <span className="inline-flex px-2 py-0.5 rounded bg-blue-50 text-brand-primary border border-blue-200 text-[10px] font-bold">
-                          {row.currentStage.replace(/_/g, ' ')}
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded border text-[10px] font-bold ${getStageBadgeClasses(
+                            row.currentStage
+                          )}`}
+                        >
+                          {formatStageLabel(row.currentStage)}
                         </span>
                         {!row.isAccessRestricted && row.dealCompletionAt && (
                           <span
@@ -357,8 +412,12 @@ export const EmployeeLeadDrilldownSection: React.FC<
                         #{row.leadId.slice(-6).toUpperCase()} • {row.projectName || 'No Project'}
                       </div>
                     </div>
-                    <span className="px-2 py-0.5 rounded bg-blue-50 text-brand-primary border border-blue-200 text-[10px] font-bold shrink-0">
-                      {row.currentStage.replace(/_/g, ' ')}
+                    <span
+                      className={`px-2 py-0.5 rounded border text-[10px] font-bold shrink-0 ${getStageBadgeClasses(
+                        row.currentStage
+                      )}`}
+                    >
+                      {formatStageLabel(row.currentStage)}
                     </span>
                   </div>
 

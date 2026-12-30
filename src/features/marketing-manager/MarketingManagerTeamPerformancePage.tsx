@@ -24,6 +24,7 @@ import { useAuth } from "../../context/AuthContext.js";
 import { useSmartNavigation } from "../../context/NavigationHistoryContext.js";
 import {
   marketingManagerService,
+  MM_CURRENT_STAGE_COLUMNS,
   MM_OUTCOME_COLUMNS,
   MmDatePreset,
   MmEmployeeRow,
@@ -748,14 +749,173 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
           onRetry={() => void fetchMatrix()}
         />
       ) : (
-        <Card className="p-0 overflow-hidden">
-          <div
-            ref={scrollContainerRef}
-            className="w-full overflow-x-auto max-h-[68vh] overflow-y-auto"
-          >
-            <table className="min-w-[2200px] w-full border-collapse text-left">
-              <thead className="sticky top-0 z-20 bg-slate-100 border-b border-edge text-[11px] font-bold text-content-primary uppercase tracking-wide">
-                <tr>
+        <div className="space-y-4">
+          {/* Section 1: Authoritative Live Current Operational Stages */}
+          <Card className="p-0 overflow-hidden" data-testid="mm-live-current-stages-card">
+            <div className="px-4 py-3 border-b border-edge bg-blue-50/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+              <div>
+                <h2 className="text-sm font-extrabold text-content-primary">
+                  Live Current Operational Stages (Now)
+                </h2>
+                <p className="text-[11px] text-content-muted">
+                  Unique currently assigned leads in each live stage (excludes closed/cancelled/completed/superseded meetings from Meeting Scheduled).
+                </p>
+              </div>
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 self-start sm:self-center">
+                LIVE STATE
+              </span>
+            </div>
+            <div className="w-full overflow-x-auto">
+              <table className="min-w-[1650px] w-full border-collapse text-left">
+                <thead className="bg-slate-100 border-b border-edge text-[10px] font-bold text-content-primary uppercase tracking-wide">
+                  <tr>
+                    <th className="sticky left-0 z-20 bg-slate-100 px-3 py-2.5 border-r border-edge w-[52px] text-center">
+                      Sr.
+                    </th>
+                    <th className="sticky left-[52px] z-20 bg-slate-100 px-3 py-2.5 border-r border-edge w-[200px] min-w-[200px]">
+                      Employee Name
+                    </th>
+                    <th className="sticky left-[252px] z-20 bg-slate-100 px-3 py-2.5 border-r border-edge w-[115px] min-w-[115px]">
+                      Role
+                    </th>
+                    {MM_CURRENT_STAGE_COLUMNS.map((col) => (
+                      <th
+                        key={col.key}
+                        className={`px-2 py-2.5 border-r border-edge text-center leading-tight ${col.tone}`}
+                        title={`Live Current Stage: Unique leads currently in ${col.label}`}
+                      >
+                        {col.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-edge-subtle bg-surface-card">
+                  {visibleRows.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={3 + MM_CURRENT_STAGE_COLUMNS.length}
+                        className="px-4 py-6 text-center text-xs text-content-muted"
+                      >
+                        No matching sales employees found.
+                      </td>
+                    </tr>
+                  ) : (
+                    visibleRows.map((row) => {
+                      const isTotal = row.rowType === "TEAM_TOTAL";
+                      const stickyBg = isTotal ? "bg-slate-50" : "bg-white";
+                      return (
+                        <tr
+                          key={`live-${row.employeeId}`}
+                          className={
+                            isTotal
+                              ? "bg-slate-50 font-semibold"
+                              : "hover:bg-blue-50/30"
+                          }
+                        >
+                          <td
+                            className={`sticky left-0 z-10 ${stickyBg} px-3 py-2 border-r border-edge text-center text-xs text-content-muted tabular-nums`}
+                          >
+                            {isTotal ? "" : row.srNo}
+                          </td>
+                          <td
+                            className={`sticky left-[52px] z-10 ${stickyBg} px-3 py-2 border-r border-edge text-xs`}
+                          >
+                            <span
+                              className={
+                                isTotal
+                                  ? "truncate text-brand-primary italic"
+                                  : "truncate font-medium text-content-primary"
+                              }
+                              style={{ paddingLeft: `${row.depth * 12}px` }}
+                            >
+                              {row.name}
+                            </span>
+                          </td>
+                          <td
+                            className={`sticky left-[252px] z-10 ${stickyBg} px-3 py-2 border-r border-edge text-[11px] text-content-secondary whitespace-nowrap`}
+                          >
+                            {isTotal ? "Team Total" : formatRole(row.role)}
+                          </td>
+                          {MM_CURRENT_STAGE_COLUMNS.map((col) =>
+                            renderMetricCell(
+                              row,
+                              col.key,
+                              row.currentStages?.[col.field],
+                              col.key === "CURRENT_REJECTED"
+                                ? "bg-red-50/30"
+                                : undefined,
+                            ),
+                          )}
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+                {data?.grandTotal?.currentStages && (
+                  <tfoot className="bg-blue-50 border-t-2 border-brand-primary text-xs font-bold">
+                    <tr>
+                      <td className="sticky left-0 z-20 bg-blue-50 px-3 py-2 border-r border-edge" />
+                      <td className="sticky left-[52px] z-20 bg-blue-50 px-3 py-2 border-r border-edge text-brand-primary">
+                        Organization Total
+                      </td>
+                      <td className="sticky left-[252px] z-20 bg-blue-50 px-3 py-2 border-r border-edge text-brand-primary">
+                        All Roles
+                      </td>
+                      {MM_CURRENT_STAGE_COLUMNS.map((col) =>
+                        renderOrgMetricCell(
+                          col.key,
+                          data.grandTotal.currentStages?.[col.field],
+                        ),
+                      )}
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+          </Card>
+
+          {/* Section 2: Existing 23-Column Ownership & Historical Period Activity Matrix */}
+          <Card className="p-0 overflow-hidden" data-testid="mm-historical-matrix-card">
+            <div className="px-4 py-3 border-b border-edge bg-amber-50/40 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+              <div>
+                <h2 className="text-sm font-extrabold text-content-primary">
+                  Ownership &amp; Historical Period Activity Matrix
+                </h2>
+                <p className="text-[11px] text-content-muted">
+                  Ownership/queue columns show current assigned work. The 15 outcome columns count historical interaction logs recorded during the selected date range.
+                </p>
+              </div>
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 self-start sm:self-center">
+                SELECTED-PERIOD ACTIVITY
+              </span>
+            </div>
+            <div
+              ref={scrollContainerRef}
+              className="w-full overflow-x-auto max-h-[68vh] overflow-y-auto"
+            >
+              <table className="min-w-[2200px] w-full border-collapse text-left">
+                <thead className="sticky top-0 z-20 bg-slate-100 border-b border-edge text-[11px] font-bold text-content-primary uppercase tracking-wide">
+                  <tr className="text-[10px] border-b border-edge">
+                    <th
+                      colSpan={3}
+                      className="sticky left-0 z-30 bg-slate-200/80 px-3 py-1.5 border-r border-edge text-left text-content-secondary"
+                    >
+                      Employee Hierarchy
+                    </th>
+                    <th
+                      colSpan={5}
+                      className="px-2 py-1.5 border-r border-edge text-center bg-blue-100/70 text-brand-primary"
+                    >
+                      Live Current Ownership &amp; Follow-up Queue
+                    </th>
+                    <th
+                      colSpan={MM_OUTCOME_COLUMNS.length}
+                      className="px-2 py-1.5 border-r border-edge text-center bg-amber-100/70 text-amber-900"
+                    >
+                      Historical Activity Logs (Selected Period)
+                    </th>
+                  </tr>
+                  <tr>
                   <th className="sticky left-0 z-30 bg-slate-100 px-3 py-3 border-r border-edge w-[56px] text-center">
                     Sr. No.
                   </th>
@@ -959,6 +1119,7 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
             </table>
           </div>
         </Card>
+        </div>
       )}
     </div>
   );

@@ -1,16 +1,25 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Card } from '../../components/ui/Card.js';
 import { Button } from '../../components/ui/Button.js';
 import { BackButton } from '../../components/ui/BackButton.js';
 import { LoadingState } from '../../components/ui/LoadingState.js';
 import { ErrorState } from '../../components/ui/ErrorState.js';
+import { subscribeToFollowUpSyncEvents } from '../sales-dashboard/hooks/useLeadQualificationOverview.js';
 import {
   marketingManagerService,
   MmDashboardLeadsResponse,
   MmDashboardMetric,
   MmDatePreset,
 } from '../../services/marketing-manager.service.js';
+
+const getStageBadgeClasses = (stage: string): string => {
+  const key = String(stage || '').trim().toUpperCase().replace(/\s+/g, '_');
+  if (key === 'REJECTED' || key === 'NOT_INTERESTED') {
+    return 'bg-red-50 text-red-700 border border-red-200';
+  }
+  return 'bg-blue-50 text-brand-primary border border-blue-200';
+};
 
 const formatIst = (iso: string | null) => {
   if (!iso) return '—';
@@ -56,8 +65,10 @@ export const MarketingManagerDashboardLeadsPage: React.FC = () => {
   const [data, setData] = useState<MmDashboardLeadsResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const reqIdRef = useRef(0);
 
   const loadLeads = useCallback(async () => {
+    const reqId = ++reqIdRef.current;
     setIsLoading(true);
     setError(null);
     try {
@@ -76,6 +87,7 @@ export const MarketingManagerDashboardLeadsPage: React.FC = () => {
         page,
         limit,
       });
+      if (reqId !== reqIdRef.current) return;
       if (!res.success || !res.data) {
         setData(null);
         setError(res.message || 'Failed to load matching leads.');
@@ -83,15 +95,22 @@ export const MarketingManagerDashboardLeadsPage: React.FC = () => {
       }
       setData(res.data);
     } catch (err: unknown) {
+      if (reqId !== reqIdRef.current) return;
       setData(null);
       setError(err instanceof Error ? err.message : 'Unable to fetch filtered leads.');
     } finally {
-      setIsLoading(false);
+      if (reqId === reqIdRef.current) setIsLoading(false);
     }
   }, [metric, outcome, qualCategory, qualPct, employeeId, period, dateFrom, dateTo, managerId, teamLeaderId, assignedTo, page, limit]);
 
   useEffect(() => {
     void loadLeads();
+  }, [loadLeads]);
+
+  useEffect(() => {
+    return subscribeToFollowUpSyncEvents(() => {
+      void loadLeads();
+    });
   }, [loadLeads]);
 
   const updateParam = (updates: Record<string, string>) => {
@@ -180,7 +199,15 @@ export const MarketingManagerDashboardLeadsPage: React.FC = () => {
                       </td>
                       <td className="px-3 py-2.5 text-content-secondary">{formatRole(r.employeeRole)}</td>
                       <td className="px-3 py-2.5 font-semibold text-content-primary">{r.interactionOutcomeLabel}</td>
-                      <td className="px-3 py-2.5 text-content-secondary">{r.currentStageLabel}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold ${getStageBadgeClasses(
+                            r.currentStage || r.currentStageLabel
+                          )}`}
+                        >
+                          {r.currentStageLabel}
+                        </span>
+                      </td>
                       <td className="px-3 py-2.5">{r.leadStatus}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap">{formatIst(r.assignedDate)}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap">{r.followUpDateTime || '—'}</td>

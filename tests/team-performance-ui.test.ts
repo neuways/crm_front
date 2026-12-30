@@ -16,6 +16,10 @@ import { test } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
+import { EmployeeLeadDrilldownSection } from '../src/features/team-performance/components/EmployeeLeadDrilldownSection.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -123,6 +127,8 @@ test('EmployeePerformanceDetailsPage orders Sections A -> B (Breakdown first) ->
 
   // Section E: generic Follow-up removed, Connected / Discuss & Details Shared added in exact order
   assert.ok(!stageSection.includes("label: 'Follow-up'"), 'Section E removes generic Follow-up row');
+  assert.ok(!stageSection.includes("metricType: 'STAGE_NOT_INTERESTED'"), 'Section E removes separate Not Interested current-stage row');
+  assert.ok(stageSection.includes("bg-red-50 text-red-700 border-red-200"), 'Section E renders Rejected category badge in red');
   const expectedStageLabels = [
     'New Lead (Not Contacted)',
     'Connected / Discuss',
@@ -174,4 +180,115 @@ test('EmployeePerformanceDetailsPage orders Sections A -> B (Breakdown first) ->
   assert.ok(breakdown.includes('Assigned By') && breakdown.includes('Lead Count') && breakdown.includes('Percentage'), 'Breakdown table headers present');
   assert.ok(summary.includes('Conversion Formula:'), 'Explicit conversion formula visible');
   assert.ok(drilldown.includes('Outside Current Reporting Hierarchy') || drilldown.includes('isAccessRestricted'), 'Out-of-hierarchy PII protection indicator rendered');
+});
+
+test('Section F Drill-Down: REJECTED badge renders red, active stages stay blue, CLOSED status stays slate, and stage options include progressed stages', () => {
+  const drilldownSrc = readSrc('features/team-performance/components/EmployeeLeadDrilldownSection.tsx');
+  const followUpSrc = readSrc('features/team-performance/components/FollowUpActivitySection.tsx');
+
+  for (const stage of ['NEW_LEAD', 'NO_ANSWER', 'SWITCHED_OFF', 'CALL_BACK_REQUESTED', 'CONNECTED', 'DETAILS_SHARED', 'MEETING_PLAN', 'MEETING_DONE', 'SITE_VISIT_PLAN', 'SITE_VISIT_COMPLETED', 'NEGOTIATION', 'REJECTED', 'DNC']) {
+    assert.ok(drilldownSrc.includes(`'${stage}'`), `Section F STAGE_OPTIONS missing ${stage}`);
+  }
+  assert.ok(!drilldownSrc.includes("'NOT_INTERESTED',"), 'Section F STAGE_OPTIONS merges NOT_INTERESTED into REJECTED');
+  assert.ok(
+    followUpSrc.includes("note: 'Current outstanding'"),
+    'FollowUpActivitySection clarifies Meeting Scheduled and Site Visit Planned are current outstanding counts'
+  );
+
+  const mkRow = (id: string, currentStage: string, leadStatus: string) => ({
+    leadId: id,
+    customerName: `Customer ${currentStage}`,
+    mobile: '9800000001',
+    projectName: 'Skyline',
+    leadSource: 'Direct',
+    createdById: 'u1',
+    createdByName: 'Manager A',
+    assignedById: 'u1',
+    assignedByName: 'Manager A',
+    assignedByRole: 'MANAGER',
+    assignmentSource: 'MANAGER',
+    assignedToId: 'u2',
+    assignedToName: 'Sales A',
+    assignmentDate: '2026-12-28T06:00:00.000Z',
+    currentStage,
+    leadStatus,
+    lastFollowUpAt: '2026-12-28T06:00:00.000Z',
+    lastFollowUpOutcome: currentStage === 'REJECTED' ? 'NOT_INTERESTED' : 'MEETING_SCHEDULED',
+    lastUpdatedByName: 'Sales A',
+    nextFollowUpDate: null,
+    nextFollowUpTime: null,
+    latestRemark: null,
+    canViewWorkflow: true,
+    isAccessRestricted: false,
+  });
+
+  const html = renderToStaticMarkup(
+    React.createElement(
+      MemoryRouter,
+      null,
+      React.createElement(EmployeeLeadDrilldownSection, {
+        activeLabel: 'Meeting Scheduled',
+        metricType: 'OUTCOME_MEETING_SCHEDULED',
+        leads: [
+          mkRow('64a000000000000000000001', 'REJECTED', 'CLOSED'),
+          mkRow('64a000000000000000000002', 'MEETING_PLAN', 'ACTIVE'),
+        ],
+        total: 2,
+        page: 1,
+        limit: 10,
+        totalPages: 1,
+        search: '',
+        stageFilter: 'ALL',
+        isLoading: false,
+        error: null,
+        rolePrefix: 'admin',
+        onSearchChange: () => {},
+        onStageFilterChange: () => {},
+        onPageChange: () => {},
+        onClearDrilldown: () => {},
+        onRetry: () => {},
+      })
+    )
+  );
+
+  // REJECTED badge must render RED in BOTH desktop table and mobile cards (2 occurrences)
+  const redMatches = html.match(/bg-red-50 text-red-700 border-red-200[^>]*>Rejected</g) || [];
+  assert.strictEqual(redMatches.length, 2, 'REJECTED Current Stage badge must render red on both desktop and mobile');
+  assert.ok(!/bg-blue-50[^>]*>Rejected</.test(html), 'REJECTED Current Stage badge must never render blue');
+
+  // Other active stages remain blue with user-friendly labels
+  const blueMeetingMatches = html.match(/bg-blue-50 text-brand-primary border-blue-200[^>]*>Meeting Scheduled</g) || [];
+  assert.strictEqual(blueMeetingMatches.length, 2, 'MEETING_PLAN badge retains blue styling with friendly label on both desktop and mobile');
+
+  // Separate CLOSED status badge remains slate
+  assert.ok(/bg-slate-100 text-slate-700 border-slate-200[^>]*>CLOSED</.test(html), 'CLOSED status badge remains slate');
+});
+
+test('Marketing Manager detail pages render REJECTED red badges, sync listeners, stale-response guards & historical note', () => {
+  const stagePage = readSrc('features/marketing-manager/MarketingManagerStageDetailsPage.tsx');
+  const dashLeadsPage = readSrc('features/marketing-manager/MarketingManagerDashboardLeadsPage.tsx');
+  const workloadPage = readSrc('features/marketing-manager/MarketingManagerWorkloadPage.tsx');
+
+  for (const [name, src] of [
+    ['MarketingManagerStageDetailsPage', stagePage],
+    ['MarketingManagerDashboardLeadsPage', dashLeadsPage],
+    ['MarketingManagerWorkloadPage', workloadPage],
+  ] as const) {
+    assert.ok(src.includes('bg-red-50 text-red-700 border border-red-200'), `${name} renders REJECTED stage badge in red`);
+    assert.ok(src.includes('subscribeToFollowUpSyncEvents'), `${name} listens for follow-up sync events`);
+  }
+
+  assert.ok(stagePage.includes('reqIdRef'), 'MarketingManagerStageDetailsPage guards against stale responses');
+  assert.ok(dashLeadsPage.includes('reqIdRef'), 'MarketingManagerDashboardLeadsPage guards against stale responses');
+  assert.ok(
+    stagePage.includes('Historical interaction logs recorded in the selected period'),
+    'MarketingManagerStageDetailsPage clarifies historical outcome drill-down vs live current stage'
+  );
+
+  const matrixPage = readSrc('features/marketing-manager/MarketingManagerTeamPerformancePage.tsx');
+  assert.ok(matrixPage.includes('Live Current Operational Stages (Now)'), 'MM matrix renders Live Current Operational Stages section');
+  assert.ok(matrixPage.includes('MM_CURRENT_STAGE_COLUMNS'), 'MM matrix uses live current stage columns');
+  assert.ok(matrixPage.includes('Historical Activity Logs (Selected Period)'), 'MM matrix clearly distinguishes historical activity columns');
+  assert.ok(matrixPage.includes('CURRENT_REJECTED'), 'MM matrix styles/tracks Rejected separately in live stages');
+  assert.ok(!matrixPage.includes('CURRENT_NOT_INTERESTED'), 'MM matrix does not render a separate Not Interested current stage counter');
 });
