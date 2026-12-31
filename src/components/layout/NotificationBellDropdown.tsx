@@ -127,14 +127,36 @@ export const NotificationBellDropdown: React.FC = () => {
     }
   }, []);
 
-  // Poll unread count every 30s & listen for CRM notification refresh events
+  // Poll unread count every 30s only while tab is visible; resume cleanly on visibility restore
   useEffect(() => {
-    refreshUnreadCount();
-    const interval = setInterval(refreshUnreadCount, 30000);
-    const handleRefreshEvent = () => refreshUnreadCount();
+    const isTabVisible = () =>
+      typeof document === 'undefined' || document.visibilityState === 'visible';
+
+    if (isTabVisible()) {
+      void refreshUnreadCount();
+    }
+    const interval = setInterval(() => {
+      if (isTabVisible()) {
+        void refreshUnreadCount();
+      }
+    }, 30000);
+    const handleVisibilityChange = () => {
+      if (isTabVisible()) {
+        void refreshUnreadCount();
+      }
+    };
+    const handleRefreshEvent = () => {
+      void refreshUnreadCount();
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
     window.addEventListener('crm:notification-refresh', handleRefreshEvent);
     return () => {
       clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
       window.removeEventListener('crm:notification-refresh', handleRefreshEvent);
     };
   }, [refreshUnreadCount]);

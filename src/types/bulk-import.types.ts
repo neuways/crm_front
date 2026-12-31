@@ -28,17 +28,32 @@ export interface ParseFileResult {
   previewRows: Array<Record<string, any>>;
 }
 
+export type BulkImportAssignmentStatus = 'MATCHED' | 'UNASSIGNED' | 'AMBIGUOUS' | 'INVALID';
+
+export interface BulkImportEmployeeBreakdownItem {
+  employeeId: string | null;
+  name: string;
+  email: string | null;
+  role: string;
+  count: number;
+}
+
 export interface PreviewImportResult {
   importId: string;
   totalRows: number;
   validRows: number;
   duplicateRows: number;
   invalidRows: number;
+  invalidAssignmentRows?: number;
   missingPropertyRows: number;
+  hasAssignToColumn?: boolean;
   assignmentSummary: {
     assignedTarget: string;
     willAssignCount: number;
     willBeUnassignedCount: number;
+    assignedCount?: number;
+    unassignedCount?: number;
+    employeeBreakdown?: BulkImportEmployeeBreakdownItem[];
   };
   sampleValidatedRows: Array<{
     rowNumber: number;
@@ -47,6 +62,10 @@ export interface PreviewImportResult {
     projectName?: string;
     status: 'VALID' | 'DUPLICATE' | 'INVALID';
     reason?: string;
+    assignToRaw?: string;
+    matchedEmployeeName?: string;
+    matchedEmployeeRole?: string;
+    assignmentStatus?: BulkImportAssignmentStatus;
   }>;
 }
 

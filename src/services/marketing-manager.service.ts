@@ -2,7 +2,7 @@ import { api } from './api.js';
 import { ApiResponse } from '../types/enquiry.types.js';
 
 export type MmLeadPool = 'MANUAL' | 'BULK_UPLOADED';
-export type MmDatePreset = 'today' | 'yesterday' | 'week' | 'month' | 'custom';
+export type MmDatePreset = 'all' | 'today' | 'yesterday' | 'week' | 'month' | 'custom';
 export type SalesHierarchyRole = 'MANAGER' | 'TEAM_LEADER' | 'SALES';
 
 export const MM_OUTCOME_COLUMNS = [
@@ -24,23 +24,50 @@ export const MM_OUTCOME_COLUMNS = [
 ] as const;
 
 export const MM_CURRENT_STAGE_COLUMNS = [
-  { key: 'CURRENT_MEETING_SCHEDULED', field: 'meetingScheduled', label: 'Meeting Scheduled', tone: 'text-violet-700 bg-violet-50 border-violet-200' },
-  { key: 'CURRENT_SITE_VISIT_PLANNED', field: 'siteVisitPlanned', label: 'Site Visit Planned', tone: 'text-purple-700 bg-purple-50 border-purple-200' },
+  { key: 'CURRENT_MEETING_SCHEDULED', field: 'meetingScheduled', label: 'Meeting Appts (Live)', tone: 'text-violet-700 bg-violet-50 border-violet-200' },
+  { key: 'CURRENT_SITE_VISIT_PLANNED', field: 'siteVisitPlanned', label: 'Site Visit Appts (Live)', tone: 'text-purple-700 bg-purple-50 border-purple-200' },
+  { key: 'CURRENT_CONNECTED', field: 'connected', label: 'Connected & Discussed', tone: 'text-blue-700 bg-blue-50 border-blue-200' },
+  { key: 'CURRENT_DETAILS_SHARED', field: 'detailsShared', label: 'Details Shared', tone: 'text-indigo-700 bg-indigo-50 border-indigo-200' },
+  { key: 'CURRENT_MEETING_PLAN', field: 'meetingPlan', label: 'Meeting Planned', tone: 'text-violet-700 bg-violet-50 border-violet-200' },
+  { key: 'CURRENT_SITE_VISIT_PLAN', field: 'siteVisitPlan', label: 'Site Visit Planned', tone: 'text-purple-700 bg-purple-50 border-purple-200' },
   { key: 'CURRENT_MEETING_DONE', field: 'meetingDone', label: 'Meeting Done', tone: 'text-cyan-700 bg-cyan-50 border-cyan-200' },
   { key: 'CURRENT_SITE_VISIT_COMPLETED', field: 'siteVisitCompleted', label: 'Site Visit Done', tone: 'text-teal-700 bg-teal-50 border-teal-200' },
   { key: 'CURRENT_NEGOTIATION', field: 'negotiation', label: 'Negotiation', tone: 'text-sky-700 bg-sky-50 border-sky-200' },
-  { key: 'CURRENT_CONNECTED', field: 'connected', label: 'Connected', tone: 'text-blue-700 bg-blue-50 border-blue-200' },
-  { key: 'CURRENT_DETAILS_SHARED', field: 'detailsShared', label: 'Details Shared', tone: 'text-indigo-700 bg-indigo-50 border-indigo-200' },
-  { key: 'CURRENT_CALL_BACK_REQUESTED', field: 'callBackRequested', label: 'Call Back', tone: 'text-amber-700 bg-amber-50 border-amber-200' },
-  { key: 'CURRENT_NO_ANSWER', field: 'noAnswer', label: 'No Answer', tone: 'text-slate-700 bg-slate-50 border-slate-200' },
-  { key: 'CURRENT_SWITCHED_OFF', field: 'switchedOff', label: 'Switched Off', tone: 'text-slate-700 bg-slate-50 border-slate-200' },
   { key: 'CURRENT_DEAL_DONE', field: 'dealDone', label: 'Deal Done', tone: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
+  { key: 'CURRENT_REJECTED', field: 'rejected', label: 'Rejected (All)', tone: 'text-red-700 bg-red-50 border-red-200' },
+  { key: 'CURRENT_JUNK', field: 'junk', label: 'Junk', tone: 'text-red-700 bg-red-50 border-red-200' },
+  { key: 'CURRENT_NOT_INTERESTED', field: 'notInterested', label: 'Not Interested', tone: 'text-red-700 bg-red-50 border-red-200' },
   { key: 'CURRENT_DEAL_LOST', field: 'dealLost', label: 'Deal Lost', tone: 'text-red-700 bg-red-50 border-red-200' },
-  { key: 'CURRENT_REJECTED', field: 'rejected', label: 'Rejected', tone: 'text-red-700 bg-red-50 border-red-200' },
-  { key: 'CURRENT_JUNK', field: 'junk', label: 'Junk', tone: 'text-rose-700 bg-rose-50 border-rose-200' },
-  { key: 'CURRENT_BOOKED_OUTER_SIDE', field: 'bookedOuterSide', label: 'Booked Outside', tone: 'text-fuchsia-700 bg-fuchsia-50 border-fuchsia-200' },
-  { key: 'CURRENT_DNC', field: 'dnc', label: 'DNC', tone: 'text-slate-700 bg-slate-100 border-slate-300' },
+  { key: 'CURRENT_BOOKED_OTHER', field: 'bookedOther', label: 'Booked Other', tone: 'text-red-700 bg-red-50 border-red-200' },
+  { key: 'CURRENT_BOOKED_BY_SOMEONE', field: 'bookedBySomeone', label: 'Booked by Someone', tone: 'text-red-700 bg-red-50 border-red-200' },
+  { key: 'CURRENT_DNC', field: 'dnc', label: 'Do Not Contact', tone: 'text-slate-700 bg-slate-100 border-slate-300' },
 ] as const;
+
+export const MM_UNIFIED_PIPELINE_COLUMNS = [
+  { key: 'CURRENT_CONNECTED', field: 'connected', label: 'Connected & Discussed', tone: 'text-blue-800 bg-blue-50 border-blue-200' },
+  { key: 'CURRENT_DETAILS_SHARED', field: 'detailsShared', label: 'Details Shared', tone: 'text-indigo-800 bg-indigo-50 border-indigo-200' },
+  { key: 'CURRENT_MEETING_PLAN', field: 'meetingPlan', label: 'Meeting Planned', tone: 'text-violet-800 bg-violet-50 border-violet-200' },
+  { key: 'CURRENT_SITE_VISIT_PLAN', field: 'siteVisitPlan', label: 'Site Visit Planned', tone: 'text-teal-800 bg-teal-50 border-teal-200' },
+  { key: 'CURRENT_MEETING_DONE', field: 'meetingDone', label: 'Meeting Done', tone: 'text-violet-900 bg-violet-100/70 border-violet-200' },
+  { key: 'CURRENT_SITE_VISIT_COMPLETED', field: 'siteVisitCompleted', label: 'Site Visit Done', tone: 'text-teal-900 bg-teal-100/70 border-teal-200' },
+  { key: 'CURRENT_NEGOTIATION', field: 'negotiation', label: 'Negotiation', tone: 'text-orange-800 bg-orange-50 border-orange-200' },
+  { key: 'CURRENT_DEAL_DONE', field: 'dealDone', label: 'Deal Done', tone: 'text-emerald-800 bg-emerald-50 border-emerald-200' },
+] as const;
+
+export const MM_UNIFIED_REJECTION_COLUMNS = [
+  { key: 'CURRENT_NOT_INTERESTED', field: 'notInterested', label: 'Not Interested', tone: 'text-red-800 bg-red-50 border-red-200' },
+  { key: 'CURRENT_DEAL_LOST', field: 'dealLost', label: 'Deal Lost', tone: 'text-red-800 bg-red-50 border-red-200' },
+  { key: 'CURRENT_JUNK', field: 'junk', label: 'Junk', tone: 'text-red-800 bg-red-50 border-red-200' },
+  { key: 'CURRENT_BOOKED_OTHER', field: 'bookedOther', label: 'Booked Other', tone: 'text-red-800 bg-red-50 border-red-200' },
+  { key: 'CURRENT_BOOKED_BY_SOMEONE', field: 'bookedBySomeone', label: 'Booked by Someone', tone: 'text-red-800 bg-red-50 border-red-200' },
+] as const;
+
+export interface MmRowReconciliation {
+  olderUntouchedNewLeads: number;
+  legacyRejected: number;
+  dnc: number;
+  unexplainedDifference: number;
+}
 
 export type MmCurrentStageKey = (typeof MM_CURRENT_STAGE_COLUMNS)[number]['key'];
 export type MmCurrentStageField = (typeof MM_CURRENT_STAGE_COLUMNS)[number]['field'];
@@ -94,6 +121,7 @@ export interface MmMetricsCounts {
   completedFollowUps: number;
   currentStages?: MmCurrentStageCounts;
   outcomes: Record<MmOutcomeKey, number>;
+  reconciliation?: MmRowReconciliation;
 }
 
 export interface MmEmployeeRow extends MmMetricsCounts {
@@ -131,9 +159,15 @@ export interface MmStageDrilldownRow {
   mobile: string;
   email: string;
   currentStage: string;
+  currentStageLabel?: string;
+  isRejected?: boolean;
+  rejectionReasonCode?: string | null;
+  statusLabel?: string;
   leadStatus: string;
   assignedDate: string | null;
   followUpDateTime: string | null;
+  lastFollowUpOutcome?: string | null;
+  lastFollowUpAt?: string | null;
   interactionOutcome: string | null;
   interactionAt: string | null;
 }
@@ -534,6 +568,8 @@ export interface MmDashboardLeadRow {
   interactionOutcomeLabel: string;
   currentStage: string;
   currentStageLabel: string;
+  qualCategory?: MmQualCategory;
+  qualPct?: number;
   leadStatus: string;
   assignedDate: string | null;
   followUpDateTime: string | null;

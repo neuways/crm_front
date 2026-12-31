@@ -54,10 +54,11 @@ const TARGET_FIELDS = [
   { key: 'source', label: 'Lead Source', required: false },
   { key: 'preferredContactMethod', label: 'Preferred Contact Method (CALL/WHATSAPP/EMAIL)', required: false },
   { key: 'preferredContactTiming', label: 'Preferred Contact Timing', required: false },
+  { key: 'assignTo', label: 'Assign To (Registered Employee Email Only)', required: false },
   { key: '__IGNORE__', label: '-- Do Not Import / Skip Column --', required: false }
 ];
 
-// Sample Template Definition (Strictly supported CRM schema fields only)
+// Sample Template Definition (Strictly supported CRM schema fields — exact 13-column order A–M)
 const SAMPLE_COLUMNS = [
   { key: 'name', label: 'Customer Name', required: true, excelCol: 'A' },
   { key: 'mobile', label: 'Mobile Number', required: true, excelCol: 'B' },
@@ -70,7 +71,8 @@ const SAMPLE_COLUMNS = [
   { key: 'description', label: 'Remarks / Notes', required: false, excelCol: 'I' },
   { key: 'source', label: 'Lead Source', required: false, excelCol: 'J' },
   { key: 'preferredContactMethod', label: 'Preferred Contact Method', required: false, excelCol: 'K' },
-  { key: 'preferredContactTiming', label: 'Preferred Contact Timing', required: false, excelCol: 'L' }
+  { key: 'preferredContactTiming', label: 'Preferred Contact Timing', required: false, excelCol: 'L' },
+  { key: 'assignTo', label: 'Assign To', required: false, excelCol: 'M' }
 ];
 
 const SAMPLE_RECORDS = [
@@ -86,13 +88,14 @@ const SAMPLE_RECORDS = [
     description: 'Looking for park-facing high-floor unit',
     source: 'WEBSITE',
     preferredContactMethod: 'CALL',
-    preferredContactTiming: 'Morning (10 AM - 12 PM)'
+    preferredContactTiming: 'Morning (10 AM - 12 PM)',
+    assignTo: 'agent@example.com'
   },
   {
     name: 'Priya Patel',
-    mobile: '+919823456789',
+    mobile: '09823456789',
     email: 'priya.p@samplemail.com',
-    projectName: 'Neuways Grandeur',
+    projectName: 'Skyline Residency',
     preferredLocation: 'Electronic City, Bangalore',
     requirement: '2 BHK',
     budgetMin: '5500000',
@@ -100,7 +103,8 @@ const SAMPLE_RECORDS = [
     description: 'Interested in ready possession tower B',
     source: 'HOUSING.COM',
     preferredContactMethod: 'WHATSAPP',
-    preferredContactTiming: 'Afternoon (2 PM - 5 PM)'
+    preferredContactTiming: 'Afternoon (2 PM - 5 PM)',
+    assignTo: ''
   },
   {
     name: 'Amit Verma',
@@ -114,13 +118,14 @@ const SAMPLE_RECORDS = [
     description: 'Investor looking for high ROI luxury properties',
     source: 'CAMPAIGN_99ACRES',
     preferredContactMethod: 'CALL',
-    preferredContactTiming: 'Evening (6 PM - 8 PM)'
+    preferredContactTiming: 'Evening (6 PM - 8 PM)',
+    assignTo: 'advisor@example.com'
   },
   {
     name: 'Sneha Kulkarni',
     mobile: '+919870011223',
     email: 'sneha.k@company.in',
-    projectName: 'Neuways Grandeur',
+    projectName: 'Skyline Residency',
     preferredLocation: 'HSR Layout, Bangalore',
     requirement: '2 BHK',
     budgetMin: '6000000',
@@ -128,7 +133,8 @@ const SAMPLE_RECORDS = [
     description: 'First-time home buyer with pre-approved loan',
     source: 'DIRECT_WALKIN',
     preferredContactMethod: 'WHATSAPP',
-    preferredContactTiming: 'Weekend (Anytime)'
+    preferredContactTiming: 'Weekend (Anytime)',
+    assignTo: ''
   },
   {
     name: 'Vikram Malhotra',
@@ -142,7 +148,8 @@ const SAMPLE_RECORDS = [
     description: 'Requires two covered car parking slots',
     source: 'FACEBOOK_ADS',
     preferredContactMethod: 'EMAIL',
-    preferredContactTiming: 'Morning (9 AM - 11 AM)'
+    preferredContactTiming: 'Morning (9 AM - 11 AM)',
+    assignTo: 'agent@example.com'
   },
   {
     name: 'Ananya Roy',
@@ -156,13 +163,14 @@ const SAMPLE_RECORDS = [
     description: 'Looking for rental yield investment',
     source: 'MAGICBRICKS',
     preferredContactMethod: 'CALL',
-    preferredContactTiming: 'Afternoon (1 PM - 3 PM)'
+    preferredContactTiming: 'Afternoon (1 PM - 3 PM)',
+    assignTo: ''
   },
   {
     name: 'Sunita Aggarwal',
     mobile: '+919765432198',
-    email: 'sunita.aggarwal@gmail.com',
-    projectName: 'Neuways Grandeur',
+    email: 'sunita.aggarwal@example.net',
+    projectName: 'Skyline Residency',
     preferredLocation: 'Bellandur, Bangalore',
     requirement: '3 BHK',
     budgetMin: '9500000',
@@ -170,25 +178,30 @@ const SAMPLE_RECORDS = [
     description: 'Corner apartment preference with balcony',
     source: 'GOOGLE_ADS',
     preferredContactMethod: 'WHATSAPP',
-    preferredContactTiming: 'Evening (5 PM - 7 PM)'
+    preferredContactTiming: 'Evening (5 PM - 7 PM)',
+    assignTo: 'advisor@example.com'
   }
 ];
 
+const csvQuote = (value: string) => (/[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
+
 const RAW_CSV_SAMPLE = [
-  SAMPLE_COLUMNS.map((c) => c.label).join(','),
+  SAMPLE_COLUMNS.map((c) => csvQuote(c.label)).join(','),
   ...SAMPLE_RECORDS.map((r) =>
     [
-      r.name,
-      r.mobile,
-      r.email,
-      r.projectName,
-      r.requirement,
-      r.budgetMin,
-      r.budgetMax,
-      `"${r.description}"`,
-      r.source,
-      r.preferredContactMethod,
-      `"${r.preferredContactTiming}"`
+      csvQuote(r.name),
+      csvQuote(r.mobile),
+      csvQuote(r.email),
+      csvQuote(r.projectName),
+      csvQuote(r.preferredLocation),
+      csvQuote(r.requirement),
+      csvQuote(r.budgetMin),
+      csvQuote(r.budgetMax),
+      csvQuote(r.description),
+      csvQuote(r.source),
+      csvQuote(r.preferredContactMethod),
+      csvQuote(r.preferredContactTiming),
+      csvQuote(r.assignTo)
     ].join(',')
   )
 ].join('\n');
@@ -214,10 +227,11 @@ export const BulkUploadPage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [summaryViewTab, setSummaryViewTab] = useState<'METRICS' | 'INVALID'>('METRICS');
 
-  // Sample Template Modal State (View Only)
+  // Sample Template Modal State (Preview + Download)
   const [isSampleModalOpen, setIsSampleModalOpen] = useState(false);
   const [templateTab, setTemplateTab] = useState<'EXCEL' | 'CSV'>('EXCEL');
   const [copiedCsv, setCopiedCsv] = useState(false);
+  const [downloadingTemplate, setDownloadingTemplate] = useState<'xlsx' | 'csv' | null>(null);
 
   // Staged File Data
   const [stagedData, setStagedData] = useState<ParseFileResult | null>(null);
@@ -228,6 +242,7 @@ export const BulkUploadPage: React.FC = () => {
 
   const isSupervisor = user?.role === 'MANAGER' || user?.role === 'TEAM_LEADER';
   const isMarketingManager = user?.role === 'MARKETING_MANAGER';
+  const hasAssignToColumn = Object.values(columnMapping).includes('assignTo');
 
   // Assignment Configuration
   const [assignmentMethod, setAssignmentMethod] = useState<'ROUND_ROBIN' | 'MANUAL' | 'SELF'>(
@@ -503,12 +518,12 @@ export const BulkUploadPage: React.FC = () => {
   const handleConfirmImport = async () => {
     if (!stagedData) return;
 
-    if ((user?.role === 'MANAGER' || user?.role === 'TEAM_LEADER') && !assignedToId) {
+    if (!hasAssignToColumn && (user?.role === 'MANAGER' || user?.role === 'TEAM_LEADER') && !assignedToId) {
       setErrorMessage('Please select an active Sales Agent from your team.');
       return;
     }
 
-    if (user?.role === 'ADMIN' && assignmentMethod === 'MANUAL' && !assignedToId) {
+    if (!hasAssignToColumn && user?.role === 'ADMIN' && assignmentMethod === 'MANUAL' && !assignedToId) {
       setErrorMessage('Please select an active Sales Agent for manual assignment.');
       return;
     }
@@ -518,8 +533,16 @@ export const BulkUploadPage: React.FC = () => {
 
     try {
       const config = {
-        method: user?.role === 'SALES' ? ('SELF' as const) : isMarketingManager ? ('MANUAL' as const) : assignmentMethod,
-        assignedToId: user?.role === 'SALES' || isMarketingManager ? null : assignedToId || null
+        method:
+          user?.role === 'SALES'
+            ? ('SELF' as const)
+            : isMarketingManager || hasAssignToColumn
+            ? ('MANUAL' as const)
+            : assignmentMethod,
+        assignedToId:
+          user?.role === 'SALES' || isMarketingManager || hasAssignToColumn
+            ? null
+            : assignedToId || null
       };
 
       const res = isMarketingManager
@@ -598,6 +621,20 @@ export const BulkUploadPage: React.FC = () => {
       navigator.clipboard.writeText(RAW_CSV_SAMPLE);
       setCopiedCsv(true);
       setTimeout(() => setCopiedCsv(false), 2200);
+    }
+  };
+
+  const handleDownloadTemplate = async (format: 'xlsx' | 'csv') => {
+    setDownloadingTemplate(format);
+    setErrorMessage(null);
+    try {
+      await bulkImportClientService.downloadTemplate(format, {
+        useMarketingManagerEndpoint: isMarketingManager,
+      });
+    } catch (err: any) {
+      setErrorMessage(err?.message || `Failed to download ${format.toUpperCase()} template.`);
+    } finally {
+      setDownloadingTemplate(null);
     }
   };
 
@@ -1185,19 +1222,30 @@ export const BulkUploadPage: React.FC = () => {
               </h3>
             </div>
 
-            {isMarketingManager && (
+            {previewData.hasAssignToColumn && (
+              <div className="p-4 bg-emerald-50/80 border border-emerald-200 rounded-xl text-xs sm:text-sm text-emerald-900 space-y-1.5">
+                <p className="font-bold">Per-Row &ldquo;Assign To&rdquo; (Email Only) Mode Active</p>
+                <p>
+                  {isMarketingManager
+                    ? 'Marketing Manager uploads enter the Bulk Uploaded Unassigned Pool. Any non-empty Assign To cell will be rejected as Invalid — please leave Assign To blank.'
+                    : 'Each row is matched strictly by exact registered CRM employee email (names are not supported to avoid duplicate-name conflicts). Blank Assign To cells enter the Unassigned Pool (Sales Agents retain self-ownership). Invalid, inactive, duplicate-email, or unauthorized rows are rejected.'}
+                </p>
+              </div>
+            )}
+
+            {!previewData.hasAssignToColumn && isMarketingManager && (
               <div className="p-4 bg-blue-50/80 border border-blue-200 rounded-xl text-xs sm:text-sm text-blue-900">
                 <span className="font-bold">Marketing Manager Unassigned Pool:</span> All valid leads imported by you will be placed into the Bulk Uploaded Unassigned Leads pool for authorized distribution. Customer contact details remain masked after submission.
               </div>
             )}
 
-            {user?.role === 'SALES' && (
+            {!previewData.hasAssignToColumn && user?.role === 'SALES' && (
               <div className="p-4 bg-blue-50/80 border border-blue-200 rounded-xl text-xs sm:text-sm text-blue-900">
                 <span className="font-bold">Sales Agent Ownership:</span> All valid leads imported by you will remain assigned directly to your account.
               </div>
             )}
 
-            {(user?.role === 'MANAGER' || user?.role === 'TEAM_LEADER') && (
+            {!previewData.hasAssignToColumn && (user?.role === 'MANAGER' || user?.role === 'TEAM_LEADER') && (
               <div className="space-y-3">
                 <p className="text-xs text-content-secondary">
                   {user.role === 'TEAM_LEADER'
@@ -1223,7 +1271,7 @@ export const BulkUploadPage: React.FC = () => {
               </div>
             )}
 
-            {user?.role === 'ADMIN' && (
+            {!previewData.hasAssignToColumn && user?.role === 'ADMIN' && (
               <div className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <label className={`flex items-start gap-3 p-4 border rounded-xl cursor-pointer transition ${
@@ -1289,20 +1337,107 @@ export const BulkUploadPage: React.FC = () => {
             )}
 
             {/* Missing Property Confirmation Rule Notice */}
-            <div className="p-4 bg-amber-50/70 border border-amber-200 rounded-xl text-xs sm:text-sm text-amber-900 flex items-start gap-2.5">
-              <HelpCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-600" />
-              <div>
-                <span className="font-bold">Confirmed Business Policy on Missing Property: </span>
-                {user?.role === 'SALES'
-                  ? 'All leads are assigned directly to you, regardless of property information.'
-                  : `Leads lacking project/property information (${previewData.missingPropertyRows} rows) will not be randomly assigned. They will be placed directly in the Unassigned Queue.`}
+            {!previewData.hasAssignToColumn && (
+              <div className="p-4 bg-amber-50/70 border border-amber-200 rounded-xl text-xs sm:text-sm text-amber-900 flex items-start gap-2.5">
+                <HelpCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-600" />
+                <div>
+                  <span className="font-bold">Confirmed Business Policy on Missing Property: </span>
+                  {user?.role === 'SALES'
+                    ? 'All leads are assigned directly to you, regardless of property information.'
+                    : `Leads lacking project/property information (${previewData.missingPropertyRows} rows) will not be randomly assigned. They will be placed directly in the Unassigned Queue.`}
+                </div>
               </div>
-            </div>
+            )}
           </div>
+
+          {/* Employee-Wise Assignment Summary (shown when Assign To column is mapped) */}
+          {previewData.hasAssignToColumn && (
+            <div className="bg-surface-card rounded-2xl p-6 sm:p-7 border border-edge shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-edge">
+                <h3 className="text-sm font-bold text-content-primary uppercase tracking-wider">
+                  Employee-Wise Assignment Summary
+                </h3>
+                <span className="text-xs font-medium text-content-secondary">
+                  Strict exact email matching &bull; Names rejected
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div className="p-3.5 bg-surface-muted/40 border border-edge rounded-xl">
+                  <span className="text-[11px] font-medium text-content-secondary">Total Uploaded Rows</span>
+                  <p className="text-xl font-bold text-content-primary mt-0.5">{previewData.totalRows}</p>
+                </div>
+                <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl">
+                  <span className="text-[11px] font-semibold text-emerald-800">Valid Leads</span>
+                  <p className="text-xl font-bold text-emerald-900 mt-0.5">{previewData.validRows}</p>
+                </div>
+                <div className="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-xl">
+                  <span className="text-[11px] font-semibold text-emerald-800">Assigned Leads</span>
+                  <p className="text-xl font-bold text-emerald-900 mt-0.5">
+                    {previewData.assignmentSummary.assignedCount ?? previewData.assignmentSummary.willAssignCount}
+                  </p>
+                </div>
+                <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl">
+                  <span className="text-[11px] font-semibold text-blue-800">Unassigned Leads</span>
+                  <p className="text-xl font-bold text-blue-900 mt-0.5">
+                    {previewData.assignmentSummary.unassignedCount ?? previewData.assignmentSummary.willBeUnassignedCount}
+                  </p>
+                </div>
+                <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl col-span-2 sm:col-span-1">
+                  <span className="text-[11px] font-semibold text-rose-800">Invalid Assignment Rows</span>
+                  <p className="text-xl font-bold text-rose-900 mt-0.5">{previewData.invalidAssignmentRows ?? 0}</p>
+                </div>
+              </div>
+
+              {Array.isArray(previewData.assignmentSummary.employeeBreakdown) &&
+                previewData.assignmentSummary.employeeBreakdown.length > 0 && (
+                  <div className="overflow-x-auto border border-edge rounded-xl">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-surface-muted text-content-primary uppercase font-semibold text-[11px]">
+                        <tr>
+                          <th className="py-2.5 px-3.5">Matched Employee</th>
+                          <th className="py-2.5 px-3.5">Email</th>
+                          <th className="py-2.5 px-3.5">Role</th>
+                          <th className="py-2.5 px-3.5 text-right">Lead Count</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-edge">
+                        {previewData.assignmentSummary.employeeBreakdown.map((item) => (
+                          <tr key={item.employeeId || 'UNASSIGNED_POOL'} className="hover:bg-surface-hover/50 transition">
+                            <td className="py-2.5 px-3.5 font-semibold text-content-primary">
+                              {item.name}
+                            </td>
+                            <td className="py-2.5 px-3.5 font-mono text-[11px] text-content-secondary">
+                              {item.email || '—'}
+                            </td>
+                            <td className="py-2.5 px-3.5">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  item.role === 'UNASSIGNED'
+                                    ? 'bg-blue-100 text-blue-800'
+                                    : 'bg-surface-muted text-content-primary'
+                                }`}
+                              >
+                                {item.role}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3.5 text-right font-bold text-content-primary">
+                              {item.count}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+            </div>
+          )}
 
           {/* Sample Validated Rows Table */}
           <div className="bg-surface-card rounded-2xl p-6 sm:p-7 border border-edge shadow-sm space-y-3.5">
-            <h3 className="text-sm font-bold text-content-primary">Data Validation Sample (First 10 Rows)</h3>
+            <h3 className="text-sm font-bold text-content-primary">
+              Data Validation Sample (Showing {previewData.sampleValidatedRows.length} of {previewData.totalRows} Rows)
+            </h3>
             <div className="overflow-x-auto border border-edge rounded-xl">
               <table className="w-full text-left text-xs">
                 <thead className="bg-surface-muted text-content-primary uppercase font-semibold text-[11px]">
@@ -1311,6 +1446,14 @@ export const BulkUploadPage: React.FC = () => {
                     <th className="py-3 px-3.5">Customer Name</th>
                     <th className="py-3 px-3.5">Mobile</th>
                     <th className="py-3 px-3.5">Project / Property</th>
+                    {previewData.hasAssignToColumn && (
+                      <>
+                        <th className="py-3 px-3.5">Assign To</th>
+                        <th className="py-3 px-3.5">Matched Employee</th>
+                        <th className="py-3 px-3.5">Employee Role</th>
+                        <th className="py-3 px-3.5">Assignment Status</th>
+                      </>
+                    )}
                     <th className="py-3 px-3.5">Validation Status</th>
                     <th className="py-3 px-3.5">Action Note</th>
                   </tr>
@@ -1318,7 +1461,10 @@ export const BulkUploadPage: React.FC = () => {
                 <tbody className="divide-y divide-edge">
                   {previewData.sampleValidatedRows.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-6 px-4 text-center text-content-muted italic">
+                      <td
+                        colSpan={previewData.hasAssignToColumn ? 10 : 6}
+                        className="py-6 px-4 text-center text-content-muted italic"
+                      >
                         No sample rows available for preview. Validation counts above remain accurate.
                       </td>
                     </tr>
@@ -1329,8 +1475,46 @@ export const BulkUploadPage: React.FC = () => {
                         <td className="py-3 px-3.5 font-semibold text-content-primary">{r.name}</td>
                         <td className="py-3 px-3.5 font-mono">{r.mobile}</td>
                         <td className="py-3 px-3.5">
-                          {r.projectName || <span className="text-amber-600 italic font-medium">None (Unassigned)</span>}
+                          {r.projectName || <span className="text-amber-600 italic font-medium">None</span>}
                         </td>
+                        {previewData.hasAssignToColumn && (
+                          <>
+                            <td className="py-3 px-3.5 font-mono text-[11px] text-content-secondary whitespace-nowrap">
+                              {r.assignToRaw || <span className="italic text-blue-600">Blank</span>}
+                            </td>
+                            <td className="py-3 px-3.5 font-medium text-content-primary whitespace-nowrap">
+                              {r.matchedEmployeeName || (r.assignmentStatus === 'UNASSIGNED' ? 'Unassigned Pool' : '—')}
+                            </td>
+                            <td className="py-3 px-3.5 whitespace-nowrap">
+                              {r.matchedEmployeeRole || '—'}
+                            </td>
+                            <td className="py-3 px-3.5 whitespace-nowrap">
+                              {r.assignmentStatus ? (
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                                    r.assignmentStatus === 'MATCHED'
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : r.assignmentStatus === 'UNASSIGNED'
+                                      ? 'bg-blue-100 text-blue-800'
+                                      : r.assignmentStatus === 'AMBIGUOUS'
+                                      ? 'bg-orange-100 text-orange-800'
+                                      : 'bg-rose-100 text-rose-800'
+                                  }`}
+                                >
+                                  {r.assignmentStatus === 'MATCHED'
+                                    ? 'Matched'
+                                    : r.assignmentStatus === 'UNASSIGNED'
+                                    ? 'Unassigned'
+                                    : r.assignmentStatus === 'AMBIGUOUS'
+                                    ? 'Ambiguous'
+                                    : 'Invalid'}
+                                </span>
+                              ) : (
+                                <span className="text-content-muted">—</span>
+                              )}
+                            </td>
+                          </>
+                        )}
                         <td className="py-3 px-3.5">
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
@@ -1345,7 +1529,7 @@ export const BulkUploadPage: React.FC = () => {
                           </span>
                         </td>
                         <td className="py-3 px-3.5 text-content-secondary">
-                          {r.status === 'VALID' ? 'Ready to import' : r.reason}
+                          {r.status === 'VALID' ? r.reason || 'Ready to import' : r.reason}
                         </td>
                       </tr>
                     ))
@@ -1893,9 +2077,11 @@ export const BulkUploadPage: React.FC = () => {
                     <div className="bg-emerald-800 text-emerald-100 px-4 py-2 text-xs font-mono flex items-center justify-between">
                       <span className="font-semibold flex items-center gap-2">
                         <FileSpreadsheet className="w-3.5 h-3.5" />
-                        Neuways_Leads_Template.xlsx &bull; Sheet1 (Preview Only)
+                        Neuways_Leads_Template.xlsx &bull; Leads Template (Preview)
                       </span>
-                      <span className="text-[11px] opacity-80">11 Columns &bull; 7 Rows</span>
+                      <span className="text-[11px] opacity-80">
+                        {SAMPLE_COLUMNS.length} Columns &bull; {SAMPLE_RECORDS.length} Rows
+                      </span>
                     </div>
 
                     <div className="overflow-x-auto max-h-[380px]">
@@ -1919,7 +2105,11 @@ export const BulkUploadPage: React.FC = () => {
                               <th
                                 key={col.key}
                                 className={`py-2.5 px-3.5 whitespace-nowrap border-r border-edge font-bold ${
-                                  col.required ? 'text-rose-700 bg-rose-50/50' : 'text-content-primary'
+                                  col.required
+                                    ? 'text-rose-700 bg-rose-50/50'
+                                    : col.key === 'assignTo'
+                                    ? 'text-emerald-800 bg-emerald-50/60'
+                                    : 'text-content-primary'
                                 }`}
                               >
                                 {col.label} {col.required && <span className="text-rose-600 font-bold">*</span>}
@@ -1946,6 +2136,9 @@ export const BulkUploadPage: React.FC = () => {
                                 {row.projectName}
                               </td>
                               <td className="py-2.5 px-3.5 text-content-secondary whitespace-nowrap border-r border-edge">
+                                {row.preferredLocation}
+                              </td>
+                              <td className="py-2.5 px-3.5 text-content-secondary whitespace-nowrap border-r border-edge">
                                 {row.requirement}
                               </td>
                               <td className="py-2.5 px-3.5 text-content-secondary whitespace-nowrap border-r border-edge font-mono">
@@ -1965,8 +2158,19 @@ export const BulkUploadPage: React.FC = () => {
                                   {row.preferredContactMethod}
                                 </span>
                               </td>
-                              <td className="py-2.5 px-3.5 text-content-secondary whitespace-nowrap">
+                              <td className="py-2.5 px-3.5 text-content-secondary whitespace-nowrap border-r border-edge">
                                 {row.preferredContactTiming}
+                              </td>
+                              <td className="py-2.5 px-3.5 whitespace-nowrap">
+                                {row.assignTo ? (
+                                  <span className="font-mono text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                                    {row.assignTo}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">
+                                    Blank (Unassigned)
+                                  </span>
+                                )}
                               </td>
                             </tr>
                           ))}
@@ -2021,37 +2225,66 @@ export const BulkUploadPage: React.FC = () => {
 
                 <div className="p-4 bg-surface-muted/40 border border-edge rounded-xl">
                   <span className="text-xs font-bold text-content-primary flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
-                    Accepted Contact Methods
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                    Assign To (Registered Email Only)
                   </span>
                   <p className="text-[11px] text-content-secondary mt-1 leading-relaxed">
-                    Preferred Contact Method accepts CALL, WHATSAPP, or EMAIL. Budget accepts plain numbers (e.g. 8500000).
+                    Enter the exact registered CRM employee email (e.g. agent@example.com). Employee names are rejected to prevent duplicate-name conflicts. Leave blank to place in the Unassigned Pool.
                   </p>
                 </div>
 
                 <div className="p-4 bg-surface-muted/40 border border-edge rounded-xl">
                   <span className="text-xs font-bold text-content-primary flex items-center gap-1.5">
                     <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                    Limits & Safe Routing
+                    Limits & Safe Import
                   </span>
                   <p className="text-[11px] text-content-secondary mt-1 leading-relaxed">
-                    Maximum 500 records per upload (5 MB size limit). Duplicate phone numbers are skipped automatically. Unmapped projects route to Unassigned Queue.
+                    Replace the sample rows before uploading. Max 500 records (5 MB limit). Duplicate phone numbers are skipped and never reassign existing leads.
                   </p>
                 </div>
               </div>
             </div>
 
-            {/* Modal Footer (Strictly View-Only: No Download Button) */}
+            {/* Modal Footer (Preview + Real Excel & CSV Downloads) */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-4 px-4 sm:px-6 border-t border-edge bg-surface-muted/30 shrink-0">
               <span className="text-xs text-content-secondary italic">
-                View-only template preview. Format your Excel or CSV file according to the headers above.
+                Download a ready-to-use template and replace sample rows before uploading.
               </span>
-              <button
-                onClick={() => setIsSampleModalOpen(false)}
-                className="min-h-[40px] w-full sm:w-auto px-5 py-2 text-xs font-semibold text-content-primary bg-surface-card hover:bg-surface-hover border border-edge rounded-xl transition shadow-sm"
-              >
-                Close Template Viewer
-              </button>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleDownloadTemplate('xlsx')}
+                  disabled={downloadingTemplate !== null}
+                  className="min-h-[40px] flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition shadow-sm disabled:opacity-60"
+                >
+                  {downloadingTemplate === 'xlsx' ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span>Download Excel (.xlsx)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDownloadTemplate('csv')}
+                  disabled={downloadingTemplate !== null}
+                  className="min-h-[40px] flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-content-primary bg-surface-card hover:bg-surface-hover border border-edge rounded-xl transition shadow-sm disabled:opacity-60"
+                >
+                  {downloadingTemplate === 'csv' ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span>Download CSV (.csv)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsSampleModalOpen(false)}
+                  className="min-h-[40px] px-4 py-2 text-xs font-semibold text-content-secondary hover:text-content-primary bg-surface-card hover:bg-surface-hover border border-edge rounded-xl transition shadow-sm"
+                >
+                  Close Template Viewer
+                </button>
+              </div>
             </div>
           </div>
         </div>

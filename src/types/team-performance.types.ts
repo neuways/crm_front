@@ -117,6 +117,7 @@ export interface StageBreakdownMetrics {
     junk: number;
     rejected: number;
     bookedOutside: number;
+    bookedBySomeone?: number;
     dnc: number;
     otherOutcomes: number;
   };
@@ -149,6 +150,26 @@ export interface TeamPerformanceEmployeeRow {
   followUpLeads: number;
   updatedLeads: number;
   pendingFollowUps: number;
+  todaysFollowUps?: number;
+  futureFollowUps?: number;
+  connected?: number;
+  detailsShared?: number;
+  meetingPlanned?: number;
+  siteVisitPlanned?: number;
+  meetingDone?: number;
+  siteVisitDone?: number;
+  dealDoneCurrent?: number;
+  rejected?: number;
+  dncCount?: number;
+  otherExcludedCount?: number;
+  rejectedBreakdown?: {
+    junk: number;
+    notInterested: number;
+    dealLost: number;
+    bookedOther: number;
+    bookedBySomeone: number;
+    legacyRejected: number;
+  };
   meetingScheduled: number;
   siteVisitScheduled: number;
   negotiation: number;
@@ -247,6 +268,11 @@ export interface DrilldownLeadRow {
   assignedToName: string;
   assignmentDate: string | null;
   currentStage: string;
+  currentStageLabel?: string;
+  parentCategory?: 'PIPELINE' | 'WON' | 'REJECTED' | 'DNC';
+  isRejected?: boolean;
+  rejectionReasonCode?: string | null;
+  statusLabel?: string;
   leadStatus: string;
   lastFollowUpAt: string | null;
   lastFollowUpOutcome: string | null;

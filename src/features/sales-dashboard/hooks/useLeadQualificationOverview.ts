@@ -11,17 +11,18 @@ export interface UseLeadQualificationOverviewOptions {
   isDemoMode?: boolean;
   pageSize?: number;
   period?: DashboardPeriod;
+  newLeadsPeriod?: DashboardPeriod;
 }
 
 const DEFAULT_MATRIX: LeadQualificationMatrix = {
   title: "Lead Qualification",
   subtitle:
-    "Real-time customer journey distribution from follow-up outcomes (0%–80%) & completed deals",
-  percentages: ["0%", "5%", "10%", "20%", "30%", "40%", "50%", "60%", "80%"],
-  hotRow: { values: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
-  warmRow: { values: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
-  coldRow: { values: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
-  possRow: { values: [0, 0, 0, 0, 0, 0, 0, 0, 0] },
+    "Real-time current stage qualification distribution (0%–100%)",
+  percentages: ["0%", "10%", "20%", "30%", "40%", "50%", "60%", "80%"],
+  hotRow: { values: [0, 0, 0, 0, 0, 0, 0, 0] },
+  warmRow: { values: [0, 0, 0, 0, 0, 0, 0, 0] },
+  coldRow: { values: [0, 0, 0, 0, 0, 0, 0, 0] },
+  possRow: { values: [0, 0, 0, 0, 0, 0, 0, 0] },
   isPopulated: false,
   totalActiveLeads: 0,
   scoredLeadsCount: 0,
@@ -104,6 +105,7 @@ export function useLeadQualificationOverview(
   const isDemoMode = options?.isDemoMode ?? false;
   const pageSize = options?.pageSize ?? 20;
   const period = options?.period;
+  const newLeadsPeriod = options?.newLeadsPeriod;
 
   const [overview, setOverview] =
     useState<LeadQualificationOverviewData | null>(null);
@@ -129,6 +131,7 @@ export function useLeadQualificationOverview(
           page: targetPage,
           limit: pageSize,
           ...(period ? { period } : {}),
+          ...(newLeadsPeriod ? { newLeadsPeriod } : {}),
         });
         if (seq !== seqRef.current) return;
         if (res.success && res.data) {
@@ -158,7 +161,7 @@ export function useLeadQualificationOverview(
         }
       }
     },
-    [enabled, isDemoMode, page, pageSize, period],
+    [enabled, isDemoMode, page, pageSize, period, newLeadsPeriod],
   );
 
   useEffect(() => {
@@ -193,15 +196,15 @@ export function useLeadQualificationOverview(
     return {
       title: "Lead Qualification",
       subtitle:
-        "Real-time customer journey distribution from follow-up outcomes (0%–80%) & completed deals",
+        "Real-time current stage qualification distribution (0%–100%)",
       percentages: (overview.matrixPercentages ||
         overview.percentages) as unknown as LeadQualificationMatrix["percentages"],
       hotRow: overview.matrixHotRow || overview.hotRow,
       warmRow: overview.matrixWarmRow || {
-        values: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+        values: [0, 0, 0, 0, 0, 0, 0, 0],
       },
       coldRow: overview.matrixColdRow || {
-        values: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+        values: [0, 0, 0, 0, 0, 0, 0, 0],
       },
       possRow: overview.matrixPossRow || overview.possRow,
       isPopulated: overview.isPopulated,

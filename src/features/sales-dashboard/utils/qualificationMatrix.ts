@@ -7,16 +7,15 @@ import type {
 export type QualificationGridCategory = 'HOT' | 'WARM' | 'COLD';
 export type QualificationMatrixCategory = MatrixQualificationCategory;
 
-export type QualificationPercentageValue = 0 | 5 | 10 | 20 | 30 | 40 | 50 | 60 | 80;
+export type QualificationPercentageValue = 0 | 10 | 20 | 30 | 40 | 50 | 60 | 80;
 export type QualificationLeadPercentageValue = QualificationPercentageValue | 100;
 
 export const QUALIFICATION_PERCENTAGES: readonly QualificationPercentageValue[] = [
-  0, 5, 10, 20, 30, 40, 50, 60, 80,
+  0, 10, 20, 30, 40, 50, 60, 80,
 ] as const;
 
 export const STAGE_MILESTONE_BY_PERCENTAGE: Record<QualificationLeadPercentageValue, string> = {
-  0: 'No Answer',
-  5: 'Call Back Requested',
+  0: 'New Lead',
   10: 'Connected & Discussed',
   20: 'Details Shared',
   30: 'Meeting Planned',
@@ -114,12 +113,54 @@ function formatRelativeDate(iso?: string): string {
   }
 }
 
+const STAGE_LABEL_BY_CODE: Record<string, string> = {
+  NEW_LEAD: 'New Lead',
+  NEW_NO_INTERACTION: 'New Lead',
+  CONNECTED: 'Connected & Discussed',
+  DETAILS_SHARED: 'Details Shared',
+  MEETING_PLAN: 'Meeting Planned',
+  MEETING_SCHEDULED: 'Meeting Planned',
+  MEETING_DONE: 'Meeting Done',
+  SITE_VISIT_PLAN: 'Site Visit Planned',
+  SITE_VISIT_PLANNED: 'Site Visit Planned',
+  SITE_VISIT_COMPLETED: 'Site Visit Done',
+  NEGOTIATION: 'Negotiation',
+  DEAL_DONE: 'Deal Done',
+};
+
+function isGenericFollowUpLabel(raw?: string | null): boolean {
+  if (!raw) return true;
+  const cleaned = raw.replace(/^\d+\.\s*/, '').trim().toLowerCase().replace(/[\s_-]+/g, ' ');
+  return !cleaned || cleaned === 'follow up' || cleaned === 'followup';
+}
+
+function resolveAuthoritativeMatrixStageLabel(
+  prospect: QualifiedJourneyProspectItem,
+  pct: QualificationLeadPercentageValue
+): string {
+  const candidates = [
+    prospect.resolvedCurrentStageLabel,
+    prospect.currentStageLabel,
+  ];
+  for (const raw of candidates) {
+    if (typeof raw === 'string' && !isGenericFollowUpLabel(raw)) {
+      return raw.replace(/^\d+\.\s*/, '').trim();
+    }
+  }
+  const code = String(prospect.currentStageCode || '').trim().toUpperCase();
+  if (code && STAGE_LABEL_BY_CODE[code]) {
+    return STAGE_LABEL_BY_CODE[code];
+  }
+  return STAGE_MILESTONE_BY_PERCENTAGE[pct];
+}
+
 export function mapOverviewProspectToMatrixLead(
   prospect: QualifiedJourneyProspectItem
 ): QualificationMatrixLeadItem {
   const isCompleted =
     prospect.qualificationCategory === 'COMPLETED' ||
     prospect.currentStage === 'DEAL_DONE' ||
+    prospect.currentStageCode === 'DEAL_DONE' ||
     (typeof prospect.matrixPercentage === 'number' && prospect.matrixPercentage >= 100) ||
     prospect.journeyProgress >= 100;
 
@@ -155,11 +196,7 @@ export function mapOverviewProspectToMatrixLead(
   const reportingManager =
     hierarchy?.manager?.name ?? prospect.reportingManagerName ?? null;
 
-  const stageSummary =
-    prospect.journeyProgressStage ||
-    prospect.currentInteractionOutcomeLabel ||
-    prospect.currentStageLabel ||
-    STAGE_MILESTONE_BY_PERCENTAGE[pct];
+  const stageSummary = resolveAuthoritativeMatrixStageLabel(prospect, pct);
 
   const nextFollowUp = prospect.nextFollowUpDate
     ? prospect.nextFollowUpTime
@@ -176,7 +213,7 @@ export function mapOverviewProspectToMatrixLead(
     mobile: mobile || '—',
     rawMobile: mobile,
     projectName: prospect.projectName?.trim() || 'Project not specified',
-    requirement: prospect.requirement?.trim() || prospect.currentStageLabel || 'Active Lead',
+    requirement: prospect.requirement?.trim() || stageSummary || 'Active Lead',
     budget: formatBudgetLabel(prospect),
     assignedAgent,
     assignedAgentRole,
@@ -194,10 +231,10 @@ export function extractCountsFromOverview(overview?: LeadQualificationOverviewDa
   totalWarm: number;
   totalCold: number;
   totalCompletedDeals: number;
+  legacyUnmappedCount: number;
 } {
   const emptyRow = (): Record<QualificationPercentageValue, number> => ({
     0: 0,
-    5: 0,
     10: 0,
     20: 0,
     30: 0,
@@ -210,6 +247,7 @@ export function extractCountsFromOverview(overview?: LeadQualificationOverviewDa
   const hotByPct = emptyRow();
   const warmByPct = emptyRow();
   const coldByPct = emptyRow();
+  let legacyUnmappedCount = 0;
 
   if (!overview) {
     return {
@@ -218,6 +256,7 @@ export function extractCountsFromOverview(overview?: LeadQualificationOverviewDa
       totalWarm: 0,
       totalCold: 0,
       totalCompletedDeals: 0,
+      legacyUnmappedCount: 0,
     };
   }
 
@@ -238,6 +277,11 @@ export function extractCountsFromOverview(overview?: LeadQualificationOverviewDa
         hotByPct[key] = Number(hotArr[idx]) || 0;
         warmByPct[key] = Number(warmArr[idx]) || 0;
         coldByPct[key] = Number(coldArr[idx]) || 0;
+      } else {
+        legacyUnmappedCount +=
+          (Number(hotArr[idx]) || 0) +
+          (Number(warmArr[idx]) || 0) +
+          (Number(coldArr[idx]) || 0);
       }
     });
   } else if (Array.isArray(hotArr) && hotArr.length === QUALIFICATION_PERCENTAGES.length) {
@@ -248,18 +292,11 @@ export function extractCountsFromOverview(overview?: LeadQualificationOverviewDa
     });
   }
 
-  const totalHot =
-    typeof overview.matrixHotCount === 'number'
-      ? overview.matrixHotCount
-      : QUALIFICATION_PERCENTAGES.reduce<number>((sum, pct) => sum + hotByPct[pct], 0);
-  const totalWarm =
-    typeof overview.matrixWarmCount === 'number'
-      ? overview.matrixWarmCount
-      : QUALIFICATION_PERCENTAGES.reduce<number>((sum, pct) => sum + warmByPct[pct], 0);
-  const totalCold =
-    typeof overview.matrixColdCount === 'number'
-      ? overview.matrixColdCount
-      : QUALIFICATION_PERCENTAGES.reduce<number>((sum, pct) => sum + coldByPct[pct], 0);
+  // Always derive header totals directly from visible applicable cells so headers
+  // mathematically match row sums even if an older backend payload contains a legacy 5% bucket.
+  const totalHot = hotByPct[40] + hotByPct[60] + hotByPct[80];
+  const totalWarm = warmByPct[20] + warmByPct[30] + warmByPct[50];
+  const totalCold = coldByPct[0] + coldByPct[10];
   const totalCompletedDeals =
     typeof overview.completedDealsCount === 'number' ? overview.completedDealsCount : 0;
 
@@ -269,6 +306,7 @@ export function extractCountsFromOverview(overview?: LeadQualificationOverviewDa
     totalWarm,
     totalCold,
     totalCompletedDeals,
+    legacyUnmappedCount,
   };
 }
 
@@ -283,7 +321,6 @@ export function getQualificationMatrixCounts(
 } {
   const emptyRow = (): Record<QualificationPercentageValue, number> => ({
     0: 0,
-    5: 0,
     10: 0,
     20: 0,
     30: 0,

@@ -43,7 +43,13 @@ const PRESET_OPTIONS: Array<{ key: MmDatePreset; label: string }> = [
   { key: 'custom', label: 'Custom Date Range' },
 ];
 
-const QUAL_PERCENTAGES = [0, 5, 10, 20, 30, 40, 50, 60, 80] as const;
+const QUAL_PERCENTAGES = [0, 10, 20, 30, 40, 50, 60, 80] as const;
+
+const PRIMARY_QUAL_PCTS: Record<'HOT' | 'WARM' | 'COLD', Set<number>> = {
+  HOT: new Set([40, 60, 80]),
+  WARM: new Set([20, 30, 50]),
+  COLD: new Set([0, 10]),
+};
 
 interface SavedDashboardState {
   period?: MmDatePreset;
@@ -806,7 +812,11 @@ export const MarketingManagerDashboardPage: React.FC = () => {
                     </td>
                     {QUAL_PERCENTAGES.map((pct) => (
                       <td key={`hot-${pct}`} className="px-2 py-3 text-center border-r border-edge-subtle">
-                        {renderQualCell('HOT', pct, qual?.matrix.HOT[pct] || 0, 'bg-orange-50 border-orange-300 text-red-900 hover:bg-orange-100')}
+                        {PRIMARY_QUAL_PCTS.HOT.has(pct) ? (
+                          renderQualCell('HOT', pct, qual?.matrix.HOT[pct] || 0, 'bg-orange-50 border-orange-300 text-red-900 hover:bg-orange-100')
+                        ) : (
+                          <span className="text-slate-300 select-none">—</span>
+                        )}
                       </td>
                     ))}
                     <td className="px-2 py-3 text-center text-slate-300">—</td>
@@ -819,7 +829,11 @@ export const MarketingManagerDashboardPage: React.FC = () => {
                     </td>
                     {QUAL_PERCENTAGES.map((pct) => (
                       <td key={`warm-${pct}`} className="px-2 py-3 text-center border-r border-edge-subtle">
-                        {renderQualCell('WARM', pct, qual?.matrix.WARM[pct] || 0, 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100')}
+                        {PRIMARY_QUAL_PCTS.WARM.has(pct) ? (
+                          renderQualCell('WARM', pct, qual?.matrix.WARM[pct] || 0, 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100')
+                        ) : (
+                          <span className="text-slate-300 select-none">—</span>
+                        )}
                       </td>
                     ))}
                     <td className="px-2 py-3 text-center text-slate-300">—</td>
@@ -828,11 +842,15 @@ export const MarketingManagerDashboardPage: React.FC = () => {
                   <tr>
                     <td className="sticky left-0 z-10 bg-[#f4f9ff] border-l-4 border-l-sky-500 px-4 py-3 border-r border-edge">
                       <div className="font-bold text-sky-950">Cold Leads</div>
-                      <div className="text-[10px] text-sky-800">No Answer · Call Back Requested · Connected &amp; Discussed</div>
+                      <div className="text-[10px] text-sky-800">New Lead · Connected &amp; Discussed</div>
                     </td>
                     {QUAL_PERCENTAGES.map((pct) => (
                       <td key={`cold-${pct}`} className="px-2 py-3 text-center border-r border-edge-subtle">
-                        {renderQualCell('COLD', pct, qual?.matrix.COLD[pct] || 0, 'bg-sky-50 border-sky-300 text-sky-900 hover:bg-sky-100')}
+                        {PRIMARY_QUAL_PCTS.COLD.has(pct) ? (
+                          renderQualCell('COLD', pct, qual?.matrix.COLD[pct] || 0, 'bg-sky-50 border-sky-300 text-sky-900 hover:bg-sky-100')
+                        ) : (
+                          <span className="text-slate-300 select-none">—</span>
+                        )}
                       </td>
                     ))}
                     <td className="px-2 py-3 text-center text-slate-300">—</td>

@@ -12,39 +12,49 @@ import {
   MmStageDrilldownResponse,
 } from '../../services/marketing-manager.service.js';
 
+const REJECTED_STAGE_CODES = new Set([
+  'REJECTED',
+  'JUNK',
+  'NOT_INTERESTED',
+  'DEAL_LOST',
+  'BOOKED_OTHER',
+  'BOOKED_BY_SOMEONE',
+  'BOOKED_OUTER_SIDE',
+  'BOOKED_OUTSIDE',
+]);
+
 const MM_STAGE_LABELS: Record<string, string> = {
-  NEW_LEAD: 'New Lead',
-  NEW_NO_INTERACTION: 'New Lead',
-  FOLLOW_UP: 'Follow-up',
-  NO_ANSWER: 'No Answer',
-  SWITCHED_OFF: 'Switched Off',
-  CALL_BACK_REQUESTED: 'Call Back Requested',
+  NEW_LEAD: 'New',
+  NEW_NO_INTERACTION: 'New',
   CONNECTED: 'Connected & Discussed',
   DETAILS_SHARED: 'Details Shared',
-  MEETING_PLAN: 'Meeting Scheduled',
-  MEETING_SCHEDULED: 'Meeting Scheduled',
-  MEETING_DONE: 'Meeting Done',
+  MEETING_PLAN: 'Meeting Planned',
+  MEETING_SCHEDULED: 'Meeting Planned',
   SITE_VISIT_PLAN: 'Site Visit Planned',
   SITE_VISIT_PLANNED: 'Site Visit Planned',
+  MEETING_DONE: 'Meeting Done',
   SITE_VISIT_COMPLETED: 'Site Visit Done',
   NEGOTIATION: 'Negotiation',
   DEAL_DONE: 'Deal Done',
-  DEAL_LOST: 'Deal Lost',
-  NOT_INTERESTED: 'Rejected',
   REJECTED: 'Rejected',
   JUNK: 'Junk',
-  BOOKED_OUTER_SIDE: 'Booked Outside',
+  NOT_INTERESTED: 'Not Interested',
+  DEAL_LOST: 'Deal Lost',
+  BOOKED_OTHER: 'Booked Other',
+  BOOKED_BY_SOMEONE: 'Booked by Someone',
+  BOOKED_OUTER_SIDE: 'Booked Other',
   DNC: 'Do Not Contact',
 };
 
-const formatStageLabel = (stage: string): string => {
+const formatStageLabel = (stage: string, explicitLabel?: string): string => {
+  if (explicitLabel && explicitLabel.trim()) return explicitLabel.trim();
   const key = String(stage || '').trim().toUpperCase().replace(/\s+/g, '_');
   return MM_STAGE_LABELS[key] || String(stage || '').replace(/_/g, ' ') || '—';
 };
 
-const getStageBadgeClasses = (stage: string): string => {
+const getStageBadgeClasses = (stage: string, isRejectedFlag?: boolean): string => {
   const key = String(stage || '').trim().toUpperCase().replace(/\s+/g, '_');
-  if (key === 'REJECTED' || key === 'NOT_INTERESTED') {
+  if (isRejectedFlag || REJECTED_STAGE_CODES.has(key)) {
     return 'bg-red-50 text-red-700 border border-red-200';
   }
   return 'bg-blue-50 text-brand-primary border border-blue-200';
@@ -197,13 +207,18 @@ export const MarketingManagerStageDetailsPage: React.FC = () => {
                   <th className="px-3 py-3">Mobile Number</th>
                   <th className="px-3 py-3">Email Address</th>
                   <th className="px-3 py-3">Current Stage</th>
-                  <th className="px-3 py-3">Lead Status</th>
+                  <th className="px-3 py-3">Status</th>
                   <th className="px-3 py-3">Assigned Date</th>
                   <th className="px-3 py-3">Follow-up Date &amp; Time</th>
-                  {data?.isOutcomeDrilldown && (
+                  {data?.isOutcomeDrilldown ? (
                     <>
                       <th className="px-3 py-3">Selected Outcome</th>
                       <th className="px-3 py-3">Interaction Time</th>
+                    </>
+                  ) : (
+                    <>
+                      <th className="px-3 py-3">Latest Interaction</th>
+                      <th className="px-3 py-3">Last Interaction Date &amp; Time</th>
                     </>
                   )}
                 </tr>
@@ -212,7 +227,7 @@ export const MarketingManagerStageDetailsPage: React.FC = () => {
                 {!data?.rows.length ? (
                   <tr>
                     <td
-                      colSpan={data?.isOutcomeDrilldown ? 11 : 9}
+                      colSpan={11}
                       className="px-4 py-8 text-center text-content-muted"
                     >
                       No matching records found.
@@ -229,21 +244,39 @@ export const MarketingManagerStageDetailsPage: React.FC = () => {
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         <span
                           className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold ${getStageBadgeClasses(
-                            r.currentStage
+                            r.currentStage,
+                            r.isRejected
                           )}`}
                         >
-                          {formatStageLabel(r.currentStage)}
+                          {formatStageLabel(r.currentStage, r.currentStageLabel)}
                         </span>
                       </td>
-                      <td className="px-3 py-2.5">{r.leadStatus}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap">
+                        {r.statusLabel === 'Rejected' || r.isRejected ? (
+                          <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                            {r.statusLabel || 'Rejected'}
+                          </span>
+                        ) : (
+                          r.statusLabel || r.leadStatus
+                        )}
+                      </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">{formatIst(r.assignedDate)}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap">{r.followUpDateTime || '—'}</td>
-                      {data.isOutcomeDrilldown && (
+                      {data.isOutcomeDrilldown ? (
                         <>
                           <td className="px-3 py-2.5 font-semibold text-brand-primary">
                             {r.interactionOutcome || data.metricLabel}
                           </td>
                           <td className="px-3 py-2.5 whitespace-nowrap">{formatIst(r.interactionAt)}</td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="px-3 py-2.5 font-medium text-content-primary">
+                            {r.lastFollowUpOutcome || r.interactionOutcome || '—'}
+                          </td>
+                          <td className="px-3 py-2.5 whitespace-nowrap">
+                            {formatIst(r.lastFollowUpAt || r.interactionAt)}
+                          </td>
                         </>
                       )}
                     </tr>

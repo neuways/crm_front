@@ -170,11 +170,21 @@ export const TEN_OUTCOME_COLUMNS: readonly OutcomeCategoryColumnDef[] = [
   { key: 'DEAL_DONE', field: 'dealDone', label: 'Deal Done' },
 ] as const;
 
+export const SEVEN_CURRENT_STAGE_COLUMNS: ReadonlyArray<
+  OutcomeCategoryColumnDef & { key: FollowUpNineCategoryKey; field: keyof SalesFollowUpNineStageCounts }
+> = [
+  { key: 'CONNECTED', field: 'connected', label: 'Connected & Discussed' },
+  { key: 'DETAILS_SHARED', field: 'detailsShared', label: 'Details Shared' },
+  { key: 'MEETING_SCHEDULED', field: 'meetingPlanned', label: 'Meeting Planned' },
+  { key: 'MEETING_DONE', field: 'meetingDone', label: 'Meeting Done' },
+  { key: 'SITE_VISIT_PLANNED', field: 'siteVisitPlanned', label: 'Site Visit Planned' },
+  { key: 'SITE_VISIT_COMPLETED', field: 'siteVisitDone', label: 'Site Visit Done' },
+  { key: 'NEGOTIATION', field: 'negotiation', label: 'Negotiation' },
+] as const;
+
 export const NINE_OUTCOME_COLUMNS: ReadonlyArray<
   OutcomeCategoryColumnDef & { key: FollowUpNineCategoryKey; field: keyof SalesFollowUpNineStageCounts }
-> = TEN_OUTCOME_COLUMNS.slice(0, 9) as ReadonlyArray<
-  OutcomeCategoryColumnDef & { key: FollowUpNineCategoryKey; field: keyof SalesFollowUpNineStageCounts }
->;
+> = SEVEN_CURRENT_STAGE_COLUMNS;
 
 function createEmptyNineCounts(): SalesFollowUpNineStageCounts {
   return {
@@ -386,8 +396,7 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
   const modalFetchSeqRef = useRef<number>(0);
 
   const isLegacyAdminView = Boolean(useLegacyFourStageView);
-  const isAdminSevenStageView = !isLegacyAdminView && viewerRole === 'ADMIN';
-  const isOutcomeCategoriesView = !isLegacyAdminView && !isAdminSevenStageView;
+  const isOutcomeCategoriesView = !isLegacyAdminView;
 
   const stageCountsByBucket = useMemo<Record<FollowUpBucket, SalesFollowUpStageCounts>>(() => {
     return {
@@ -416,12 +425,15 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
   const outcomeCountsByBucket = useMemo(() => {
     return {
       PENDING:
+        schedule.activeCurrentStageCounts?.pending ||
         schedule.outcomeStageCounts?.pending ||
         summarizeOutcomeCounts<SalesFollowUpNineStageCounts>(schedule.pending || [], false),
       TODAY:
+        schedule.activeCurrentStageCounts?.today ||
         schedule.outcomeStageCounts?.today ||
-        summarizeOutcomeCounts<SalesFollowUpTenStageCounts>(schedule.today || [], true),
+        summarizeOutcomeCounts<SalesFollowUpNineStageCounts>(schedule.today || [], false),
       FUTURE:
+        schedule.activeCurrentStageCounts?.future ||
         schedule.outcomeStageCounts?.future ||
         summarizeOutcomeCounts<SalesFollowUpNineStageCounts>(schedule.future || [], false),
     };
@@ -438,9 +450,15 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
       r.siteVisitPlanned +
       r.siteVisitDone +
       r.dealDone;
-    const sumNineRow = (r: SalesFollowUpNineStageCounts) =>
-      r.noAnswer +
-      r.callBackRequested +
+    const sumActiveCurrentRow = (r: {
+      connected: number;
+      detailsShared: number;
+      meetingPlanned: number;
+      meetingDone: number;
+      siteVisitPlanned: number;
+      siteVisitDone: number;
+      negotiation: number;
+    }) =>
       r.connected +
       r.detailsShared +
       r.meetingPlanned +
@@ -448,19 +466,21 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
       r.siteVisitPlanned +
       r.siteVisitDone +
       r.negotiation;
-    const sumTenRow = (r: SalesFollowUpTenStageCounts) => sumNineRow(r) + r.dealDone;
 
     if (isOutcomeCategoriesView) {
       return {
         PENDING:
+          schedule.activeCurrentStageCounts?.totals?.pending ??
           schedule.outcomeStageCounts?.totals?.pending ??
-          sumNineRow(outcomeCountsByBucket.PENDING),
+          sumActiveCurrentRow(outcomeCountsByBucket.PENDING),
         TODAY:
+          schedule.activeCurrentStageCounts?.totals?.today ??
           schedule.outcomeStageCounts?.totals?.today ??
-          sumTenRow(outcomeCountsByBucket.TODAY),
+          sumActiveCurrentRow(outcomeCountsByBucket.TODAY),
         FUTURE:
+          schedule.activeCurrentStageCounts?.totals?.future ??
           schedule.outcomeStageCounts?.totals?.future ??
-          sumNineRow(outcomeCountsByBucket.FUTURE),
+          sumActiveCurrentRow(outcomeCountsByBucket.FUTURE),
       };
     }
 
@@ -508,9 +528,8 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
           ? schedule.today || []
           : schedule.future || [];
       if (stageMode === 'categories' || outcomeStageKey) {
-        const includeDealDone = bucket === 'TODAY';
         return list.filter((it) => {
-          const derived = deriveOutcomeCategoryKey(it, includeDealDone);
+          const derived = deriveOutcomeCategoryKey(it, false);
           if (!derived) return false;
           return outcomeStageKey ? derived === outcomeStageKey : true;
         });
@@ -651,7 +670,8 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
     ? BUCKET_SECTIONS.find((b) => b.key === modalSelection.bucket)
     : undefined;
   const activeStageMeta = modalSelection?.outcomeStageKey
-    ? TEN_OUTCOME_COLUMNS.find((s) => s.key === modalSelection.outcomeStageKey)
+    ? SEVEN_CURRENT_STAGE_COLUMNS.find((s) => s.key === modalSelection.outcomeStageKey) ||
+      TEN_OUTCOME_COLUMNS.find((s) => s.key === modalSelection.outcomeStageKey)
     : modalSelection?.stageKey
     ? SEVEN_STAGE_COLUMNS.find((s) => s.key === modalSelection.stageKey)
     : modalSelection?.stageCategory
@@ -667,7 +687,7 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
         const sevenStageCounts = sevenStageCountsByBucket[cfg.key];
         const isBucketTotalClickable = !isLegacyAdminView || totalCount > 0;
         const categoryColumns: readonly OutcomeCategoryColumnDef[] =
-          cfg.key === 'TODAY' ? TEN_OUTCOME_COLUMNS : NINE_OUTCOME_COLUMNS;
+          SEVEN_CURRENT_STAGE_COLUMNS;
         const bucketOutcomeCounts = outcomeCountsByBucket[cfg.key] as SalesFollowUpTenStageCounts;
 
         return (
@@ -800,17 +820,17 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                 })}
               </div>
             ) : isOutcomeCategoriesView ? (
-              /* Sales & Manager Stage-wise Category Grid (9 for Pending/Future, 10 with Deal Done ONLY for Today's) */
+              /* Authoritative 7 Current Stage Cards — 4+3 Desktop Grid (All Roles, All Buckets) */
               <div
                 role="region"
-                aria-label={`${cfg.title} Stage Summary`}
+                aria-label={`${cfg.title} Current Stage Summary`}
                 className="p-3 sm:p-4 border-b border-edge-subtle bg-surface-subtle/25 min-w-0"
               >
                 <div
                   className={
                     mobileStagePills
-                      ? 'flex overflow-x-auto no-scrollbar gap-2 pb-1 whitespace-nowrap sm:grid sm:grid-cols-3 lg:grid-cols-5 sm:gap-2.5 sm:pb-0 sm:overflow-visible sm:whitespace-normal'
-                      : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5'
+                      ? 'flex overflow-x-auto no-scrollbar gap-2 pb-1 whitespace-nowrap sm:grid sm:grid-cols-3 lg:grid-cols-4 sm:gap-2.5 sm:pb-0 sm:overflow-visible sm:whitespace-normal'
+                      : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5'
                   }
                 >
                   {categoryColumns.map((col, idx) => {
@@ -1120,14 +1140,14 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                             <span
                               className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${stageMeta.cls}`}
                             >
-                              {stageMeta.label}
+                              Current Stage: {item.currentStageLabel || stageMeta.label}
                             </span>
                             {outcomeMeta && (
                               <span
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${outcomeMeta.badgeCls}`}
                               >
                                 <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${outcomeMeta.dotCls}`} />
-                                {outcomeMeta.popupLabel || outcomeMeta.label}
+                                Latest: {outcomeMeta.popupLabel || outcomeMeta.label}
                               </span>
                             )}
                             {typeof item.journeyProgress === 'number' && (
@@ -1303,14 +1323,14 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                                 <span
                                   className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${stageMeta.cls}`}
                                 >
-                                  {stageMeta.label}
+                                  {item.currentStageLabel || stageMeta.label}
                                 </span>
                                 {outcomeMeta && (
                                   <span
                                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${outcomeMeta.badgeCls}`}
                                   >
                                     <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${outcomeMeta.dotCls}`} />
-                                    {outcomeMeta.popupLabel || outcomeMeta.label}
+                                    Latest: {outcomeMeta.popupLabel || outcomeMeta.label}
                                   </span>
                                 )}
                                 {typeof item.journeyProgress === 'number' && (

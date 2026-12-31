@@ -512,7 +512,7 @@ test("Follow-up Outcome Badge & Filter Helpers: Runtime formatting and filtering
   );
 
   const stageMeta = getWorkflowStageMeta("FOLLOW_UP");
-  assert.strictEqual(stageMeta.label, "Follow-up");
+  assert.strictEqual(stageMeta.label, "New Lead");
 
   const todayIso = new Date().toISOString().split("T")[0];
   assert.strictEqual(

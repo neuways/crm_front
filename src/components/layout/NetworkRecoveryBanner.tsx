@@ -96,11 +96,14 @@ export const NetworkRecoveryBanner: React.FC = () => {
 
     const handleApiOffline = (e: Event) => {
       const customEvt = e as CustomEvent;
-      // Do not flag offline for intentional client errors or 401/403
+      const code = customEvt.detail?.statusCode;
+      // Do not flag offline for intentional client errors, conflicts, rate limits, or 401/403
       if (
-        customEvt.detail?.statusCode === 0 ||
-        customEvt.detail?.statusCode === 503 ||
-        customEvt.detail?.statusCode === 502
+        code === 0 ||
+        code === 408 ||
+        code === 502 ||
+        code === 503 ||
+        code === 504
       ) {
         setIsBackendAvailable(false);
         scheduleNextProbe();

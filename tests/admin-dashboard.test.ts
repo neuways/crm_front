@@ -35,7 +35,13 @@ import { TeamActivityAccountabilityPanel } from "../src/features/reporting/compo
 import {
   EmployeeWorkSummary,
   SalesFollowUpScheduleData,
+  isValidCurrentPipelineSummary,
 } from "../src/types/enquiry.types.js";
+import {
+  JOURNEY_STAGE_FILTER_OPTIONS,
+  getWorkflowStageMeta,
+  resolveLeadDisplayStageMeta,
+} from "../src/utils/followUpOutcome.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -125,8 +131,9 @@ test("Admin Dashboard Page: Displays all 8 required organization-wide metrics", 
     "Total Leads KPI drills down to all-scope Leads listing",
   );
   assert.ok(
-    content.includes("activeLeadCount"),
-    "Calculates active pipeline count separately from all-time totalLeadsCount",
+    content.includes("summary?.totalLeadsCount ?? summary?.activePipelineCount") &&
+      content.includes("const currentPipelineTotal = cp"),
+    "Computes all-time totalLeadsCount separately from currentPipelineTotal",
   );
   assert.ok(
     content.includes('label: "Today\'s Follow-ups"') &&
@@ -142,22 +149,22 @@ test("Admin Dashboard Page: Displays all 8 required organization-wide metrics", 
     "Uses followUpSchedule.counts.today for Today's Follow-ups",
   );
 
-  // 5. Leads grouped by canonical journey stage (Compact Lead Pipeline Overview - exact 10 items, no Booked in Outer Side)
+  // 5. Leads grouped by authoritative 10-card Current Lead Pipeline Overview (5x2 desktop, 2x5 mobile)
   assert.ok(
     content.includes("Lead Pipeline Overview"),
     "Metric 5: Lead Pipeline Overview title is present",
   );
   for (const stageTestId of [
-    'testId: "pipeline-stage-follow-up"',
     'testId: "pipeline-stage-connected"',
     'testId: "pipeline-stage-details-shared"',
-    'testId: "pipeline-stage-meeting-plan"',
-    'testId: "pipeline-stage-site-visit-plan"',
+    'testId: "pipeline-stage-meeting-planned"',
+    'testId: "pipeline-stage-site-visit-planned"',
+    'testId: "pipeline-stage-meeting-done"',
+    'testId: "pipeline-stage-site-visit-done"',
     'testId: "pipeline-stage-negotiation"',
     'testId: "pipeline-stage-deal-done"',
     'testId: "pipeline-stage-deal-lost"',
-    'testId: "pipeline-stage-rejected"',
-    'testId: "pipeline-stage-overdue-followups"',
+    'testId: "pipeline-stage-not-interested"',
   ]) {
     assert.ok(
       content.includes(stageTestId),
@@ -165,25 +172,33 @@ test("Admin Dashboard Page: Displays all 8 required organization-wide metrics", 
     );
   }
   assert.ok(
-    content.indexOf("pipeline-stage-follow-up") <
-      content.indexOf("pipeline-stage-connected") &&
-      content.indexOf("pipeline-stage-connected") <
-        content.indexOf("pipeline-stage-details-shared") &&
+    content.indexOf("pipeline-stage-connected") <
+      content.indexOf("pipeline-stage-details-shared") &&
       content.indexOf("pipeline-stage-details-shared") <
-        content.indexOf("pipeline-stage-meeting-plan") &&
-      content.indexOf("pipeline-stage-meeting-plan") <
-        content.indexOf("pipeline-stage-site-visit-plan") &&
-      content.indexOf("pipeline-stage-site-visit-plan") <
+        content.indexOf("pipeline-stage-meeting-planned") &&
+      content.indexOf("pipeline-stage-meeting-planned") <
+        content.indexOf("pipeline-stage-site-visit-planned") &&
+      content.indexOf("pipeline-stage-site-visit-planned") <
+        content.indexOf("pipeline-stage-meeting-done") &&
+      content.indexOf("pipeline-stage-meeting-done") <
+        content.indexOf("pipeline-stage-site-visit-done") &&
+      content.indexOf("pipeline-stage-site-visit-done") <
         content.indexOf("pipeline-stage-negotiation") &&
       content.indexOf("pipeline-stage-negotiation") <
         content.indexOf("pipeline-stage-deal-done") &&
       content.indexOf("pipeline-stage-deal-done") <
         content.indexOf("pipeline-stage-deal-lost") &&
       content.indexOf("pipeline-stage-deal-lost") <
-        content.indexOf("pipeline-stage-rejected") &&
-      content.indexOf("pipeline-stage-rejected") <
-        content.indexOf("pipeline-stage-overdue-followups"),
-    "Lead Pipeline Overview renders all 10 items in exact approved order",
+        content.indexOf("pipeline-stage-not-interested"),
+    "Lead Pipeline Overview renders all 10 cards in exact approved 5x2 order",
+  );
+  assert.ok(
+    !content.includes('testId: "pipeline-stage-rejected"') &&
+      !content.includes('testId: "pipeline-stage-new"') &&
+      !content.includes('testId: "pipeline-stage-follow-up"') &&
+      !content.includes('testId: "pipeline-stage-overdue-followups"') &&
+      !content.includes("Other Outcomes"),
+    "Removed combined Rejected, New, Follow-up, Overdue Follow-ups, and Other Outcomes cards from Lead Pipeline Overview",
   );
   assert.ok(
     !content.includes("Booked in Outer Side") &&
@@ -191,25 +206,198 @@ test("Admin Dashboard Page: Displays all 8 required organization-wide metrics", 
     "Booked in Outer Side is removed from Admin Dashboard pipeline display only",
   );
   assert.ok(
-    content.includes("/leads?tab=active&stage=CONNECTED") &&
-      content.includes("/leads?tab=active&stage=DETAILS_SHARED"),
-    "Connected & Discussed and Details Shared drill down to matching stage filters",
+    content.includes("grid-cols-2 md:grid-cols-5 gap-2"),
+    "Lead Pipeline Overview uses 5x2 desktop and 2x5 mobile grid",
   );
   assert.ok(
-    content.includes("Follow-up"),
-    "Stage 1: Follow-up is present",
+    content.includes("isValidCurrentPipelineSummary") &&
+      content.includes('data-testid="pipeline-loading-state"') &&
+      content.includes('data-testid="pipeline-error-state"'),
+    "Lead Pipeline Overview validates API response and shows loading/error states instead of silent zeros",
   );
   assert.ok(
-    content.includes("Meeting Plan"),
-    "Stage 2: Meeting Plan is present",
+    content.includes('navigate("/leads?tab=active&pipelineStage=CONNECTED")') &&
+      content.includes('navigate("/leads?tab=active&pipelineStage=DETAILS_SHARED")') &&
+      content.includes('navigate("/leads?tab=active&pipelineStage=MEETING_PLAN")') &&
+      content.includes('navigate("/leads?tab=active&pipelineStage=SITE_VISIT_PLAN")') &&
+      content.includes('navigate("/leads?tab=active&pipelineStage=MEETING_DONE")') &&
+      content.includes('navigate("/leads?tab=active&pipelineStage=SITE_VISIT_COMPLETED")') &&
+      content.includes('navigate("/leads?tab=active&pipelineStage=NEGOTIATION")') &&
+      content.includes('navigate("/leads?tab=active&pipelineStage=DEAL_DONE")') &&
+      content.includes('navigate("/leads?tab=rejected&pipelineStage=DEAL_LOST&rejectionReason=DEAL_LOST")') &&
+      content.includes('navigate("/leads?tab=rejected&pipelineStage=NOT_INTERESTED&rejectionReason=NOT_INTERESTED")'),
+    "All 10 Lead Pipeline Overview cards drill down to exact full-scope pipelineStage filter",
   );
   assert.ok(
-    content.includes("Site Visit Plan"),
-    "Stage 3: Site Visit Plan is present",
+    content.includes("Leads created by"),
+    "Preserves Leads created by selector inside Lead Pipeline Overview",
   );
   assert.ok(
-    content.includes("Deal Done"),
-    "Stage 4: Deal Done is present",
+    content.includes('label: "Connected & Discussed"') &&
+      content.includes('label: "Details Shared"') &&
+      content.includes('label: "Meeting Planned"') &&
+      content.includes('label: "Site Visit Planned"') &&
+      content.includes('label: "Meeting Done"') &&
+      content.includes('label: "Site Visit Done"') &&
+      content.includes('label: "Negotiation"') &&
+      content.includes('label: "Deal Done"') &&
+      content.includes('label: "Deal Lost"') &&
+      content.includes('label: "Not Interested"'),
+    "Uses exact approved 10-card Lead Pipeline Overview labels",
+  );
+  assert.ok(
+    content.includes("text-red-700") && content.includes("bg-red-600"),
+    "Deal Lost and Not Interested cards use RED styling",
+  );
+
+  // Also verify Manager/Team Leader Dashboard and RejectedLeadTable
+  const managerPagePath = path.join(
+    __dirname,
+    "../src/features/manager/ManagerDashboardPage.tsx",
+  );
+  const managerContent = fs.readFileSync(managerPagePath, "utf-8");
+  assert.ok(
+    managerContent.includes("Lead Pipeline Overview") &&
+      !managerContent.includes('testId: "pipeline-stage-rejected"') &&
+      !managerContent.includes('testId: "pipeline-stage-new"') &&
+      managerContent.includes('testId: "pipeline-stage-deal-lost"') &&
+      managerContent.includes('testId: "pipeline-stage-not-interested"') &&
+      managerContent.includes("grid-cols-2 md:grid-cols-5 gap-2") &&
+      managerContent.includes("isValidCurrentPipelineSummary") &&
+      managerContent.includes('data-testid="pipeline-error-state"'),
+    "Manager & Team Leader Dashboard renders the exact 10-card 5x2 Lead Pipeline Overview with Deal Lost & Not Interested",
+  );
+
+  const rejectedTablePath = path.join(
+    __dirname,
+    "../src/features/leads/components/RejectedLeadTable.tsx",
+  );
+  const rejectedContent = fs.readFileSync(rejectedTablePath, "utf-8");
+  assert.ok(
+    rejectedContent.includes("Junk") &&
+      rejectedContent.includes("Not Interested") &&
+      rejectedContent.includes("Deal Lost") &&
+      rejectedContent.includes("Booked Other") &&
+      rejectedContent.includes("Booked by Someone") &&
+      rejectedContent.includes("Current Stage") &&
+      rejectedContent.includes("bg-red-50 text-red-700 border-red-200"),
+    "RejectedLeadTable renders all 5 rejection reasons in RED under Current Stage",
+  );
+
+  // 5b. Runtime contract guard test: missing/malformed currentPipeline must NOT pass as zeros
+  assert.equal(isValidCurrentPipelineSummary(undefined), false);
+  assert.equal(isValidCurrentPipelineSummary(null), false);
+  assert.equal(isValidCurrentPipelineSummary({}), false);
+  assert.equal(
+    isValidCurrentPipelineSummary({
+      total: 50,
+      connected: 10,
+      detailsShared: 8,
+      meetingPlanned: 5,
+      siteVisitPlanned: 4,
+      meetingDone: 3,
+      siteVisitDone: 2,
+      negotiation: 3,
+      dealDone: 2,
+      dealLost: 5,
+      notInterested: 8,
+      rejected: 20,
+    }),
+    true,
+  );
+  assert.equal(
+    isValidCurrentPipelineSummary({
+      total: 0,
+      connected: 0,
+      detailsShared: 0,
+      meetingPlanned: 0,
+      siteVisitPlanned: 0,
+      meetingDone: 0,
+      siteVisitDone: 0,
+      negotiation: 0,
+      dealDone: 0,
+      rejected: 0,
+      rejectionBreakdown: {
+        junk: 0,
+        notInterested: 0,
+        dealLost: 0,
+        bookedOther: 0,
+        bookedBySomeone: 0,
+        legacyRejected: 0,
+      },
+    }),
+    true,
+  );
+
+  // 5c. Current Stage label resolver: never display generic "Follow-up" as a Current Stage
+  assert.ok(
+    !JOURNEY_STAGE_FILTER_OPTIONS.some((opt) => opt.label === "Follow-up"),
+    "Stage dropdown filter removes generic Follow-up label",
+  );
+  assert.equal(
+    resolveLeadDisplayStageMeta({ currentStage: "FOLLOW_UP" }).label,
+    "New Lead",
+    "Untouched FOLLOW_UP resolves to New Lead",
+  );
+  assert.ok(
+    resolveLeadDisplayStageMeta({ currentStage: "FOLLOW_UP" }).cls.includes("emerald"),
+    "Untouched New Lead badge uses green styling",
+  );
+  for (const firstOutcome of ["NO_ANSWER", "SWITCHED_OFF", "CALL_BACK_REQUESTED", "CONNECTED"] as const) {
+    assert.equal(
+      resolveLeadDisplayStageMeta({
+        currentStage: "FOLLOW_UP",
+        lastFollowUpOutcome: firstOutcome,
+      }).label,
+      "Connected & Discussed",
+      `Legacy FOLLOW_UP + ${firstOutcome} resolves to Connected & Discussed`,
+    );
+  }
+  assert.equal(
+    resolveLeadDisplayStageMeta({
+      currentStage: "FOLLOW_UP",
+      currentStageCode: "CONNECTED",
+      currentStageLabel: "Connected & Discussed",
+      isUntouchedNewLead: false,
+    }).label,
+    "Connected & Discussed",
+    "Backend currentStageCode overrides raw FOLLOW_UP",
+  );
+  assert.equal(
+    resolveLeadDisplayStageMeta({
+      currentStage: "MEETING_PLAN",
+      lastFollowUpOutcome: "SWITCHED_OFF",
+    }).label,
+    "Meeting Planned",
+    "Advanced stage preserved after SWITCHED_OFF",
+  );
+  assert.equal(
+    resolveLeadDisplayStageMeta({
+      status: "CLOSED",
+      lastFollowUpOutcome: "NOT_INTERESTED",
+      rejection: { closureType: "REJECTED", reason: "Not interested" },
+    }).label,
+    "Not Interested",
+  );
+  assert.ok(
+    resolveLeadDisplayStageMeta({
+      status: "CLOSED",
+      lastFollowUpOutcome: "NOT_INTERESTED",
+    }).cls.includes("bg-red-50 text-red-700"),
+    "Rejected stage badge uses RED styling",
+  );
+  assert.equal(getWorkflowStageMeta("FOLLOW_UP").label, "New Lead");
+
+  // Confirm green Follow-up action button remains intact in NewLeadTable
+  const newLeadTableContent = fs.readFileSync(
+    path.join(__dirname, "../src/features/sales-dashboard/components/NewLeadTable.tsx"),
+    "utf-8",
+  );
+  assert.ok(
+    newLeadTableContent.includes('variant="success"') &&
+      newLeadTableContent.includes("Follow-up") &&
+      newLeadTableContent.includes("onFollowUpClick"),
+    "Green Follow-up action button remains intact",
   );
 
   // 6. Pending follow-up count
@@ -440,20 +628,30 @@ test("Clickable Dashboard KPI Cards & URL Query Filter Sync", () => {
     "/admin/employees?role=MANAGER",
     "/admin/employees?role=SALES&status=active",
     "/admin/employees",
-    "/leads?tab=active",
+    "/leads?tab=active&scope=all",
     "/follow-ups/pending",
     "/follow-ups/future",
     "/completed-deals",
-    "/admin/leads?tab=rejected",
-    "/leads?tab=active&stage=FOLLOW_UP",
-    "/leads?tab=active&stage=MEETING_PLAN",
-    "/leads?tab=active&stage=SITE_VISIT_PLAN",
+    "/leads?tab=active&pipelineStage=CONNECTED",
+    "/leads?tab=active&pipelineStage=DETAILS_SHARED",
+    "/leads?tab=active&pipelineStage=MEETING_PLAN",
+    "/leads?tab=active&pipelineStage=SITE_VISIT_PLAN",
+    "/leads?tab=active&pipelineStage=MEETING_DONE",
+    "/leads?tab=active&pipelineStage=SITE_VISIT_COMPLETED",
+    "/leads?tab=active&pipelineStage=NEGOTIATION",
+    "/leads?tab=active&pipelineStage=DEAL_DONE",
+    "/leads?tab=rejected&pipelineStage=DEAL_LOST&rejectionReason=DEAL_LOST",
+    "/leads?tab=rejected&pipelineStage=NOT_INTERESTED&rejectionReason=NOT_INTERESTED",
   ]) {
     assert.ok(
       adminContent.includes(route),
       `AdminDashboardPage wires card route: ${route}`,
     );
   }
+  assert.ok(
+    !adminContent.includes("/leads?tab=active&stage=FOLLOW_UP"),
+    "AdminDashboardPage does not route pipeline cards to removed generic Follow-up stage",
+  );
 
   const managerContent = fs.readFileSync(
     path.join(__dirname, "../src/features/manager/ManagerDashboardPage.tsx"),
@@ -463,19 +661,29 @@ test("Clickable Dashboard KPI Cards & URL Query Filter Sync", () => {
     "/manager/team",
     "/manager/leads",
     "/follow-ups/pending",
-    "/completed-deals",
     "/leads?tab=active&outcome=NEGOTIATION",
     "/leads?tab=rejected&closureType=DEAL_LOST",
     "/leads?tab=rejected&closureType=BOOKED_OUTER_SIDE",
-    "/leads?tab=active&stage=FOLLOW_UP",
-    "/leads?tab=active&stage=MEETING_PLAN",
-    "/leads?tab=active&stage=SITE_VISIT_PLAN",
+    "/leads?tab=active&pipelineStage=CONNECTED",
+    "/leads?tab=active&pipelineStage=DETAILS_SHARED",
+    "/leads?tab=active&pipelineStage=MEETING_PLAN",
+    "/leads?tab=active&pipelineStage=SITE_VISIT_PLAN",
+    "/leads?tab=active&pipelineStage=MEETING_DONE",
+    "/leads?tab=active&pipelineStage=SITE_VISIT_COMPLETED",
+    "/leads?tab=active&pipelineStage=NEGOTIATION",
+    "/leads?tab=active&pipelineStage=DEAL_DONE",
+    "/leads?tab=rejected&pipelineStage=DEAL_LOST&rejectionReason=DEAL_LOST",
+    "/leads?tab=rejected&pipelineStage=NOT_INTERESTED&rejectionReason=NOT_INTERESTED",
   ]) {
     assert.ok(
       managerContent.includes(route),
       `ManagerDashboardPage wires preserved route: ${route}`,
     );
   }
+  assert.ok(
+    !managerContent.includes("/leads?tab=active&stage=FOLLOW_UP"),
+    "ManagerDashboardPage does not route pipeline cards to removed generic Follow-up stage",
+  );
   assert.ok(
     !managerContent.includes("/leads?tab=unassigned"),
     "ManagerDashboardPage removed Unassigned Leads KPI card route",
@@ -657,7 +865,7 @@ test("Admin Dashboard Follow-up Sections: Displays all 7 lead journey stages acr
     businessTimezone: "Asia/Kolkata",
     evaluatedAt: "2026-12-07T05:00:00.000Z",
     counts: { pending: 7, today: 14, future: 7 },
-    sevenStageCounts: {
+    activeCurrentStageCounts: {
       pending: {
         connected: 1,
         detailsShared: 1,
@@ -665,7 +873,7 @@ test("Admin Dashboard Follow-up Sections: Displays all 7 lead journey stages acr
         meetingDone: 1,
         siteVisitPlanned: 1,
         siteVisitDone: 1,
-        dealDone: 1,
+        negotiation: 1,
       },
       today: {
         connected: 2,
@@ -674,7 +882,7 @@ test("Admin Dashboard Follow-up Sections: Displays all 7 lead journey stages acr
         meetingDone: 2,
         siteVisitPlanned: 2,
         siteVisitDone: 2,
-        dealDone: 2,
+        negotiation: 2,
       },
       future: {
         connected: 1,
@@ -683,8 +891,9 @@ test("Admin Dashboard Follow-up Sections: Displays all 7 lead journey stages acr
         meetingDone: 1,
         siteVisitPlanned: 1,
         siteVisitDone: 1,
-        dealDone: 1,
+        negotiation: 1,
       },
+      totals: { pending: 7, today: 14, future: 7 },
     },
     pending: [],
     today: [],
@@ -712,7 +921,15 @@ test("Admin Dashboard Follow-up Sections: Displays all 7 lead journey stages acr
     "meeting_done",
     "site_visit_planned",
     "site_visit_completed",
+    "negotiation",
+  ];
+  const excludedKeys = [
     "deal_done",
+    "new_lead",
+    "no_answer",
+    "switched_off",
+    "call_back_requested",
+    "follow_up",
   ];
   for (const bucket of ["pending", "today", "future"]) {
     for (const key of stageKeys) {
@@ -721,21 +938,31 @@ test("Admin Dashboard Follow-up Sections: Displays all 7 lead journey stages acr
         `Admin SalesFollowUpManager renders ${bucket} stage ${key}`,
       );
     }
+    for (const excluded of excludedKeys) {
+      assert.ok(
+        !html.includes(`data-testid="followup-count-${bucket}-${excluded}"`),
+        `Admin SalesFollowUpManager excludes ${bucket} stage ${excluded}`,
+      );
+    }
   }
   for (const label of [
-    "Connected",
+    "Connected &amp; Discussed",
     "Details Shared",
     "Meeting Planned",
     "Meeting Done",
     "Site Visit Planned",
     "Site Visit Done",
-    "Deal Done",
+    "Negotiation",
   ]) {
     assert.ok(
       html.includes(`>${label}<`),
       `Admin SalesFollowUpManager displays stage label ${label}`,
     );
   }
+  assert.ok(
+    !html.includes(">Deal Done<") && !html.includes(">New Lead<"),
+    "Admin SalesFollowUpManager excludes Deal Done and New Lead labels from active follow-up breakdowns",
+  );
 });
 
 test("Admin Dashboard Team Work & Call Accountability: Initially displays max 5-6 employees with pagination while preserving ranking and summary metrics", () => {
@@ -976,5 +1203,78 @@ test("Team Work & Call Accountability: Clickable employee names, assigned leads 
   assert.ok(
     html.includes("text-slate-400 font-normal tabular-nums cursor-default"),
     "Visually mutes zero counts as non-interactive",
+  );
+});
+
+test("PeriodSelector & Dashboard Filters: All Time renders immediately before Today and includes historical records", async () => {
+  const { PeriodSelector } = await import(
+    "../src/components/ui/PeriodSelector.js"
+  );
+  const { isWithinPeriod, matchesDatePeriod } = await import(
+    "../src/features/sales-dashboard/utils/dashboardFilters.js"
+  );
+
+  const html = renderToStaticMarkup(
+    React.createElement(PeriodSelector, {
+      selectedPeriod: "all",
+      onPeriodChange: () => {},
+    }),
+  );
+
+  const idxAll = html.indexOf("All Time");
+  const idxToday = html.indexOf("Today");
+  const idxWeek = html.indexOf("This Week");
+  const idxMonth = html.indexOf("This Month");
+
+  assert.ok(
+    idxAll > -1 && idxAll < idxToday && idxToday < idxWeek && idxWeek < idxMonth,
+    "PeriodSelector must render exact order: All Time | Today | This Week | This Month",
+  );
+  assert.ok(
+    html.includes('data-testid="period-selector-all"'),
+    "PeriodSelector exposes period-selector-all test id",
+  );
+  assert.ok(
+    html.includes("aria-pressed=\"true\""),
+    "Selected All Time option sets aria-pressed=true",
+  );
+  assert.ok(
+    html.includes("flex-wrap sm:flex-nowrap"),
+    "PeriodSelector wraps cleanly on narrow mobile viewports without overflow",
+  );
+
+  const oldLead: any = {
+    id: "old-1",
+    srNo: "01",
+    name: "Historic Lead",
+    initials: "HL",
+    avatarColor: "",
+    mobile: "",
+    price: "",
+    remark: "",
+    isMockData: false,
+    createdAt: "2024-01-15T06:00:00.000Z",
+  };
+  assert.strictEqual(isWithinPeriod("2024-01-15T06:00:00.000Z", "all"), true);
+  assert.strictEqual(matchesDatePeriod(oldLead, "all"), true);
+  assert.strictEqual(isWithinPeriod("2024-01-15T06:00:00.000Z", "today"), false);
+  assert.strictEqual(isWithinPeriod("2024-01-15T06:00:00.000Z", "week"), false);
+  assert.strictEqual(isWithinPeriod("2024-01-15T06:00:00.000Z", "month"), false);
+
+  const adminSrc = fs.readFileSync(
+    path.join(__dirname, "../src/features/admin/AdminDashboardPage.tsx"),
+    "utf-8",
+  );
+  const managerSrc = fs.readFileSync(
+    path.join(__dirname, "../src/features/manager/ManagerDashboardPage.tsx"),
+    "utf-8",
+  );
+  assert.ok(
+    adminSrc.includes('raw === "all" || raw === "week" || raw === "month"'),
+    "AdminDashboardPage parses ?period=all cleanly",
+  );
+  assert.ok(
+    managerSrc.includes('raw === "all" || raw === "week" || raw === "month"'),
+    "ManagerDashboardPage (Manager & Team Leader) parses ?period=all cleanly",
   );
 });

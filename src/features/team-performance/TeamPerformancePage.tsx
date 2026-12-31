@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   BarChart3,
   Search,
   RefreshCw,
   ArrowUpDown,
   ArrowRight,
-  Info,
   UserPlus,
   UserCheck,
   Filter,
@@ -33,6 +33,30 @@ import type {
 import { PerformancePeriodBar } from './components/PerformancePeriodBar.js';
 import { subscribeToFollowUpSyncEvents } from '../sales-dashboard/hooks/useLeadQualificationOverview.js';
 
+const REQUIRED_NUMERIC_API_FIELDS: ReadonlyArray<{
+  key: keyof TeamPerformanceEmployeeRow;
+  label: string;
+}> = [
+  { key: 'totalCurrentlyAssignedLeads', label: 'Total Assigned' },
+  { key: 'newLeads', label: 'New Leads' },
+  { key: 'pendingFollowUps', label: 'Pending' },
+  { key: 'todaysFollowUps', label: "Today's" },
+  { key: 'futureFollowUps', label: 'Future' },
+  { key: 'connected', label: 'Connected & Discussed' },
+  { key: 'detailsShared', label: 'Details Shared' },
+  { key: 'meetingPlanned', label: 'Meeting Planned' },
+  { key: 'siteVisitPlanned', label: 'Site Visit Planned' },
+  { key: 'meetingDone', label: 'Meeting Done' },
+  { key: 'siteVisitDone', label: 'Site Visit Done' },
+  { key: 'negotiation', label: 'Negotiation' },
+  { key: 'dealDoneCurrent', label: 'Deal Done' },
+  { key: 'rejected', label: 'Rejected' },
+];
+
+function readFiniteCount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
 function toTeamMemberPerformance(row: TeamPerformanceEmployeeRow): TeamMemberPerformance {
   return {
     id: row.employeeId,
@@ -46,13 +70,13 @@ function toTeamMemberPerformance(row: TeamPerformanceEmployeeRow): TeamMemberPer
     activeLeadsCount: row.totalCurrentlyAssignedLeads,
     stageWorkload: {
       followUp: row.followUpLeads,
-      meetingPlan: row.meetingScheduled,
-      siteVisitPlan: row.siteVisitScheduled,
+      meetingPlan: readFiniteCount(row.meetingPlanned) ?? row.meetingScheduled,
+      siteVisitPlan: readFiniteCount(row.siteVisitPlanned) ?? row.siteVisitScheduled,
     },
     pendingFollowUpsCount: row.pendingFollowUps,
-    futureFollowUpsCount: 0,
-    completedDealsCount: row.dealDone,
-    rejectedCount: 0,
+    futureFollowUpsCount: readFiniteCount(row.futureFollowUps) ?? 0,
+    completedDealsCount: readFiniteCount(row.dealDoneCurrent) ?? row.dealDone,
+    rejectedCount: readFiniteCount(row.rejected) ?? 0,
     dealLostCount: row.dealLost,
   };
 }
@@ -178,14 +202,90 @@ export const TeamPerformancePage: React.FC = () => {
     updateParams({ sortBy: column, sortOrder: nextOrder, page: '1' });
   };
 
-  const openEmployeeDetails = (empId: string) => {
+  const openEmployeeDetails = (
+    empId: string,
+    drilldown?: { metricType: string; metricLabel: string }
+  ) => {
     const passthrough = new URLSearchParams();
     passthrough.set('period', period);
     if (startDate) passthrough.set('startDate', startDate);
     if (endDate) passthrough.set('endDate', endDate);
+    if (drilldown) {
+      passthrough.set('metricType', drilldown.metricType);
+      passthrough.set('metricLabel', drilldown.metricLabel);
+      passthrough.set('drillPage', '1');
+    }
     const listQuery = searchParams.toString();
     if (listQuery) passthrough.set('listQuery', listQuery);
     navigate(`${basePath}/${empId}?${passthrough.toString()}`);
+  };
+
+  const formatLastActivityIst = (iso: string | null): string => {
+    if (!iso) return 'No activity';
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return '—';
+    try {
+      return dt.toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true,
+      });
+    } catch {
+      return dt.toLocaleDateString('en-IN');
+    }
+  };
+
+  const missingBackendColumns = useMemo(() => {
+    const employees = data?.employees || [];
+    if (employees.length === 0) return [] as string[];
+    const missing = new Set<string>();
+    for (const row of employees) {
+      for (const field of REQUIRED_NUMERIC_API_FIELDS) {
+        if (readFiniteCount(row[field.key]) === null) {
+          missing.add(field.label);
+        }
+      }
+    }
+    return Array.from(missing);
+  }, [data]);
+
+  const renderClickableCount = (
+    empId: string,
+    empName: string,
+    count: number | null,
+    metricType: string,
+    label: string,
+    colorCls: string,
+    hoverBgCls: string
+  ) => {
+    if (count === null) {
+      return (
+        <span
+          title={`${label} unavailable — backend response is missing this metric`}
+          aria-label={`${label} unavailable for ${empName}`}
+          data-testid={`tp-missing-${empId}-${metricType.toLowerCase()}`}
+          className="inline-flex items-center justify-center min-w-[2rem] px-1.5 py-0.5 rounded text-amber-700 bg-amber-50/70 font-semibold cursor-help"
+        >
+          —
+        </span>
+      );
+    }
+    return (
+      <button
+        type="button"
+        onClick={() => openEmployeeDetails(empId, { metricType, metricLabel: label })}
+        title={`View ${empName}'s ${label} (${count})`}
+        aria-label={`View ${label} for ${empName}: ${count}`}
+        data-testid={`tp-cell-${empId}-${metricType.toLowerCase()}`}
+        className={`inline-flex items-center justify-center min-w-[2rem] px-1.5 py-0.5 rounded tabular-nums transition-colors cursor-pointer hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 ${colorCls} ${hoverBgCls}`}
+      >
+        {count}
+      </button>
+    );
   };
 
   return (
@@ -338,44 +438,26 @@ export const TeamPerformancePage: React.FC = () => {
         </div>
       </Card>
 
-      {/* Top Aggregate KPIs */}
-      {data && (
-        <>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-            {[
-              { label: 'Employees', value: data.summary.totalEmployees },
-              { label: 'Currently Assigned', value: data.summary.totalCurrentlyAssignedLeads },
-              { label: 'Self-Created', value: data.summary.totalSelfCreatedLeads },
-              { label: 'Updated Leads', value: data.summary.totalUpdatedLeads },
-              { label: 'Pending Follow-ups', value: data.summary.totalPendingFollowUps },
-              { label: 'Deal Done', value: data.summary.totalDealDone },
-              { label: 'Deal Lost', value: data.summary.totalDealLost },
-              { label: 'Conversion Rate', value: `${data.summary.overallConversionRate}%` },
-            ].map((item) => (
-              <div
-                key={item.label}
-                className="p-3 rounded-xl border border-edge bg-surface-card shadow-xs"
-              >
-                <span className="block text-[10px] font-bold uppercase tracking-wide text-content-muted">
-                  {item.label}
-                </span>
-                <span className="block text-lg font-extrabold text-content-primary mt-1">
-                  {item.value}
-                </span>
-              </div>
-            ))}
+      {missingBackendColumns.length > 0 && (
+        <div
+          data-testid="tp-missing-fields-warning"
+          role="alert"
+          className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2.5"
+        >
+          <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <p className="font-bold">
+              Incomplete backend metrics detected (missing values are shown as &ldquo;&mdash;&rdquo;, not zero)
+            </p>
+            <p className="text-amber-900/90">
+              Missing API columns: <span className="font-semibold">{missingBackendColumns.join(', ')}</span>.
+              Rebuild and restart the backend server so all live employee counts are returned.
+            </p>
           </div>
-
-          <div className="flex items-center gap-1.5 text-[11px] text-content-muted px-1">
-            <Info className="w-3.5 h-3.5 text-brand-primary shrink-0" />
-            <span>
-              Formula: <strong>{data.formula.formula}</strong> ({data.formula.denominatorLabel})
-            </span>
-          </div>
-        </>
+        </div>
       )}
 
-      {/* Main Content */}
+      {/* Main Content (appears immediately below filters — 8 summary cards & formula line removed) */}
       <Card className="overflow-hidden">
         {isLoading ? (
           <LoadingState message="Computing hierarchy performance metrics..." rows={6} />
@@ -390,150 +472,319 @@ export const TeamPerformancePage: React.FC = () => {
           />
         ) : (
           <>
-            {/* Desktop 19-Column Table */}
-            <div className="hidden lg:block overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs min-w-[1620px]">
-                <thead>
+            {/* Desktop 22-Column Grouped Table with Sticky Headers & Sticky Employee Name */}
+            <div className="hidden lg:block overflow-x-auto max-h-[72vh] overflow-y-auto custom-scrollbar">
+              <table
+                data-testid="team-performance-table"
+                className="w-full text-left border-collapse text-xs min-w-[2180px]"
+              >
+                <thead className="sticky top-0 z-20 bg-surface-subtle shadow-[0_1px_0_rgba(15,23,42,0.08)]">
+                  {/* Grouped Section Headers */}
+                  <tr className="border-b border-edge text-[10px] font-extrabold uppercase tracking-wider text-content-primary">
+                    <th
+                      colSpan={5}
+                      className="sticky left-0 z-30 bg-slate-100 py-2 px-3 text-left border-r border-edge"
+                    >
+                      Employee Information
+                    </th>
+                    <th
+                      colSpan={5}
+                      className="bg-blue-50/80 py-2 px-3 text-center text-blue-900 border-r border-edge"
+                    >
+                      Lead &amp; Workload
+                    </th>
+                    <th
+                      colSpan={9}
+                      className="bg-slate-50 py-2 px-3 text-center text-content-primary border-r border-edge"
+                    >
+                      Current Sales Pipeline
+                    </th>
+                    <th
+                      colSpan={3}
+                      className="bg-emerald-50/60 py-2 px-3 text-center text-emerald-950"
+                    >
+                      Performance
+                    </th>
+                  </tr>
+
+                  {/* Exact 22 Individual Column Headers */}
                   <tr className="bg-surface-subtle border-b border-edge text-content-muted font-bold uppercase text-[10px] tracking-wider">
                     {(
                       [
-                        ['name', 'Employee Name'],
-                        ['employeeCode', 'Employee ID'],
-                        ['role', 'Role'],
-                        ['reportingManagerName', 'Reporting Manager'],
-                        ['reportingTeamLeaderName', 'Reporting TL'],
-                        ['totalCurrentlyAssignedLeads', 'Total Assigned'],
-                        ['selfCreatedLeads', 'Self-Created'],
-                        ['newLeads', 'New Leads'],
-                        ['followUpLeads', 'Follow-up Leads'],
-                        ['updatedLeads', 'Updated Leads'],
-                        ['pendingFollowUps', 'Pending Follow-ups'],
-                        ['meetingScheduled', 'Meeting Sched.'],
-                        ['siteVisitScheduled', 'Site Visit Sched.'],
-                        ['negotiation', 'Negotiation'],
-                        ['dealDone', 'Deal Done'],
-                        ['dealLost', 'Deal Lost'],
-                        ['conversionRate', 'Conv. Rate'],
-                        ['lastActivityAt', 'Last Activity'],
-                      ] as Array<[keyof TeamPerformanceEmployeeRow, string]>
-                    ).map(([colKey, label]) => (
-                      <th key={colKey} className="py-3 px-3 whitespace-nowrap">
+                        { key: 'name', label: 'Employee Name', sticky: true, align: 'text-left' },
+                        { key: 'employeeCode', label: 'Employee ID', align: 'text-left' },
+                        { key: 'role', label: 'Role', align: 'text-left' },
+                        { key: 'reportingManagerName', label: 'Reporting Manager', align: 'text-left' },
+                        { key: 'reportingTeamLeaderName', label: 'Reporting TL', align: 'text-left', sep: true },
+                        { key: 'totalCurrentlyAssignedLeads', label: 'Total Assigned', align: 'text-center' },
+                        { key: 'newLeads', label: 'New Leads', align: 'text-center' },
+                        { key: 'pendingFollowUps', label: 'Pending', align: 'text-center' },
+                        { key: 'todaysFollowUps', label: "Today's", align: 'text-center' },
+                        { key: 'futureFollowUps', label: 'Future', align: 'text-center', sep: true },
+                        { key: 'connected', label: 'Connected & Discussed', align: 'text-center' },
+                        { key: 'detailsShared', label: 'Details Shared', align: 'text-center' },
+                        { key: 'meetingPlanned', label: 'Meeting Planned', align: 'text-center' },
+                        { key: 'siteVisitPlanned', label: 'Site Visit Planned', align: 'text-center' },
+                        { key: 'meetingDone', label: 'Meeting Done', align: 'text-center' },
+                        { key: 'siteVisitDone', label: 'Site Visit Done', align: 'text-center' },
+                        { key: 'negotiation', label: 'Negotiation', align: 'text-center' },
+                        { key: 'dealDoneCurrent', label: 'Deal Done', align: 'text-center' },
+                        { key: 'rejected', label: 'Rejected', align: 'text-center', sep: true },
+                        { key: 'conversionRate', label: 'Conversion Rate', align: 'text-center' },
+                        { key: 'lastActivityAt', label: 'Last Activity', align: 'text-left' },
+                      ] as Array<{
+                        key: keyof TeamPerformanceEmployeeRow;
+                        label: string;
+                        sticky?: boolean;
+                        align: string;
+                        sep?: boolean;
+                      }>
+                    ).map((col) => (
+                      <th
+                        key={col.key}
+                        className={`py-2.5 px-2.5 whitespace-nowrap ${col.align} ${
+                          col.sticky
+                            ? 'sticky left-0 z-30 bg-surface-subtle shadow-[4px_0_8px_-4px_rgba(15,23,42,0.08)] min-w-[180px]'
+                            : ''
+                        } ${col.sep ? 'border-r border-edge' : ''}`}
+                      >
                         <button
                           type="button"
-                          onClick={() => handleSort(colKey)}
+                          onClick={() => handleSort(col.key)}
                           className="inline-flex items-center gap-1 hover:text-content-primary cursor-pointer"
                         >
-                          <span>{label}</span>
-                          <ArrowUpDown className="w-3 h-3 opacity-60" />
+                          <span>{col.label}</span>
+                          <ArrowUpDown className="w-3 h-3 opacity-60 shrink-0" />
                         </button>
                       </th>
                     ))}
-                    <th className="py-3 px-3 text-right whitespace-nowrap">View Details</th>
+                    <th className="py-2.5 px-3 text-right whitespace-nowrap">View Details</th>
                   </tr>
                 </thead>
+
                 <tbody className="divide-y divide-edge-subtle">
-                  {data.employees.map((row) => (
-                    <tr
-                      key={row.employeeId}
-                      className="hover:bg-surface-table-hover transition-colors"
-                    >
-                      <td className="py-3 px-3 font-bold text-content-primary whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => openEmployeeDetails(row.employeeId)}
-                          className="text-brand-primary hover:underline text-left cursor-pointer"
-                        >
-                          {row.name}
-                        </button>
-                        <span className="block text-[10px] font-normal text-content-muted font-mono">
-                          {row.email}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 font-mono text-[11px] text-content-secondary whitespace-nowrap">
-                        {row.employeeCode}
-                      </td>
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <StatusBadge
-                          label={row.role.replace(/_/g, ' ')}
-                          variant={
-                            row.role === 'MANAGER'
-                              ? 'info'
-                              : row.role === 'TEAM_LEADER'
-                              ? 'warning'
-                              : 'primary'
-                          }
-                        />
-                      </td>
-                      <td className="py-3 px-3 text-content-secondary whitespace-nowrap">
-                        {row.reportingManagerName || '—'}
-                      </td>
-                      <td className="py-3 px-3 text-content-secondary whitespace-nowrap">
-                        {row.reportingTeamLeaderName || '—'}
-                      </td>
-                      <td className="py-3 px-3 font-extrabold text-brand-primary">
-                        {row.totalCurrentlyAssignedLeads}
-                      </td>
-                      <td className="py-3 px-3 font-semibold">{row.selfCreatedLeads}</td>
-                      <td className="py-3 px-3">{row.newLeads}</td>
-                      <td className="py-3 px-3">{row.followUpLeads}</td>
-                      <td className="py-3 px-3 font-semibold">{row.updatedLeads}</td>
-                      <td className="py-3 px-3 font-semibold text-amber-700">
-                        {row.pendingFollowUps}
-                      </td>
-                      <td className="py-3 px-3">{row.meetingScheduled}</td>
-                      <td className="py-3 px-3">{row.siteVisitScheduled}</td>
-                      <td className="py-3 px-3">{row.negotiation}</td>
-                      <td className="py-3 px-3 font-bold text-emerald-700">
-                        {row.dealDone}
-                      </td>
-                      <td className="py-3 px-3 font-semibold text-rose-700">
-                        {row.dealLost}
-                      </td>
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <span className="font-bold text-content-primary block">
-                          {row.conversionRate}%
-                        </span>
-                        <span className="text-[10px] text-content-muted">
-                          {row.conversionNumerator}/{row.conversionDenominator}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-[11px] text-content-secondary whitespace-nowrap">
-                        {row.lastActivityAt
-                          ? new Date(row.lastActivityAt).toLocaleDateString('en-IN')
-                          : 'No activity'}
-                      </td>
-                      <td className="py-3 px-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {canRemoveMemberRow(row) && (
+                  {data.employees.map((row) => {
+                    const totalAssignedCount = readFiniteCount(row.totalCurrentlyAssignedLeads);
+                    const newLeadsCount = readFiniteCount(row.newLeads);
+                    const pendingCount = readFiniteCount(row.pendingFollowUps);
+                    const todaysCount = readFiniteCount(row.todaysFollowUps);
+                    const futureCount = readFiniteCount(row.futureFollowUps);
+                    const connectedCount = readFiniteCount(row.connected);
+                    const detailsSharedCount = readFiniteCount(row.detailsShared);
+                    const meetingPlannedCount = readFiniteCount(row.meetingPlanned);
+                    const siteVisitPlannedCount = readFiniteCount(row.siteVisitPlanned);
+                    const meetingDoneCount = readFiniteCount(row.meetingDone);
+                    const siteVisitDoneCount = readFiniteCount(row.siteVisitDone);
+                    const negotiationCount = readFiniteCount(row.negotiation);
+                    const dealDoneCount = readFiniteCount(row.dealDoneCurrent);
+                    const rejectedCount = readFiniteCount(row.rejected);
+
+                    return (
+                      <tr
+                        key={row.employeeId}
+                        data-testid={`tp-row-${row.employeeId}`}
+                        className="group hover:bg-surface-table-hover transition-colors"
+                      >
+                        {/* 01. Sticky Employee Name */}
+                        <td className="sticky left-0 z-10 bg-surface-card group-hover:bg-surface-table-hover py-2.5 px-3 font-bold text-content-primary whitespace-nowrap shadow-[4px_0_8px_-4px_rgba(15,23,42,0.08)]">
+                          <button
+                            type="button"
+                            onClick={() => openEmployeeDetails(row.employeeId)}
+                            className="text-brand-primary hover:underline text-left cursor-pointer"
+                          >
+                            {row.name}
+                          </button>
+                          <span className="block text-[10px] font-normal text-content-muted font-mono">
+                            {row.email}
+                          </span>
+                        </td>
+                        {/* 02. Employee ID */}
+                        <td className="py-2.5 px-2.5 font-mono text-[11px] text-content-secondary whitespace-nowrap">
+                          {row.employeeCode}
+                        </td>
+                        {/* 03. Role */}
+                        <td className="py-2.5 px-2.5 whitespace-nowrap">
+                          <StatusBadge
+                            label={row.role.replace(/_/g, ' ')}
+                            variant={
+                              row.role === 'MANAGER'
+                                ? 'info'
+                                : row.role === 'TEAM_LEADER'
+                                ? 'warning'
+                                : 'primary'
+                            }
+                          />
+                        </td>
+                        {/* 04. Reporting Manager */}
+                        <td className="py-2.5 px-2.5 text-content-secondary whitespace-nowrap">
+                          {row.reportingManagerName || '—'}
+                        </td>
+                        {/* 05. Reporting TL */}
+                        <td className="py-2.5 px-2.5 text-content-secondary whitespace-nowrap border-r border-edge">
+                          {row.reportingTeamLeaderName || '—'}
+                        </td>
+
+                        {/* 06. Total Assigned */}
+                        <td className="py-2.5 px-2 text-center">
+                          {renderClickableCount(
+                            row.employeeId, row.name, totalAssignedCount,
+                            'TOTAL_CURRENTLY_ASSIGNED', 'Total Assigned',
+                            'font-extrabold text-brand-primary', 'hover:bg-blue-50'
+                          )}
+                        </td>
+                        {/* 07. New Leads */}
+                        <td className="py-2.5 px-2 text-center">
+                          {renderClickableCount(
+                            row.employeeId, row.name, newLeadsCount,
+                            'STAGE_NEW_LEAD', 'New Leads',
+                            'font-bold text-blue-700', 'hover:bg-blue-50'
+                          )}
+                        </td>
+                        {/* 08. Pending */}
+                        <td className="py-2.5 px-2 text-center">
+                          {renderClickableCount(
+                            row.employeeId, row.name, pendingCount,
+                            'CURRENTLY_PENDING_FOLLOWUPS', 'Pending Follow-ups',
+                            'font-bold text-red-700', 'hover:bg-red-50'
+                          )}
+                        </td>
+                        {/* 09. Today's */}
+                        <td className="py-2.5 px-2 text-center">
+                          {renderClickableCount(
+                            row.employeeId, row.name, todaysCount,
+                            'CURRENTLY_TODAYS_FOLLOWUPS', "Today's Follow-ups",
+                            'font-bold text-blue-700', 'hover:bg-blue-50'
+                          )}
+                        </td>
+                        {/* 10. Future */}
+                        <td className="py-2.5 px-2 text-center border-r border-edge">
+                          {renderClickableCount(
+                            row.employeeId, row.name, futureCount,
+                            'CURRENTLY_FUTURE_FOLLOWUPS', 'Future Follow-ups',
+                            'font-bold text-purple-700', 'hover:bg-purple-50'
+                          )}
+                        </td>
+
+                        {/* 11. Connected & Discussed */}
+                        <td className="py-2.5 px-2 text-center">
+                          {renderClickableCount(
+                            row.employeeId, row.name, connectedCount,
+                            'STAGE_CONNECTED', 'Connected & Discussed',
+                            'font-semibold text-content-primary', 'hover:bg-slate-100'
+                          )}
+                        </td>
+                        {/* 12. Details Shared */}
+                        <td className="py-2.5 px-2 text-center">
+                          {renderClickableCount(
+                            row.employeeId, row.name, detailsSharedCount,
+                            'STAGE_DETAILS_SHARED', 'Details Shared',
+                            'font-semibold text-content-primary', 'hover:bg-slate-100'
+                          )}
+                        </td>
+                        {/* 13. Meeting Planned */}
+                        <td className="py-2.5 px-2 text-center">
+                          {renderClickableCount(
+                            row.employeeId, row.name, meetingPlannedCount,
+                            'STAGE_MEETING_PLAN', 'Meeting Planned',
+                            'font-semibold text-blue-700', 'hover:bg-blue-50'
+                          )}
+                        </td>
+                        {/* 14. Site Visit Planned */}
+                        <td className="py-2.5 px-2 text-center">
+                          {renderClickableCount(
+                            row.employeeId, row.name, siteVisitPlannedCount,
+                            'STAGE_SITE_VISIT_PLAN', 'Site Visit Planned',
+                            'font-semibold text-blue-700', 'hover:bg-blue-50'
+                          )}
+                        </td>
+                        {/* 15. Meeting Done */}
+                        <td className="py-2.5 px-2 text-center">
+                          {renderClickableCount(
+                            row.employeeId, row.name, meetingDoneCount,
+                            'STAGE_MEETING_DONE', 'Meeting Done',
+                            'font-semibold text-content-primary', 'hover:bg-slate-100'
+                          )}
+                        </td>
+                        {/* 16. Site Visit Done */}
+                        <td className="py-2.5 px-2 text-center">
+                          {renderClickableCount(
+                            row.employeeId, row.name, siteVisitDoneCount,
+                            'STAGE_SITE_VISIT_COMPLETED', 'Site Visit Done',
+                            'font-semibold text-content-primary', 'hover:bg-slate-100'
+                          )}
+                        </td>
+                        {/* 17. Negotiation */}
+                        <td className="py-2.5 px-2 text-center">
+                          {renderClickableCount(
+                            row.employeeId, row.name, negotiationCount,
+                            'STAGE_NEGOTIATION', 'Negotiation',
+                            'font-semibold text-content-primary', 'hover:bg-slate-100'
+                          )}
+                        </td>
+                        {/* 18. Deal Done */}
+                        <td className="py-2.5 px-2 text-center">
+                          {renderClickableCount(
+                            row.employeeId, row.name, dealDoneCount,
+                            'STAGE_DEAL_DONE', 'Deal Done',
+                            'font-bold text-emerald-700', 'hover:bg-emerald-50'
+                          )}
+                        </td>
+                        {/* 19. Rejected (Parent Category — all 5 reasons + legacy in RED) */}
+                        <td className="py-2.5 px-2 text-center border-r border-edge">
+                          {renderClickableCount(
+                            row.employeeId, row.name, rejectedCount,
+                            'STAGE_REJECTED', 'Rejected (All Reasons)',
+                            'font-bold text-red-700', 'hover:bg-red-50'
+                          )}
+                        </td>
+
+                        {/* 20. Conversion Rate */}
+                        <td className="py-2.5 px-2.5 text-center whitespace-nowrap">
+                          <span className="font-bold text-content-primary block tabular-nums">
+                            {row.conversionRate}%
+                          </span>
+                          <span className="text-[10px] text-content-muted tabular-nums">
+                            {row.conversionNumerator}/{row.conversionDenominator}
+                          </span>
+                        </td>
+                        {/* 21. Last Activity */}
+                        <td className="py-2.5 px-2.5 text-[11px] text-content-secondary whitespace-nowrap">
+                          {formatLastActivityIst(row.lastActivityAt)}
+                        </td>
+                        {/* 22. View Details */}
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {canRemoveMemberRow(row) && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setTargetAgentForRemoval(toTeamMemberPerformance(row))}
+                                className="text-xs text-red-700 hover:bg-red-50 border-red-200"
+                                title={`Remove ${row.name} from team`}
+                              >
+                                <UserX className="w-3 h-3 mr-1" />
+                                Remove
+                              </Button>
+                            )}
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => setTargetAgentForRemoval(toTeamMemberPerformance(row))}
-                              className="text-xs text-red-700 hover:bg-red-50 border-red-200"
-                              title={`Remove ${row.name} from team`}
+                              onClick={() => openEmployeeDetails(row.employeeId)}
+                              className="text-xs"
                             >
-                              <UserX className="w-3 h-3 mr-1" />
-                              Remove
+                              View Details
+                              <ArrowRight className="w-3 h-3 ml-1" />
                             </Button>
-                          )}
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => openEmployeeDetails(row.employeeId)}
-                            className="text-xs"
-                          >
-                            View Details
-                            <ArrowRight className="w-3 h-3 ml-1" />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
 
-            {/* Mobile & Tablet Cards */}
+            {/* Mobile & Tablet Cards (aligned to new Lead & Workload + Current Sales Pipeline metrics) */}
             <div className="lg:hidden divide-y divide-edge-subtle">
               {data.employees.map((row) => (
                 <div key={`mob-${row.employeeId}`} className="p-4 space-y-3">
@@ -571,30 +822,42 @@ export const TeamPerformancePage: React.FC = () => {
 
                   <div className="grid grid-cols-3 gap-2 text-xs bg-surface-subtle/40 p-2.5 rounded-xl border border-edge-subtle">
                     <div>
-                      <span className="text-[10px] text-content-muted block">Assigned</span>
-                      <span className="font-extrabold text-brand-primary">
-                        {row.totalCurrentlyAssignedLeads}
-                      </span>
+                      <span className="text-[10px] text-content-muted block">Total Assigned</span>
+                      {renderClickableCount(row.employeeId, row.name, readFiniteCount(row.totalCurrentlyAssignedLeads), 'TOTAL_CURRENTLY_ASSIGNED', 'Total Assigned', 'font-extrabold text-brand-primary', 'hover:bg-blue-50')}
                     </div>
                     <div>
-                      <span className="text-[10px] text-content-muted block">Self-Created</span>
-                      <span className="font-bold">{row.selfCreatedLeads}</span>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-content-muted block">Updated</span>
-                      <span className="font-bold">{row.updatedLeads}</span>
+                      <span className="text-[10px] text-content-muted block">New Leads</span>
+                      {renderClickableCount(row.employeeId, row.name, readFiniteCount(row.newLeads), 'STAGE_NEW_LEAD', 'New Leads', 'font-bold text-blue-700', 'hover:bg-blue-50')}
                     </div>
                     <div>
                       <span className="text-[10px] text-content-muted block">Pending</span>
-                      <span className="font-bold text-amber-700">{row.pendingFollowUps}</span>
+                      {renderClickableCount(row.employeeId, row.name, readFiniteCount(row.pendingFollowUps), 'CURRENTLY_PENDING_FOLLOWUPS', 'Pending Follow-ups', 'font-bold text-red-700', 'hover:bg-red-50')}
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-content-muted block">Today's</span>
+                      {renderClickableCount(row.employeeId, row.name, readFiniteCount(row.todaysFollowUps), 'CURRENTLY_TODAYS_FOLLOWUPS', "Today's Follow-ups", 'font-bold text-blue-700', 'hover:bg-blue-50')}
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-content-muted block">Future</span>
+                      {renderClickableCount(row.employeeId, row.name, readFiniteCount(row.futureFollowUps), 'CURRENTLY_FUTURE_FOLLOWUPS', 'Future Follow-ups', 'font-bold text-purple-700', 'hover:bg-purple-50')}
                     </div>
                     <div>
                       <span className="text-[10px] text-content-muted block">Deal Done</span>
-                      <span className="font-bold text-emerald-700">{row.dealDone}</span>
+                      {renderClickableCount(row.employeeId, row.name, readFiniteCount(row.dealDoneCurrent), 'STAGE_DEAL_DONE', 'Deal Done', 'font-bold text-emerald-700', 'hover:bg-emerald-50')}
                     </div>
                     <div>
-                      <span className="text-[10px] text-content-muted block">Conv. Rate</span>
-                      <span className="font-bold">{row.conversionRate}%</span>
+                      <span className="text-[10px] text-content-muted block">Rejected</span>
+                      {renderClickableCount(row.employeeId, row.name, readFiniteCount(row.rejected), 'STAGE_REJECTED', 'Rejected (All Reasons)', 'font-bold text-red-700', 'hover:bg-red-50')}
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-content-muted block">Conversion</span>
+                      <span className="font-bold tabular-nums">{row.conversionRate}%</span>
+                    </div>
+                    <div className="col-span-1">
+                      <span className="text-[10px] text-content-muted block">Last Activity</span>
+                      <span className="text-[10px] font-medium text-content-secondary block truncate">
+                        {formatLastActivityIst(row.lastActivityAt)}
+                      </span>
                     </div>
                   </div>
 

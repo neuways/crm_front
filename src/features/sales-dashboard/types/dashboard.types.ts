@@ -15,7 +15,7 @@ import {
  * Strictly derived from the company-defined sections and Stitch layout.
  */
 
-export type DashboardPeriod = 'today' | 'week' | 'month';
+export type DashboardPeriod = 'all' | 'today' | 'week' | 'month';
 
 export interface DashboardKpiMetric {
   id: string;
@@ -61,6 +61,20 @@ export interface NewLeadItem {
   createdById?: string | null;
   status?: 'ACTIVE' | 'CLOSED';
   currentStage?: 'FOLLOW_UP' | 'MEETING_PLAN' | 'SITE_VISIT_PLAN' | 'DEAL_DONE' | string;
+  currentStageCode?: string;
+  currentStageLabel?: string;
+  stageParentCategory?: 'PIPELINE' | 'WON' | 'REJECTED' | 'DNC';
+  isRejectedStage?: boolean;
+  rejectionReasonCode?: string | null;
+  stageStatusLabel?: 'Active' | 'Deal Done' | 'Rejected' | 'DNC';
+  isUntouchedNewLead?: boolean;
+  rejection?: {
+    closureType?: string;
+    reason?: string;
+    remarks?: string;
+    previousStage?: string;
+    rejectedAt?: string;
+  };
   nextFollowUpDate?: string;
   nextFollowUpTime?: string;
   lastFollowUpOutcome?: FollowUpOutcome;

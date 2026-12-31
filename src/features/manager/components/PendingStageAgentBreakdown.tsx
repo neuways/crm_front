@@ -26,8 +26,6 @@ export interface PendingStageAgentBreakdownProps {
 }
 
 const STAGE_BADGE_COLORS: Record<ManagerPendingStageKey, string> = {
-  NO_ANSWER: 'bg-red-50 text-red-800 border-red-200',
-  CALL_BACK_REQUESTED: 'bg-amber-50 text-amber-800 border-amber-200',
   CONNECTED: 'bg-blue-50 text-blue-800 border-blue-200',
   DETAILS_SHARED: 'bg-cyan-50 text-cyan-800 border-cyan-200',
   MEETING_SCHEDULED: 'bg-emerald-50 text-emerald-800 border-emerald-200',
@@ -37,10 +35,11 @@ const STAGE_BADGE_COLORS: Record<ManagerPendingStageKey, string> = {
   NEGOTIATION: 'bg-orange-50 text-orange-800 border-orange-200',
 };
 
-const ALL_PENDING_STAGES: Pick<ManagerPendingStageGroup, 'stageKey' | 'stageLabel' | 'stageCategory'>[] = [
-  { stageKey: 'NO_ANSWER', stageLabel: 'No Answer', stageCategory: 'CONNECTED' },
-  { stageKey: 'CALL_BACK_REQUESTED', stageLabel: 'Call Back', stageCategory: 'CONNECTED' },
-  { stageKey: 'CONNECTED', stageLabel: 'Connected', stageCategory: 'CONNECTED' },
+export const ALL_ACTIVE_CURRENT_STAGES: Pick<
+  ManagerPendingStageGroup,
+  'stageKey' | 'stageLabel' | 'stageCategory'
+>[] = [
+  { stageKey: 'CONNECTED', stageLabel: 'Connected & Discussed', stageCategory: 'CONNECTED' },
   { stageKey: 'DETAILS_SHARED', stageLabel: 'Details Shared', stageCategory: 'DETAILS' },
   { stageKey: 'MEETING_SCHEDULED', stageLabel: 'Meeting Planned', stageCategory: 'MEETING' },
   { stageKey: 'MEETING_DONE', stageLabel: 'Meeting Done', stageCategory: 'MEETING' },
@@ -54,14 +53,17 @@ export const PendingStageAgentBreakdown: React.FC<PendingStageAgentBreakdownProp
   stages,
   agentBreakdown,
   isLoading = false,
-  subtitle = 'Incomplete scheduled follow-ups whose date and time have passed, grouped by latest relevant interaction stage and assigned Sales Agent.',
+  subtitle = 'Overdue leads grouped by current sales stage and assigned employee.',
   emptyMessage = 'No overdue pending follow-ups found for your team.',
   onSelectFilter,
 }) => {
-  const displayStages: ManagerPendingStageGroup[] = ALL_PENDING_STAGES.map((stage) => {
-    const existingStage = stages.find((item) => item.stageKey === stage.stageKey);
-    return existingStage ?? { ...stage, totalPending: 0, agents: [] };
-  });
+  const hasStageApiMismatch = !isLoading && totalOverdueCount > 0 && stages.length === 0;
+  const displayStages: Array<ManagerPendingStageGroup & { isMissing?: boolean }> =
+    ALL_ACTIVE_CURRENT_STAGES.map((stage) => {
+      const existingStage = stages.find((item) => item.stageKey === stage.stageKey);
+      if (existingStage) return existingStage;
+      return { ...stage, totalPending: 0, agents: [], isMissing: hasStageApiMismatch };
+    });
 
   return (
     <Card noPadding className="overflow-hidden" data-testid="pending-stage-agent-breakdown">
@@ -73,7 +75,7 @@ export const PendingStageAgentBreakdown: React.FC<PendingStageAgentBreakdownProp
               <Clock className="h-4 w-4" />
             </div>
             <h2 className="text-base sm:text-lg font-bold text-content-primary">
-              Pending Follow-up — Stage-wise Sales Agent Breakdown
+              Pending Follow-ups — Current Stage Breakdown
             </h2>
             <StatusBadge
               label={
@@ -91,18 +93,23 @@ export const PendingStageAgentBreakdown: React.FC<PendingStageAgentBreakdownProp
         </div>
       </div>
 
-      {/* Top 9 Stages Strip (Clickable Stage Totals) */}
+      {/* Exact 7 Current Stage Cards — 4+3 Desktop Grid */}
       <div className="p-4 sm:px-6 border-b border-edge bg-slate-50/50">
         <div className="text-[11px] font-bold uppercase tracking-wider text-content-muted mb-2.5 flex items-center gap-1.5">
           <Layers className="w-3.5 h-3.5 text-brand-primary" />
-          Pending Follow-up Summary Across All 9 Stages (Click a count to view leads)
+          Pending Follow-up Summary Across 7 Current Stages (Click a count to view leads)
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-9 gap-2.5">
+        {hasStageApiMismatch && (
+          <div className="mb-2.5 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 font-medium">
+            Stage-wise breakdown data is unavailable from the server response. Please refresh.
+          </div>
+        )}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           {displayStages.map((stage) => (
             <button
               key={stage.stageKey}
               type="button"
-              disabled={isLoading || stage.totalPending === 0}
+              disabled={isLoading || stage.isMissing || stage.totalPending === 0}
               onClick={() =>
                 onSelectFilter({
                   stageKey: stage.stageKey,
@@ -110,17 +117,21 @@ export const PendingStageAgentBreakdown: React.FC<PendingStageAgentBreakdownProp
                 })
               }
               data-testid={`pending-stage-summary-${stage.stageKey}`}
-              className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-1.5 min-w-0 min-h-[40px] ${
-                stage.totalPending > 0
-                  ? `${STAGE_BADGE_COLORS[stage.stageKey]} hover:shadow-xs cursor-pointer`
-                  : 'bg-white text-content-muted border-edge opacity-70 cursor-default'
+              className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between gap-2 min-w-0 min-h-[76px] ${
+                stage.isMissing
+                  ? 'bg-amber-50/60 text-amber-800 border-amber-200 cursor-default'
+                  : stage.totalPending > 0
+                    ? `${STAGE_BADGE_COLORS[stage.stageKey]} hover:shadow-xs cursor-pointer`
+                    : 'bg-white text-content-muted border-edge opacity-70 cursor-default'
               }`}
             >
-              <span className="text-[11px] font-bold leading-snug">{stage.stageLabel}</span>
+              <span className="text-xs font-bold leading-snug">{stage.stageLabel}</span>
               <div className="flex items-center justify-between">
-                <span className="text-xl font-extrabold">{stage.totalPending}</span>
-                {stage.totalPending > 0 && (
-                  <ChevronRight className="w-3.5 h-3.5 opacity-75 shrink-0" />
+                <span className="text-2xl font-extrabold tabular-nums">
+                  {stage.isMissing ? '—' : stage.totalPending}
+                </span>
+                {!stage.isMissing && stage.totalPending > 0 && (
+                  <ChevronRight className="w-4 h-4 opacity-75 shrink-0" />
                 )}
               </div>
             </button>
@@ -134,7 +145,7 @@ export const PendingStageAgentBreakdown: React.FC<PendingStageAgentBreakdownProp
           <thead>
             <tr className="bg-surface-table-header border-b border-edge text-[11px] font-bold text-content-muted uppercase tracking-wider">
               <th scope="col" className="py-3 pl-6 pr-3 min-w-[180px]">
-                Stage
+                Current Stage
               </th>
               <th scope="col" className="py-3 px-4 min-w-[180px]">
                 Sales Agent

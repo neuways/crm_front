@@ -117,6 +117,29 @@ export const mapEnquiryToNewLeadItem = (
         : (e as any).createdById?.id || (e as any).createdById?._id || null,
     status: e.status,
     currentStage: normalizeWorkflowStage((e as any).currentStage),
+    currentStageCode:
+      typeof (e as any).currentStageCode === "string"
+        ? (e as any).currentStageCode
+        : undefined,
+    currentStageLabel:
+      typeof (e as any).currentStageLabel === "string"
+        ? (e as any).currentStageLabel
+        : undefined,
+    stageParentCategory: (e as any).stageParentCategory,
+    isRejectedStage:
+      typeof (e as any).isRejectedStage === "boolean"
+        ? (e as any).isRejectedStage
+        : undefined,
+    rejectionReasonCode:
+      (e as any).rejectionReasonCode !== undefined
+        ? (e as any).rejectionReasonCode
+        : undefined,
+    stageStatusLabel: (e as any).stageStatusLabel,
+    isUntouchedNewLead:
+      typeof (e as any).isUntouchedNewLead === "boolean"
+        ? (e as any).isUntouchedNewLead
+        : undefined,
+    rejection: (e as any).rejection,
     nextFollowUpDate: (e as any).nextFollowUpDate,
     nextFollowUpTime: (e as any).nextFollowUpTime,
     lastFollowUpOutcome: (e as any).lastFollowUpOutcome,

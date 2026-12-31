@@ -77,9 +77,9 @@ const ROLE_COPY = {
   ADMIN: {
     sectionBreadcrumb: "Administration",
     headerSubtitle:
-      "Organization-wide overdue leads and stage-wise Sales Agent workload for missed scheduled follow-ups remaining incomplete.",
+      "Organization-wide overdue leads grouped by current sales stage and assigned employee.",
     breakdownSubtitle:
-      "Incomplete scheduled follow-ups whose date and time have passed across all teams, grouped by latest relevant interaction stage and assigned Sales Agent.",
+      "Overdue leads across all teams grouped by current sales stage and assigned employee.",
     emptyMessage:
       "No overdue incomplete follow-ups found across the organization.",
     openLeadPath: (enquiryId: string) => `/admin/leads/${enquiryId}/workflow`,
@@ -87,9 +87,9 @@ const ROLE_COPY = {
   SALES: {
     sectionBreadcrumb: "Follow-ups",
     headerSubtitle:
-      "Your overdue leads and stage-wise breakdown for missed scheduled follow-ups remaining incomplete.",
+      "Your overdue leads grouped by current sales stage for missed scheduled follow-ups.",
     breakdownSubtitle:
-      "Your incomplete scheduled follow-ups whose date and time have passed, grouped by latest relevant interaction stage.",
+      "Overdue leads grouped by current sales stage and assigned employee.",
     emptyMessage: "No overdue incomplete follow-ups assigned to you.",
     openLeadPath: (enquiryId: string) => `/sales/leads/${enquiryId}/workflow`,
   },
@@ -322,9 +322,7 @@ const RolePendingFollowUpsContent: React.FC<
               className="min-h-[40px] w-full sm:w-auto px-2.5 py-2 bg-white border border-edge rounded-lg text-xs text-content-primary font-medium"
               data-testid="overdue-stage-filter-select"
             >
-              <option value="">All 9 Stages</option>
-              <option value="NO_ANSWER">No Answer</option>
-              <option value="CALL_BACK_REQUESTED">Call Back Requested</option>
+              <option value="">All 7 Stages</option>
               <option value="CONNECTED">Connected &amp; Discussed</option>
               <option value="DETAILS_SHARED">Details Shared</option>
               <option value="MEETING_SCHEDULED">Meeting Planned</option>
@@ -399,10 +397,10 @@ const RolePendingFollowUpsContent: React.FC<
                       </span>
                     )}
                     <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200">
-                      {lead.stageLabel}
+                      Current Stage: {lead.currentStageLabel || lead.stageLabel}
                     </span>
                     <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-content-secondary border border-slate-200">
-                      {lead.currentStageLabel} · {lead.lastFollowUpOutcomeLabel}
+                      Latest Interaction: {lead.lastFollowUpOutcomeLabel}
                     </span>
                     <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
                       {lead.overdueDurationLabel}

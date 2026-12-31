@@ -100,12 +100,16 @@ export class AuthService {
       }
 
       if (profileResponse.statusCode === 401) {
+        // The refresh itself just succeeded moments ago; do not falsely terminate
+        // the session on a transient cross-tab profile mismatch. Let the caller
+        // retry verification so a truly deactivated/revoked session is caught on /refresh.
         return {
           success: false,
-          statusCode: 401,
-          error: profileResponse.error || "Unauthorized",
+          statusCode: 503,
+          error: "SessionVerificationIncomplete",
           message:
-            profileResponse.message || "Session has expired or been revoked.",
+            profileResponse.message ||
+            "Unable to verify the refreshed session. Please retry.",
         };
       }
 
@@ -126,7 +130,7 @@ export class AuthService {
       return {
         success: false,
         statusCode: 401,
-        error: "Unauthorized",
+        error: outcome.errorCode || "Unauthorized",
         message: "Session has expired or been revoked.",
       };
     }

@@ -15,6 +15,8 @@ export const API_BASE_URL =
   "/api/v1";
 
 const AUTH_SYNC_CHANNEL = "nueways_auth_sync";
+const REFRESH_ATTEMPT_STORAGE_KEY = "nueways_refresh_attempt";
+const REFRESH_ATTEMPT_TTL_MS = 5 * 60_000;
 const REFRESH_LEAD_WINDOW_MS = 60_000;
 export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 export const AUTH_REQUEST_TIMEOUT_MS = 20_000;
@@ -120,6 +122,7 @@ interface AuthSyncMessage {
   type: "TOKEN_REFRESHED" | "LOGOUT" | "LOGIN" | "RATE_LIMIT_COOLDOWN";
   token?: string | null;
   user?: UserProfile | null;
+  userId?: string | null;
   refreshedAt?: number;
   cooldownKey?: string;
   cooldownUntilMs?: number;
@@ -130,15 +133,16 @@ interface AuthSyncMessage {
   senderId?: string;
 }
 
-type RefreshOutcome =
+export type RefreshOutcome =
   | { status: "refreshed"; token: string | null; user?: UserProfile }
-  | { status: "unauthorized" }
+  | { status: "unauthorized"; errorCode?: string; requestId?: string }
   | {
       status: "transient_error";
       statusCode: number;
       error: string;
       message: string;
       retryAfterSeconds?: number;
+      requestId?: string;
     };
 
 interface ParsedResponseBody {
@@ -228,6 +232,7 @@ class ApiClient {
   private lastLoggedOutSessionId: string | null = null;
   private seenAuthEventIds = new Set<string>();
   private needsSessionRevalidation = false;
+  private pendingRotationAttempt: { id: string; createdAt: number } | null = null;
   private authChannel: BroadcastChannel | null = null;
   private readonly tabId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -371,6 +376,24 @@ class ApiClient {
           ) {
             return;
           }
+          if (
+            msg.userId &&
+            this.inMemoryUser?.id &&
+            msg.userId !== this.inMemoryUser.id
+          ) {
+            this.logSessionEvent("cross_tab_logout_ignored", {
+              requestId: this.createCorrelationId(),
+              errorCode: "UserIdMismatch",
+              source: "broadcast",
+              trigger: "broadcast_logout",
+            });
+            return;
+          }
+          this.logSessionEvent("cross_tab_logout", {
+            requestId: this.createCorrelationId(),
+            source: "broadcast",
+            trigger: "broadcast_logout",
+          });
           const eventAt =
             typeof msg.sentAt === "number" ? msg.sentAt : undefined;
           const order = this.compareLifecycleOrder(eventAt, msg.eventSeq);
@@ -393,6 +416,7 @@ class ApiClient {
             msg.sessionId ?? this.activeSessionId ?? null;
           this.activeSessionId = null;
           this.needsSessionRevalidation = false;
+          this.clearPendingRotationAttempt();
           this.authEpoch += 1;
           this.inMemoryToken = null;
           this.tokenGeneration += 1;
@@ -481,12 +505,16 @@ class ApiClient {
       retryAfterSeconds?: number;
       source?: "local" | "network" | "broadcast";
       trigger?: string;
+      errorCode?: string;
+      requestId?: string;
     },
   ): void {
     const safePayload = {
       event,
+      ...(detail.requestId ? { requestId: detail.requestId } : {}),
       ...(detail.path ? { path: this.normalizeCooldownKey(detail.path) } : {}),
       ...(detail.status !== undefined ? { status: detail.status } : {}),
+      ...(detail.errorCode ? { errorCode: detail.errorCode } : {}),
       ...(detail.retryAfterSeconds !== undefined
         ? { retryAfterSeconds: detail.retryAfterSeconds }
         : {}),
@@ -499,11 +527,84 @@ class ApiClient {
       event === "rate_limit_local" ||
       event === "rate_limit_broadcast" ||
       event === "refresh_conflict" ||
-      event === "network_error"
+      event === "refresh_timeout" ||
+      event === "refresh_unauthorized" ||
+      event === "refresh_server_error" ||
+      event === "network_error" ||
+      event === "cross_tab_logout"
     ) {
       console.warn("[CRM session]", safePayload);
     } else {
       console.info("[CRM session]", safePayload);
+    }
+  }
+
+  private createCorrelationId(): string {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    return `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  private getOrCreatePendingRotationAttempt(): string {
+    const now = Date.now();
+    if (
+      this.pendingRotationAttempt &&
+      now - this.pendingRotationAttempt.createdAt <= REFRESH_ATTEMPT_TTL_MS
+    ) {
+      return this.pendingRotationAttempt.id;
+    }
+
+    try {
+      if (typeof window !== "undefined" && window.sessionStorage) {
+        const raw = window.sessionStorage.getItem(REFRESH_ATTEMPT_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { id?: unknown; createdAt?: unknown };
+          if (
+            typeof parsed?.id === "string" &&
+            /^[A-Za-z0-9._-]{16,128}$/.test(parsed.id) &&
+            typeof parsed?.createdAt === "number" &&
+            now - parsed.createdAt <= REFRESH_ATTEMPT_TTL_MS
+          ) {
+            this.pendingRotationAttempt = { id: parsed.id, createdAt: parsed.createdAt };
+            return parsed.id;
+          }
+        }
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+
+    const id =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? `rt-${crypto.randomUUID()}`
+        : `rt-${now.toString(36)}-${Math.random().toString(36).slice(2, 14)}-${Math.random().toString(36).slice(2, 10)}`;
+    this.pendingRotationAttempt = { id, createdAt: now };
+    return id;
+  }
+
+  private persistPendingRotationAttempt(): void {
+    if (!this.pendingRotationAttempt) return;
+    try {
+      if (typeof window !== "undefined" && window.sessionStorage) {
+        window.sessionStorage.setItem(
+          REFRESH_ATTEMPT_STORAGE_KEY,
+          JSON.stringify(this.pendingRotationAttempt),
+        );
+      }
+    } catch {
+      // Ignore storage errors (private mode / SSR)
+    }
+  }
+
+  private clearPendingRotationAttempt(): void {
+    this.pendingRotationAttempt = null;
+    try {
+      if (typeof window !== "undefined" && window.sessionStorage) {
+        window.sessionStorage.removeItem(REFRESH_ATTEMPT_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors
     }
   }
 
@@ -571,6 +672,7 @@ class ApiClient {
     this.activeSessionId = sessionId;
     this.lastLoggedOutSessionId = null;
     this.needsSessionRevalidation = false;
+    this.clearPendingRotationAttempt();
     this.authEpoch += 1;
     this.inMemoryToken = token;
     this.tokenGeneration += 1;
@@ -587,6 +689,7 @@ class ApiClient {
       type: "LOGIN",
       token,
       user,
+      userId: user?.id ?? null,
       refreshedAt: sentAt,
       sentAt,
       eventSeq,
@@ -598,6 +701,7 @@ class ApiClient {
   broadcastLogout(): void {
     const { sentAt, eventSeq, eventId } = this.nextEventStamp();
     const sessionId = this.activeSessionId;
+    const userId = this.inMemoryUser?.id ?? null;
     this.rememberEventId(eventId);
     this.lastLifecycleAt = sentAt;
     this.lastLifecycleSeq = eventSeq;
@@ -606,6 +710,7 @@ class ApiClient {
     this.lastLoggedOutSessionId = sessionId;
     this.activeSessionId = null;
     this.needsSessionRevalidation = false;
+    this.clearPendingRotationAttempt();
     this.authEpoch += 1;
     this.inMemoryToken = null;
     this.tokenGeneration += 1;
@@ -620,6 +725,7 @@ class ApiClient {
     this.shortCache.clear();
     this.postAuthSync({
       type: "LOGOUT",
+      userId,
       sentAt,
       eventSeq,
       eventId,
@@ -722,6 +828,10 @@ class ApiClient {
     }
     this.inflightGets.clear();
     this.shortCache.clear();
+  }
+
+  setCurrentUser(user: UserProfile | null): void {
+    this.inMemoryUser = user;
   }
 
   getToken(): string | null {
@@ -878,12 +988,16 @@ class ApiClient {
           };
         }
 
+        const requestId = this.createCorrelationId();
+        const retryAttemptId = this.getOrCreatePendingRotationAttempt();
+        // Persist while request is in flight so even a reload right after a dropped response can recover safely.
+        this.persistPendingRotationAttempt();
         const bounded = createBoundedAbortSignal(timeoutMs);
         try {
           const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({}),
+            body: JSON.stringify({ retryAttemptId }),
             credentials: "include",
             signal: bounded.signal,
           });
@@ -911,17 +1025,26 @@ class ApiClient {
               statusCode: 0,
               error: "SessionChanged",
               message: "Session changed while refresh was in flight.",
+              requestId,
             };
           }
 
           if (!response.ok) {
             if (response.status === 401) {
+              this.clearPendingRotationAttempt();
+              const errorCode =
+                typeof body.error === "string" && body.error.trim()
+                  ? body.error.trim()
+                  : "Unauthorized";
               this.logSessionEvent("refresh_unauthorized", {
+                requestId,
                 path: "/auth/refresh",
                 status: 401,
+                errorCode,
                 source: "network",
+                trigger: "refresh_rejected",
               });
-              return { status: "unauthorized" };
+              return { status: "unauthorized", errorCode, requestId };
             }
 
             if (response.status === 429) {
@@ -936,14 +1059,18 @@ class ApiClient {
                 error: "TooManyRequests",
                 message: RATE_LIMIT_FRIENDLY_MESSAGE,
                 retryAfterSeconds: waitSec,
+                requestId,
               };
             }
 
             if (response.status === 409) {
               this.logSessionEvent("refresh_conflict", {
+                requestId,
                 path: "/auth/refresh",
                 status: 409,
+                errorCode: body.error || "RefreshConflict",
                 source: "network",
+                trigger: "concurrent_rotation",
               });
               return {
                 status: "transient_error",
@@ -952,10 +1079,35 @@ class ApiClient {
                 message:
                   body.message ||
                   "A concurrent session refresh is already in progress. Please retry shortly.",
+                requestId,
               };
             }
 
             if (
+              response.status === 500 ||
+              response.status === 502 ||
+              response.status === 503 ||
+              response.status === 504 ||
+              response.status === 408
+            ) {
+              this.logSessionEvent("refresh_server_error", {
+                requestId,
+                path: "/auth/refresh",
+                status: response.status,
+                errorCode:
+                  body.error ||
+                  (response.status === 503
+                    ? "DatabaseUnavailable"
+                    : response.status === 408
+                      ? "RequestTimeout"
+                      : `HTTP_${response.status}`),
+                source: "network",
+                trigger: "transient_http_error",
+              });
+            }
+
+            if (
+              response.status === 408 ||
               response.status === 502 ||
               response.status === 503 ||
               response.status === 504
@@ -977,9 +1129,11 @@ class ApiClient {
               message:
                 body.message ||
                 `Refresh failed with HTTP status ${response.status}`,
+              requestId,
             };
           }
 
+          this.clearPendingRotationAttempt();
           this.clearRateLimitCooldown("/auth/refresh");
 
           const payloadData = body.data as
@@ -998,6 +1152,7 @@ class ApiClient {
               statusCode: 503,
               error: "SessionRecoveryIncomplete",
               message: "Refresh response did not contain a valid access token.",
+              requestId,
             };
           }
 
@@ -1016,6 +1171,7 @@ class ApiClient {
             type: "TOKEN_REFRESHED",
             token: this.inMemoryToken,
             user: nextUser ?? null,
+            userId: nextUser?.id ?? this.inMemoryUser?.id ?? null,
             refreshedAt: now,
             eventId: this.createEventId(),
             sessionId: this.activeSessionId,
@@ -1030,6 +1186,7 @@ class ApiClient {
             user: nextUser,
           };
         } catch (err: unknown) {
+          // Keep pendingRotationAttempt persisted so the retry can recover if the server committed R1 -> R2!
           if (this.authEpoch !== startEpoch) {
             if (
               this.inMemoryToken &&
@@ -1046,13 +1203,17 @@ class ApiClient {
               statusCode: 0,
               error: "SessionChanged",
               message: "Session changed while refresh was in flight.",
+              requestId,
             };
           }
           const timedOut = bounded.didTimeout() || isAbortError(err);
-          this.logSessionEvent("network_error", {
+          this.logSessionEvent(timedOut ? "refresh_timeout" : "network_error", {
+            requestId,
             path: "/auth/refresh",
             status: timedOut ? 408 : 0,
+            errorCode: timedOut ? "RequestTimeout" : "NetworkError",
             source: "network",
+            trigger: timedOut ? "refresh_timeout" : "network_failure",
           });
           this.dispatchWindowEvent("nueways:network-offline", {
             statusCode: timedOut ? 408 : 0,
@@ -1068,6 +1229,7 @@ class ApiClient {
               : err instanceof Error
                 ? err.message
                 : "Unable to connect to Nueways backend server.",
+            requestId,
           };
         } finally {
           bounded.cleanup();
@@ -1102,29 +1264,28 @@ class ApiClient {
   private async ensureFreshTokenIfExpiring(
     endpoint: string,
     expectedEpoch: number = this.authEpoch,
-  ): Promise<void> {
+  ): Promise<RefreshOutcome | null> {
     if (
       isAuthBypassEndpoint(endpoint) ||
       endpoint.includes("/auth/me") ||
       endpoint.includes("/health")
     ) {
-      return;
+      return null;
     }
 
     if (this.authEpoch !== expectedEpoch) {
-      return;
+      return null;
     }
 
     if (this.refreshPromise && this.refreshPromiseEpoch === expectedEpoch) {
-      await this.refreshPromise;
-      return;
+      return this.refreshPromise;
     }
 
     const token = this.inMemoryToken;
-    if (!token) return;
+    if (!token) return null;
 
     const expMs = decodeJwtExpMs(token);
-    if (!expMs) return;
+    if (!expMs) return null;
 
     const timeLeftMs = expMs - Date.now();
     if (
@@ -1132,8 +1293,9 @@ class ApiClient {
       (this.lastRefreshEpoch !== expectedEpoch ||
         Date.now() - this.lastRefreshTimestamp > 5000)
     ) {
-      await this.refreshSessionSingleFlight(token);
+      return this.refreshSessionSingleFlight(token);
     }
+    return null;
   }
 
   private buildErrorResponse<T>(
@@ -1248,7 +1410,11 @@ class ApiClient {
     }
 
     const startEpoch = this.authEpoch;
-    await this.ensureFreshTokenIfExpiring(endpoint, startEpoch);
+    const preRefreshTokenSnapshot = this.inMemoryToken;
+    const preRefreshOutcome = await this.ensureFreshTokenIfExpiring(
+      endpoint,
+      startEpoch,
+    );
     if (this.authEpoch !== startEpoch) {
       return {
         success: false,
@@ -1256,6 +1422,43 @@ class ApiClient {
         error: "SessionChanged",
         message: "Session changed while request was pending.",
       };
+    }
+    if (preRefreshOutcome?.status === "unauthorized") {
+      if (
+        !this.refreshPromise &&
+        this.inMemoryToken === preRefreshTokenSnapshot
+      ) {
+        this.onUnauthorizedHandler?.({
+          authEpoch: startEpoch,
+          tokenSnapshot: preRefreshTokenSnapshot,
+        });
+      }
+      return this.buildErrorResponse<T>(
+        401,
+        {
+          error: preRefreshOutcome.errorCode || "Unauthorized",
+          message: "Session has expired or been revoked.",
+        },
+        options?.notFoundLabel,
+      );
+    }
+    if (preRefreshOutcome?.status === "transient_error") {
+      const currentExpMs = this.inMemoryToken
+        ? decodeJwtExpMs(this.inMemoryToken)
+        : null;
+      const tokenAlreadyExpired =
+        currentExpMs !== null && currentExpMs <= Date.now();
+      if (tokenAlreadyExpired) {
+        return {
+          success: false,
+          statusCode: preRefreshOutcome.statusCode,
+          ...(preRefreshOutcome.retryAfterSeconds !== undefined
+            ? { retryAfterSeconds: preRefreshOutcome.retryAfterSeconds }
+            : {}),
+          error: preRefreshOutcome.error,
+          message: preRefreshOutcome.message,
+        };
+      }
     }
     const tokenSnapshot = this.inMemoryToken;
     const startTokenGen = this.tokenGeneration;
@@ -1515,7 +1718,11 @@ class ApiClient {
     }
 
     const startEpoch = this.authEpoch;
-    await this.ensureFreshTokenIfExpiring(endpoint, startEpoch);
+    const preRefreshTokenSnapshot = this.inMemoryToken;
+    const preRefreshOutcome = await this.ensureFreshTokenIfExpiring(
+      endpoint,
+      startEpoch,
+    );
     if (this.authEpoch !== startEpoch) {
       return new Response(
         JSON.stringify({
@@ -1525,6 +1732,58 @@ class ApiClient {
         }),
         { status: 409, headers: { "Content-Type": "application/json" } },
       );
+    }
+    if (preRefreshOutcome?.status === "unauthorized") {
+      if (
+        !this.refreshPromise &&
+        this.inMemoryToken === preRefreshTokenSnapshot
+      ) {
+        this.onUnauthorizedHandler?.({
+          authEpoch: startEpoch,
+          tokenSnapshot: preRefreshTokenSnapshot,
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: preRefreshOutcome.errorCode || "Unauthorized",
+          message: "Session has expired or been revoked.",
+        }),
+        { status: 401, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (preRefreshOutcome?.status === "transient_error") {
+      const currentExpMs = this.inMemoryToken
+        ? decodeJwtExpMs(this.inMemoryToken)
+        : null;
+      const tokenAlreadyExpired =
+        currentExpMs !== null && currentExpMs <= Date.now();
+      if (tokenAlreadyExpired) {
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+        };
+        if (preRefreshOutcome.retryAfterSeconds !== undefined) {
+          headers["Retry-After"] = String(preRefreshOutcome.retryAfterSeconds);
+        }
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: preRefreshOutcome.error,
+            message: preRefreshOutcome.message,
+            ...(preRefreshOutcome.retryAfterSeconds !== undefined
+              ? { retryAfterSeconds: preRefreshOutcome.retryAfterSeconds }
+              : {}),
+          }),
+          {
+            status:
+              preRefreshOutcome.statusCode >= 400 &&
+              preRefreshOutcome.statusCode <= 599
+                ? preRefreshOutcome.statusCode
+                : 503,
+            headers,
+          },
+        );
+      }
     }
     const tokenSnapshot = this.inMemoryToken;
     const startTokenGen = this.tokenGeneration;

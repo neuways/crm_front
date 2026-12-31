@@ -142,22 +142,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => clearInterval(timer);
   }, [loginCooldownUntilMs]);
 
-  const clearClientSession = useCallback(() => {
-    sessionGeneration.current += 1;
-    retryOwner.current = null;
-    autoRetryUsed.current = false;
-    clearRateLimitCooldownState();
-    setIsInitializing(false);
-    setSessionError(null);
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
-    sessionStorage.removeItem(DEMO_MODE_KEY);
-    api.setToken(null);
-    setToken(null);
-    setUser(null);
-    setIsDemoMode(false);
-    pendingReverifyRef.current = false;
-  }, [clearRateLimitCooldownState]);
+  const clearClientSession = useCallback(
+    (trigger: string = "unspecified") => {
+      console.info("[CRM session]", {
+        event: "session_cleared",
+        trigger,
+        ts: new Date().toISOString(),
+      });
+      sessionGeneration.current += 1;
+      retryOwner.current = null;
+      autoRetryUsed.current = false;
+      clearRateLimitCooldownState();
+      setIsInitializing(false);
+      setSessionError(null);
+      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(USER_KEY);
+      sessionStorage.removeItem(DEMO_MODE_KEY);
+      api.setToken(null);
+      api.setCurrentUser(null);
+      setToken(null);
+      setUser(null);
+      setIsDemoMode(false);
+      pendingReverifyRef.current = false;
+    },
+    [clearRateLimitCooldownState],
+  );
 
   // Centralized logout: Clears client-side session, unregisters FCM device token, and revokes server refresh session
   const logout = useCallback(() => {
@@ -166,8 +175,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     const deviceCleanupPayload = hadSession
       ? fcmService.cleanupOnLogout(capturedToken)
       : undefined;
-    clearClientSession();
     api.broadcastLogout();
+    clearClientSession("explicit_logout");
 
     // Concurrently trigger backend logout to revoke refresh family & clear HttpOnly cookies
     if (hadSession) {
@@ -197,6 +206,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
       setUser(normalizedUser);
       userRef.current = normalizedUser;
+      api.setCurrentUser(normalizedUser);
       localStorage.setItem(USER_KEY, JSON.stringify(normalizedUser));
       // Never keep long-lived tokens in localStorage
       localStorage.removeItem(TOKEN_KEY);
@@ -334,7 +344,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
             }
             if (refreshed.statusCode === 401) {
               lastRestoreUnauthAtRef.current = Date.now();
-              clearClientSession();
+              clearClientSession(
+                `refresh_unauthorized:${refreshed.error || "Unauthorized"}`,
+              );
               return;
             }
             // Recoverable error (incl. 409 RefreshConflict, 5xx, 408, 0): preserve session
@@ -458,7 +470,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!userRef.current && !api.getToken()) {
         return;
       }
-      clearClientSession();
+      clearClientSession("api_401_unauthorized");
     });
     api.setSessionRefreshedHandler((newToken, refreshedUser) => {
       if (newToken) {
@@ -469,7 +481,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     });
     api.setRemoteLogoutHandler(() => {
-      clearClientSession();
+      clearClientSession("cross_tab_logout");
     });
     api.setRemoteLoginHandler((nextToken, nextUser) => {
       if (nextUser) {

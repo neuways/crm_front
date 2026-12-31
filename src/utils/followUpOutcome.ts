@@ -255,6 +255,7 @@ export type StageWiseOutcomeLeadInput = Omit<
   | "negotiation"
   | "dealDone"
   | "currentStage"
+  | "rejection"
 > & {
   currentStage?: WorkflowStage | string | null;
   lastFollowUpOutcome?: FollowUpOutcome | string | null;
@@ -262,6 +263,17 @@ export type StageWiseOutcomeLeadInput = Omit<
   journeyProgress?: number;
   journeyProgressStage?: string;
   journeyProgressUpdatedAt?: string;
+  rejection?: {
+    closureType?: string;
+    reason?: string;
+    remarks?: string;
+    rejectedBy?:
+      | string
+      | { id: string; name: string; email?: string; role?: string };
+    rejectedByName?: string;
+    rejectedAt?: string;
+    previousStage?: WorkflowStage | string;
+  };
   journeyMilestones?: Array<{
     key: JourneyMilestoneKey;
     label?: string;
@@ -654,6 +666,7 @@ export function formatFollowUpScheduleLabel(
 
 export type JourneyDisplayStageKey =
   | "FOLLOW_UP"
+  | "NEW_LEAD"
   | "CONNECTED"
   | "DETAILS_SHARED"
   | "MEETING_SCHEDULED"
@@ -674,9 +687,14 @@ export const JOURNEY_STAGE_META: Record<
   JourneyStageMeta
 > = {
   FOLLOW_UP: {
-    key: "FOLLOW_UP",
-    label: "Follow-up",
-    cls: "bg-blue-50 text-brand-primary border-blue-200",
+    key: "NEW_LEAD",
+    label: "New Lead",
+    cls: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  },
+  NEW_LEAD: {
+    key: "NEW_LEAD",
+    label: "New Lead",
+    cls: "bg-emerald-50 text-emerald-700 border-emerald-200",
   },
   CONNECTED: {
     key: "CONNECTED",
@@ -724,7 +742,7 @@ export const JOURNEY_STAGE_FILTER_OPTIONS: ReadonlyArray<{
   value: JourneyDisplayStageKey;
   label: string;
 }> = [
-  { value: "FOLLOW_UP", label: "Follow-up" },
+  { value: "NEW_LEAD", label: "New Lead" },
   { value: "CONNECTED", label: "Connected & Discussed" },
   { value: "DETAILS_SHARED", label: "Details Shared" },
   { value: "MEETING_SCHEDULED", label: "Meeting Planned" },
@@ -737,6 +755,7 @@ export const JOURNEY_STAGE_FILTER_OPTIONS: ReadonlyArray<{
 
 const JOURNEY_STAGE_RANK: Record<JourneyDisplayStageKey, number> = {
   FOLLOW_UP: 0,
+  NEW_LEAD: 0,
   CONNECTED: 1,
   DETAILS_SHARED: 2,
   MEETING_SCHEDULED: 3,
@@ -758,6 +777,9 @@ export function normalizeJourneyStageKey(
   const upper = raw.trim().toUpperCase().replace(/\s+/g, " ");
   if (!upper) return null;
 
+  if (upper === "NEW_LEAD" || upper === "NEW LEAD" || upper === "NEW") {
+    return "NEW_LEAD";
+  }
   if (
     upper === "FOLLOW_UP" ||
     upper === "01. FOLLOW-UP" ||
@@ -833,8 +855,19 @@ export function normalizeJourneyStageKey(
 }
 
 export interface LeadStageResolutionInput {
+  status?: string | null;
   currentStage?: string | null;
+  currentStageCode?: string | null;
+  currentStageLabel?: string | null;
+  isRejectedStage?: boolean;
+  rejectionReasonCode?: string | null;
+  isUntouchedNewLead?: boolean;
   lastFollowUpOutcome?: FollowUpOutcome | string | null;
+  lastFollowUpAt?: string | Date | null;
+  rejection?: {
+    closureType?: string | null;
+    reason?: string | null;
+  } | null;
   journeyProgress?: number | null;
   journeyProgressStage?: string | null;
   journeyMilestones?: Array<{
@@ -970,18 +1003,108 @@ export function resolveAuthoritativeJourneyStageKey(
   return best;
 }
 
+const REJECTED_CURRENT_STAGE_CODES = new Set([
+  "JUNK",
+  "NOT_INTERESTED",
+  "DEAL_LOST",
+  "BOOKED_OTHER",
+  "BOOKED_BY_SOMEONE",
+  "BOOKED_OUTER_SIDE",
+  "REJECTED",
+]);
+
+const RED_CURRENT_STAGE_CLS = "bg-red-50 text-red-700 border-red-200 font-semibold";
+
+function resolveFallbackRejectedStageMeta(
+  lead?: LeadStageResolutionInput | null,
+): JourneyStageMeta | null {
+  if (!lead) return null;
+  const outcome = String(lead.lastFollowUpOutcome || "").trim().toUpperCase();
+  const ct = String(lead.rejection?.closureType || "").trim().toUpperCase();
+  const reason = String(lead.rejection?.reason || "").trim();
+  const isClosedOrRejected =
+    lead.status === "CLOSED" ||
+    Boolean(ct) ||
+    outcome === "NOT_INTERESTED" ||
+    outcome === "REJECTED" ||
+    outcome === "DEAL_LOST" ||
+    outcome === "JUNK" ||
+    outcome === "BOOKED_OUTER_SIDE";
+  if (!isClosedOrRejected) return null;
+
+  if (ct === "DEAL_LOST" || outcome === "DEAL_LOST") {
+    return { key: "DEAL_LOST", label: "Deal Lost", cls: RED_CURRENT_STAGE_CLS };
+  }
+  if (ct === "JUNK" || outcome === "JUNK" || /\bjunk\b/i.test(reason)) {
+    return { key: "JUNK", label: "Junk", cls: RED_CURRENT_STAGE_CLS };
+  }
+  if (/booked\s*by\s*someone|external\s*broker/i.test(reason)) {
+    return { key: "BOOKED_BY_SOMEONE", label: "Booked by Someone", cls: RED_CURRENT_STAGE_CLS };
+  }
+  if (
+    ct === "BOOKED_OUTER_SIDE" ||
+    outcome === "BOOKED_OUTER_SIDE" ||
+    /booked\s*other|booked\s*in\s*outer\s*side|another\s*builder/i.test(reason)
+  ) {
+    return { key: "BOOKED_OTHER", label: "Booked Other", cls: RED_CURRENT_STAGE_CLS };
+  }
+  if (outcome === "NOT_INTERESTED" || /not\s*interested/i.test(reason)) {
+    return { key: "NOT_INTERESTED", label: "Not Interested", cls: RED_CURRENT_STAGE_CLS };
+  }
+  return { key: "REJECTED", label: "Rejected", cls: RED_CURRENT_STAGE_CLS };
+}
+
 /**
- * Returns stage badge metadata for a full lead record using authoritative CRM journey data.
+ * Returns stage badge metadata for a full lead record using the authoritative
+ * backend-resolved operational stage (never displaying generic "Follow-up").
  */
 export function resolveLeadDisplayStageMeta(
   lead?: LeadStageResolutionInput | null,
 ): JourneyStageMeta {
-  if (!lead) return JOURNEY_STAGE_META.FOLLOW_UP;
+  if (!lead) return JOURNEY_STAGE_META.NEW_LEAD;
+
+  // 1. Authoritative backend-resolved operational stage (from currentStageResolver.ts)
+  const serverCode = String(lead.currentStageCode || "").trim().toUpperCase();
+  if (serverCode) {
+    if (lead.isRejectedStage || REJECTED_CURRENT_STAGE_CODES.has(serverCode)) {
+      return {
+        key: serverCode,
+        label:
+          (typeof lead.currentStageLabel === "string" && lead.currentStageLabel.trim()) ||
+          resolveFallbackRejectedStageMeta(lead)?.label ||
+          "Rejected",
+        cls: RED_CURRENT_STAGE_CLS,
+      };
+    }
+    if (serverCode === "NEW_LEAD") {
+      return JOURNEY_STAGE_META.NEW_LEAD;
+    }
+    const normalizedServerKey = normalizeJourneyStageKey(serverCode);
+    if (normalizedServerKey && normalizedServerKey !== "FOLLOW_UP") {
+      return JOURNEY_STAGE_META[normalizedServerKey];
+    }
+  }
+
+  // 2. Fallback for lightweight callers without currentStageCode
+  const rejectedMeta = resolveFallbackRejectedStageMeta(lead);
+  if (rejectedMeta) {
+    return rejectedMeta;
+  }
+
   const resolved = resolveAuthoritativeJourneyStageKey(lead);
-  if (resolved !== "FOLLOW_UP") {
+  if (resolved !== "FOLLOW_UP" && resolved !== "NEW_LEAD") {
     return JOURNEY_STAGE_META[resolved];
   }
-  // If currentStage holds a non-empty unrecognized value, do not silently mask it as "Follow-up"
+
+  // Rule A: Any genuine interaction promotes out of NEW_LEAD to Connected & Discussed
+  // (never renders generic "Follow-up" as a Current Stage).
+  const hasGenuineInteraction =
+    Boolean(lead.lastFollowUpOutcome) || Boolean(lead.lastFollowUpAt);
+  if (lead.isUntouchedNewLead === false || hasGenuineInteraction) {
+    return JOURNEY_STAGE_META.CONNECTED;
+  }
+
+  // If currentStage holds a non-empty unrecognized value, surface it cleanly
   if (
     typeof lead.currentStage === "string" &&
     lead.currentStage.trim() &&
@@ -989,7 +1112,7 @@ export function resolveLeadDisplayStageMeta(
   ) {
     return getWorkflowStageMeta(lead.currentStage);
   }
-  return JOURNEY_STAGE_META.FOLLOW_UP;
+  return JOURNEY_STAGE_META.NEW_LEAD;
 }
 
 function formatUnknownStageLabel(raw: string): string {
@@ -1005,11 +1128,30 @@ export function getWorkflowStageMeta(
   stage?: WorkflowStage | string | null,
 ): JourneyStageMeta {
   if (!stage || typeof stage !== "string" || !stage.trim()) {
-    return JOURNEY_STAGE_META.FOLLOW_UP;
+    return JOURNEY_STAGE_META.NEW_LEAD;
+  }
+  const upper = stage.trim().toUpperCase().replace(/\s+/g, "_");
+  if (REJECTED_CURRENT_STAGE_CODES.has(upper)) {
+    const labelMap: Record<string, string> = {
+      JUNK: "Junk",
+      NOT_INTERESTED: "Not Interested",
+      DEAL_LOST: "Deal Lost",
+      BOOKED_OTHER: "Booked Other",
+      BOOKED_OUTER_SIDE: "Booked Other",
+      BOOKED_BY_SOMEONE: "Booked by Someone",
+      REJECTED: "Rejected",
+    };
+    return {
+      key: upper,
+      label: labelMap[upper] || "Rejected",
+      cls: RED_CURRENT_STAGE_CLS,
+    };
   }
   const normalized = normalizeJourneyStageKey(stage);
   if (normalized) {
-    return JOURNEY_STAGE_META[normalized];
+    return normalized === "FOLLOW_UP"
+      ? JOURNEY_STAGE_META.NEW_LEAD
+      : JOURNEY_STAGE_META[normalized];
   }
   // Do NOT blindly default unrecognized stage strings to "Follow-up"
   return {

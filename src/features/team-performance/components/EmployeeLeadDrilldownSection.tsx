@@ -61,61 +61,74 @@ function buildPageNumbers(
 const STAGE_OPTIONS = [
   'ALL',
   'NEW_LEAD',
-  'FOLLOW_UP',
-  'NO_ANSWER',
-  'SWITCHED_OFF',
-  'CALL_BACK_REQUESTED',
   'CONNECTED',
   'DETAILS_SHARED',
   'MEETING_PLAN',
-  'MEETING_DONE',
   'SITE_VISIT_PLAN',
+  'MEETING_DONE',
   'SITE_VISIT_COMPLETED',
   'NEGOTIATION',
   'DEAL_DONE',
-  'DEAL_LOST',
   'REJECTED',
   'JUNK',
-  'BOOKED_OUTER_SIDE',
+  'NOT_INTERESTED',
+  'DEAL_LOST',
+  'BOOKED_OTHER',
+  'BOOKED_BY_SOMEONE',
   'DNC',
 ];
 
+const REJECTED_STAGE_CODES = new Set([
+  'REJECTED',
+  'JUNK',
+  'NOT_INTERESTED',
+  'DEAL_LOST',
+  'BOOKED_OTHER',
+  'BOOKED_BY_SOMEONE',
+  'BOOKED_OUTER_SIDE',
+  'BOOKED_OUTSIDE',
+]);
+
 const STAGE_LABELS: Record<string, string> = {
-  NEW_LEAD: 'New Lead',
-  NEW_NO_INTERACTION: 'New Lead',
-  FOLLOW_UP: 'Follow-up',
-  NO_ANSWER: 'No Answer',
-  SWITCHED_OFF: 'Switched Off',
-  CALL_BACK_REQUESTED: 'Call Back Requested',
+  NEW_LEAD: 'New',
+  NEW_NO_INTERACTION: 'New',
   CONNECTED: 'Connected & Discussed',
   DETAILS_SHARED: 'Details Shared',
-  MEETING_PLAN: 'Meeting Scheduled',
-  MEETING_SCHEDULED: 'Meeting Scheduled',
-  MEETING_DONE: 'Meeting Done',
+  MEETING_PLAN: 'Meeting Planned',
+  MEETING_SCHEDULED: 'Meeting Planned',
   SITE_VISIT_PLAN: 'Site Visit Planned',
   SITE_VISIT_PLANNED: 'Site Visit Planned',
+  MEETING_DONE: 'Meeting Done',
   SITE_VISIT_COMPLETED: 'Site Visit Done',
   NEGOTIATION: 'Negotiation',
   DEAL_DONE: 'Deal Done',
-  DEAL_LOST: 'Deal Lost',
-  NOT_INTERESTED: 'Rejected',
-  REJECTED: 'Rejected',
+  REJECTED: 'Rejected (All)',
   JUNK: 'Junk',
-  BOOKED_OUTER_SIDE: 'Booked Outside',
+  NOT_INTERESTED: 'Not Interested',
+  DEAL_LOST: 'Deal Lost',
+  BOOKED_OTHER: 'Booked Other',
+  BOOKED_BY_SOMEONE: 'Booked by Someone',
+  BOOKED_OUTER_SIDE: 'Booked Other',
   DNC: 'Do Not Contact',
 };
 
-function formatStageLabel(stage: string): string {
+function formatStageLabel(stage: string, explicitLabel?: string): string {
+  if (explicitLabel && explicitLabel.trim()) {
+    return explicitLabel.trim();
+  }
   const normalized = String(stage || '').trim().toUpperCase().replace(/\s+/g, '_');
+  if (normalized === 'REJECTED') {
+    return 'Rejected';
+  }
   if (STAGE_LABELS[normalized]) {
     return STAGE_LABELS[normalized];
   }
   return String(stage || '').replace(/_/g, ' ');
 }
 
-function getStageBadgeClasses(stage: string): string {
+function getStageBadgeClasses(stage: string, isRejectedFlag?: boolean): string {
   const normalized = String(stage || '').trim().toUpperCase().replace(/\s+/g, '_');
-  if (normalized === 'REJECTED' || normalized === 'NOT_INTERESTED') {
+  if (isRejectedFlag || REJECTED_STAGE_CODES.has(normalized)) {
     return 'bg-red-50 text-red-700 border-red-200';
   }
   return 'bg-blue-50 text-brand-primary border-blue-200';
@@ -200,7 +213,7 @@ export const EmployeeLeadDrilldownSection: React.FC<
             >
               {STAGE_OPTIONS.map((st) => (
                 <option key={st} value={st}>
-                  {st === 'ALL' ? 'All Stages' : formatStageLabel(st)}
+                  {st === 'ALL' ? 'All Stages' : st === 'REJECTED' ? 'Rejected (All)' : formatStageLabel(st)}
                 </option>
               ))}
             </select>
@@ -318,10 +331,11 @@ export const EmployeeLeadDrilldownSection: React.FC<
                       <td className="py-3 px-3 whitespace-nowrap">
                         <span
                           className={`inline-flex px-2 py-0.5 rounded border text-[10px] font-bold ${getStageBadgeClasses(
-                            row.currentStage
+                            row.currentStage,
+                            row.isRejected
                           )}`}
                         >
-                          {formatStageLabel(row.currentStage)}
+                          {formatStageLabel(row.currentStage, row.currentStageLabel)}
                         </span>
                         {!row.isAccessRestricted && row.dealCompletionAt && (
                           <span
@@ -335,12 +349,14 @@ export const EmployeeLeadDrilldownSection: React.FC<
                       <td className="py-3 px-3 whitespace-nowrap">
                         <span
                           className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold border ${
-                            row.leadStatus === 'ACTIVE'
+                            row.statusLabel === 'Rejected' || row.isRejected
+                              ? 'bg-red-50 text-red-700 border-red-200'
+                              : row.leadStatus === 'ACTIVE'
                               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                               : 'bg-slate-100 text-slate-700 border-slate-200'
                           }`}
                         >
-                          {row.leadStatus}
+                          {row.statusLabel || row.leadStatus}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-content-secondary whitespace-nowrap">
@@ -414,10 +430,11 @@ export const EmployeeLeadDrilldownSection: React.FC<
                     </div>
                     <span
                       className={`px-2 py-0.5 rounded border text-[10px] font-bold shrink-0 ${getStageBadgeClasses(
-                        row.currentStage
+                        row.currentStage,
+                        row.isRejected
                       )}`}
                     >
-                      {formatStageLabel(row.currentStage)}
+                      {formatStageLabel(row.currentStage, row.currentStageLabel)}
                     </span>
                   </div>
 

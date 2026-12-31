@@ -305,17 +305,18 @@ test("Phase 2-7 UI: QuickCallLogModal supports all 15 outcomes, Negotiation fiel
   assert.ok(
     adminDash.includes("SalesFollowUpManager") &&
       adminDash.includes("Connected & Discussed") &&
-      adminDash.includes("/leads?tab=active&stage=CONNECTED") &&
+      adminDash.includes("/leads?tab=active&pipelineStage=CONNECTED") &&
       adminDash.includes("Details Shared") &&
-      adminDash.includes("/leads?tab=active&stage=DETAILS_SHARED") &&
+      adminDash.includes("/leads?tab=active&pipelineStage=DETAILS_SHARED") &&
       adminDash.includes('label: "Negotiation"') &&
-      adminDash.includes("/leads?tab=active&outcome=NEGOTIATION") &&
+      adminDash.includes("/leads?tab=active&pipelineStage=NEGOTIATION") &&
       adminDash.includes('label: "Deal Lost"') &&
-      adminDash.includes("closureType=DEAL_LOST") &&
-      adminDash.includes('label: "Rejected"') &&
-      adminDash.includes("closureType=REJECTED") &&
+      adminDash.includes("/leads?tab=rejected&pipelineStage=DEAL_LOST&rejectionReason=DEAL_LOST") &&
+      adminDash.includes('label: "Not Interested"') &&
+      adminDash.includes("/leads?tab=rejected&pipelineStage=NOT_INTERESTED&rejectionReason=NOT_INTERESTED") &&
+      !adminDash.includes('testId: "pipeline-stage-rejected"') &&
       !adminDash.includes("Booked in Outer Side"),
-    "AdminDashboardPage integrates simplified organization follow-up, Connected & Discussed, Details Shared, Negotiation, separate Rejected/Deal Lost, and removes Booked in Outer Side from pipeline display only",
+    "AdminDashboardPage integrates simplified organization follow-up, Connected & Discussed, Details Shared, Negotiation, separate Deal Lost/Not Interested cards without generic Rejected, and removes Booked in Outer Side from pipeline display only",
   );
 });
 
@@ -438,7 +439,7 @@ test("Manager Dashboard Simplification: Removes KPI cards & accountability panel
   for (const requiredToken of [
     "New Lead",
     "NewEnquiryModal",
-    "Stage Pipeline",
+    "Lead Pipeline Overview",
     "Sales Team Workload Snapshot",
     "In Negotiation",
     "Deal Lost",
@@ -637,7 +638,7 @@ test("Scope Update UI: Shared classification, Meeting/Site Visit scheduling, no 
     "ManagerDashboardPage renders NewLeadTable with clickable customer names and zero Log Call actions",
   );
 
-  const pipelinePos = mgrDash.indexOf("Stage Pipeline");
+  const pipelinePos = mgrDash.indexOf("Lead Pipeline Overview");
   const outcomesPos = mgrDash.indexOf("Overdue Follow-ups");
   const tablePos = mgrDash.indexOf("<NewLeadTable");
   const followUpMgrPos = mgrDash.indexOf("<SalesFollowUpManager");

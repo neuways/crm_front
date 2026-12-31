@@ -25,9 +25,13 @@ test('LeadQualification Journey Integration UI: Integrated directly across Admin
   // Shared API & Hook
   assert.ok(service.includes('/enquiries/qualification/journey-overview'), 'Service queries shared /qualification/journey-overview endpoint');
   assert.ok(
-    hook.includes("['0%', '5%', '10%', '20%', '30%', '40%', '50%', '60%', '80%']") ||
-      hook.includes('["0%", "5%", "10%", "20%", "30%", "40%", "50%", "60%", "80%"]'),
-    'Hook uses exact 9 matrix percentage columns'
+    hook.includes('["0%", "10%", "20%", "30%", "40%", "50%", "60%", "80%"]') ||
+      hook.includes("['0%', '10%', '20%', '30%', '40%', '50%', '60%', '80%']"),
+    'Hook uses exact 8 active matrix percentage columns (without 5%)'
+  );
+  assert.ok(
+    !hook.includes('"5%"') && !hook.includes("'5%'"),
+    'Hook must not include legacy 5% qualification column'
   );
   assert.ok(hook.includes('nueways:followup-updated'), 'Hook syncs automatically when follow-up updates occur');
 
@@ -35,16 +39,82 @@ test('LeadQualification Journey Integration UI: Integrated directly across Admin
     path.join(__dirname, '../src/features/sales-dashboard/components/LeadQualificationMatrix.tsx'),
     'utf-8'
   );
+  const qualUtilSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/sales-dashboard/utils/qualificationMatrix.ts'),
+    'utf-8'
+  );
+  const mmDashSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/marketing-manager/MarketingManagerDashboardPage.tsx'),
+    'utf-8'
+  );
   assert.ok(!matrixSrc.includes('QualifyLeadModal'), 'No BANT QualifyLeadModal popup in LeadQualificationMatrix');
-
-  // Wired cleanly into all 3 dashboards without popups
   assert.ok(
-    adminDash.includes('<LeadQualificationMatrix') && adminDash.includes('useLeadQualificationOverview'),
-    'AdminDashboardPage mounts LeadQualificationMatrix with ADMIN scope'
+    matrixSrc.includes("COLD: new Set([0, 10])") &&
+      matrixSrc.includes("subtitle: 'New Lead · Connected & Discussed'"),
+    'LeadQualificationMatrix uses current-stage Cold Leads mapping without 5%'
   );
   assert.ok(
-    mgrDash.includes('<LeadQualificationMatrix') && mgrDash.includes('useLeadQualificationOverview'),
-    'ManagerDashboardPage mounts LeadQualificationMatrix with MANAGER/TEAM_LEADER scope'
+    matrixSrc.includes('matrix-col-header-100') &&
+      matrixSrc.includes('matrix-row-completed') &&
+      matrixSrc.includes('matrix-cell-completed-100') &&
+      matrixSrc.includes('matrix-cell-na-'),
+    'LeadQualificationMatrix renders 100% Completed Deals row and subtle dash for non-applicable cells'
+  );
+  assert.ok(
+    qualUtilSrc.includes("0: 'New Lead'") &&
+      qualUtilSrc.includes("40: 'Meeting Done'") &&
+      qualUtilSrc.includes("50: 'Site Visit Planned'") &&
+      !qualUtilSrc.includes("5: 'Call Back Requested'"),
+    'qualificationMatrix utility maps 0% New Lead, 40% Meeting Done, 50% Site Visit Planned with no 5% callback mapping'
+  );
+  assert.ok(
+    qualUtilSrc.includes('const totalCold = coldByPct[0] + coldByPct[10];') &&
+      qualUtilSrc.includes('const totalWarm = warmByPct[20] + warmByPct[30] + warmByPct[50];') &&
+      qualUtilSrc.includes('const totalHot = hotByPct[40] + hotByPct[60] + hotByPct[80];') &&
+      qualUtilSrc.includes('legacyUnmappedCount') &&
+      matrixSrc.includes('qualification-matrix-legacy-warning'),
+    'LeadQualificationMatrix derives headers strictly from visible cells and flags any legacy 5% backend payload'
+  );
+  assert.ok(
+    qualUtilSrc.includes('isGenericFollowUpLabel') &&
+      qualUtilSrc.includes('resolveAuthoritativeMatrixStageLabel') &&
+      qualUtilSrc.includes("cleaned === 'follow up'") &&
+      matrixSrc.includes('THEME_BY_CATEGORY[lead.category]') &&
+      matrixSrc.includes('matrix-lead-stage-badge-') &&
+      matrixSrc.includes('whitespace-normal break-words'),
+    'LeadQualificationMatrix rejects generic Follow-up labels, uses per-lead category colors, and prevents mobile badge clipping'
+  );
+  const mmLeadsPageSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/marketing-manager/MarketingManagerDashboardLeadsPage.tsx'),
+    'utf-8'
+  );
+  assert.ok(
+    mmLeadsPageSrc.includes('formatQualificationStageBadge') &&
+      mmLeadsPageSrc.includes('getQualCategoryBadgeClasses') &&
+      mmLeadsPageSrc.includes("metric === 'QUALIFICATION'"),
+    'MarketingManagerDashboardLeadsPage renders percentage · current stage badge with Hot/Warm/Cold/Completed category colors'
+  );
+  assert.ok(
+    mmDashSrc.includes('const QUAL_PERCENTAGES = [0, 10, 20, 30, 40, 50, 60, 80] as const;') &&
+      mmDashSrc.includes('New Lead · Connected &amp; Discussed') &&
+      mmDashSrc.includes('PRIMARY_QUAL_PCTS'),
+    'MarketingManagerDashboardPage matches exact current-stage qualification matrix without 5%'
+  );
+
+  // Wired cleanly into all 3 dashboards without popups, using full live inventory (newLeadsPeriod splits Cold 0%/10% only)
+  assert.ok(
+    adminDash.includes('<LeadQualificationMatrix') &&
+      adminDash.includes('useLeadQualificationOverview') &&
+      adminDash.includes('newLeadsPeriod={selectedPeriod}') &&
+      !adminDash.includes('overview={qualificationOverview}\n        period={selectedPeriod}'),
+    'AdminDashboardPage mounts LeadQualificationMatrix over full live inventory with newLeadsPeriod={selectedPeriod}'
+  );
+  assert.ok(
+    mgrDash.includes('<LeadQualificationMatrix') &&
+      mgrDash.includes('useLeadQualificationOverview') &&
+      mgrDash.includes('newLeadsPeriod={selectedPeriod}') &&
+      !mgrDash.includes('overview={qualificationOverview}\n        period={selectedPeriod}'),
+    'ManagerDashboardPage mounts LeadQualificationMatrix over full live inventory with newLeadsPeriod={selectedPeriod}'
   );
   assert.ok(
     salesDash.includes('<LeadQualificationMatrix') && salesDash.includes('useLeadQualificationOverview'),

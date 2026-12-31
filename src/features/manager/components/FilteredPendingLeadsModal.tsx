@@ -152,8 +152,11 @@ export const FilteredPendingLeadsModal: React.FC<FilteredPendingLeadsModalProps>
                         DNC
                       </span>
                     )}
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200">
+                      Current Stage: {item.currentStageLabel || item.stageLabel}
+                    </span>
                     <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
-                      {item.currentStageLabel} · {item.lastFollowUpOutcomeLabel}
+                      Latest Interaction: {item.lastFollowUpOutcomeLabel}
                     </span>
                     {typeof item.journeyProgress === 'number' && (
                       <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">

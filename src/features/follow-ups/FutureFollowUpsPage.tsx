@@ -52,17 +52,17 @@ export const FutureFollowUpsPage: React.FC = () => {
   const roleScopeCopy = useMemo(() => {
     switch (viewerRole) {
       case "ADMIN":
-        return "Review organization-wide scheduled calls, emails, meetings, and site visits across all 9 follow-up stages.";
+        return "Review organization-wide scheduled calls, emails, meetings, and site visits across 7 current sales stages.";
 
       case "MANAGER":
-        return "Review upcoming scheduled pipeline activities for your own leads, Team Leaders, and Sales Agents across all 9 follow-up stages.";
+        return "Review upcoming scheduled pipeline activities for your own leads, Team Leaders, and Sales Agents across 7 current sales stages.";
 
       case "TEAM_LEADER":
-        return "Review upcoming scheduled pipeline activities for your own leads and your direct Sales Agents across all 9 follow-up stages.";
+        return "Review upcoming scheduled pipeline activities for your own leads and your direct Sales Agents across 7 current sales stages.";
 
       case "SALES":
       default:
-        return "Review and plan your upcoming scheduled calls, emails, meetings, and site visits across all 9 follow-up stages.";
+        return "Review and plan your upcoming scheduled calls, emails, meetings, and site visits across 7 current sales stages.";
     }
   }, [viewerRole]);
 
@@ -215,9 +215,10 @@ export const FutureFollowUpsPage: React.FC = () => {
 
         <span className="leading-relaxed">
           All counts reflect active follow-ups scheduled for{" "}
-          <strong>tomorrow onwards ({businessTimezone})</strong> across all 9
-          CRM follow-up stages. Click any count—including <strong>0</strong>—to
-          inspect the matching lead list.
+          <strong>tomorrow onwards ({businessTimezone})</strong> across 7
+          current sales stages. Untouched New Leads remain in the New Leads
+          section. Click any count—including <strong>0</strong>—to inspect the
+          matching lead list.
         </span>
       </div>
 

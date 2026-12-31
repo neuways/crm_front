@@ -257,5 +257,18 @@ test('F17-F21 & F23-F25: Static safety guards for LoginPage JSON.parse, 30-day t
   assert.ok(authCtxSrc.includes('api.checkAndRefreshOnResume()'), 'AuthContext checks session freshness on resume');
   assert.ok(authCtxSrc.includes('removeEventListener("pageshow"'), 'AuthContext cleans up pageshow listener');
   assert.ok(authCtxSrc.includes('removeEventListener("focus"'), 'AuthContext cleans up focus listener');
-  assert.ok(mmSrc.includes('if (background && isTransient)'), 'MM background refresh preserves matrix on transient errors');
+  assert.ok(
+    mmSrc.includes('const keepExisting = manualRefresh && Boolean(dataRef.current);') &&
+      mmSrc.includes('if (keepExisting)') &&
+      mmSrc.includes('setStaleWarning(`Refresh failed (${msg}). Showing last loaded data.`);'),
+    'MM manual refresh preserves existing matrix and shows stale warning on transient errors',
+  );
+  // Behavioural check: verify team performance refresh preserves data via both API error and catch branches
+  const keepExistingReturnsWithoutClearing =
+    /if \(keepExisting\) \{\s*setStaleWarning\(`Refresh failed \(\$\{msg\}\)\. Showing last loaded data\.`\);\s*return;\s*\}/g;
+  const keepExistingMatches = mmSrc.match(keepExistingReturnsWithoutClearing) || [];
+  assert.ok(
+    keepExistingMatches.length >= 2,
+    'MM refresh must preserve matrix in both API error and thrown exception paths',
+  );
 });

@@ -13,9 +13,7 @@ export interface FutureStageCardDefinition {
 }
 
 export const FUTURE_STAGE_CARD_DEFINITIONS: ReadonlyArray<FutureStageCardDefinition> = [
-  { stageKey: 'NO_ANSWER', stageLabel: 'No Answer', field: 'noAnswer' },
-  { stageKey: 'CALL_BACK_REQUESTED', stageLabel: 'Call Back', field: 'callBackRequested' },
-  { stageKey: 'CONNECTED', stageLabel: 'Connected', field: 'connected' },
+  { stageKey: 'CONNECTED', stageLabel: 'Connected & Discussed', field: 'connected' },
   { stageKey: 'DETAILS_SHARED', stageLabel: 'Details Shared', field: 'detailsShared' },
   { stageKey: 'MEETING_SCHEDULED', stageLabel: 'Meeting Planned', field: 'meetingPlanned' },
   { stageKey: 'MEETING_DONE', stageLabel: 'Meeting Done', field: 'meetingDone' },
@@ -59,7 +57,7 @@ export const FutureFollowUpMatrixTable: React.FC<FutureFollowUpMatrixTableProps>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-base sm:text-lg font-bold text-content-primary">
-                Future Leads
+                Future Follow-ups — Current Stage Breakdown
               </h2>
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-emerald-50 text-emerald-700 border-emerald-200">
                 Future Follow-ups
@@ -80,34 +78,31 @@ export const FutureFollowUpMatrixTable: React.FC<FutureFollowUpMatrixTableProps>
               </span>
             </div>
             <p className="text-xs text-content-muted mt-1">
-              Upcoming follow-ups scheduled for tomorrow onwards. Click any stage count to view matching leads.
+              Upcoming follow-ups scheduled for tomorrow onwards, grouped by 7 current sales stages. Click any stage count to view matching leads.
             </p>
           </div>
         </div>
       </div>
 
-      {/* 9-Stage Compact Horizontal Cards Strip */}
+      {/* Exact 7 Current Stage Cards — 4+3 Desktop Grid */}
       <div
         role="region"
-        aria-label="Future Leads Stage Summary"
-        data-testid="future-followup-nine-cards"
+        aria-label="Future Leads Current Stage Summary"
+        data-testid="future-followup-seven-cards"
         className={`p-3 sm:p-4 border-b border-edge-subtle bg-surface-subtle/25 transition-opacity ${
           isLoading ? 'opacity-65' : 'opacity-100'
         }`}
       >
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-9 gap-2.5">
-          {FUTURE_STAGE_CARD_DEFINITIONS.map((def, idx) => {
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          {FUTURE_STAGE_CARD_DEFINITIONS.map((def) => {
             const numericCount = counts?.[def.field] ?? 0;
-            const isLastMobileFull = idx === FUTURE_STAGE_CARD_DEFINITIONS.length - 1;
             const isSelected = selectedCell?.stageKey === def.stageKey;
 
             return (
               <div
                 key={def.stageKey}
                 data-testid={`future-stage-card-${def.stageKey.toLowerCase()}`}
-                className={`rounded-xl border border-edge-subtle bg-white px-2.5 py-3 flex flex-col items-center justify-between text-center gap-2 min-w-0 ${
-                  isLastMobileFull ? 'col-span-2 sm:col-span-1' : ''
-                }`}
+                className="rounded-xl border border-edge-subtle bg-white px-3.5 py-3 flex flex-col items-center justify-between text-center gap-2 min-w-0 min-h-[82px]"
               >
                 <span className="text-[11px] font-bold text-content-muted uppercase tracking-wider leading-tight min-h-[2rem] flex items-center justify-center break-words">
                   {def.stageLabel}

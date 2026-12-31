@@ -119,7 +119,12 @@ test("Manager Components: ManagerDashboardPage and ManagerTeamPage exist and exp
   ]) {
     assert.ok(!dashboardContent.includes(removed), `ManagerDashboardPage removes ${removed}`);
   }
-  assert.ok(dashboardContent.includes("Stage Pipeline Workload") || (dashboardContent.includes("Stage Pipeline") && dashboardContent.includes("4-Stage Sequential Pipeline Workload Breakdown")), "Overview includes 4-stage sequential breakdown");
+  assert.ok(
+    dashboardContent.includes("Lead Pipeline Overview") &&
+      dashboardContent.includes('testId: "pipeline-stage-connected"') &&
+      dashboardContent.includes('testId: "pipeline-stage-not-interested"'),
+    "Overview includes 10-card Lead Pipeline Overview"
+  );
   assert.ok(dashboardContent.includes("Sales Team Workload Snapshot"), "Overview includes Sales Team Workload Snapshot");
   assert.ok(dashboardContent.includes("<NewLeadTable"), "Overview includes dedicated team NewLeadTable");
   assert.ok(dashboardContent.includes("onLeadClick={handleOpenLeadDetails}"), "Manager NewLeadTable opens lead details on customer name click");

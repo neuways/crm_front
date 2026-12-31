@@ -126,6 +126,8 @@ export class EnquiryService {
     status?: "ACTIVE" | "CLOSED";
     search?: string;
     currentStage?: string;
+    pipelineStage?: string;
+    rejectionReason?: string;
     excludeCompletedDeals?: boolean;
     completedDeals?: boolean;
     rejected?: boolean;
@@ -171,6 +173,12 @@ export class EnquiryService {
     if (params?.search) searchParams.set("search", params.search);
     if (params?.currentStage && params.currentStage !== "ALL") {
       searchParams.set("currentStage", params.currentStage);
+    }
+    if (params?.pipelineStage && params.pipelineStage !== "ALL") {
+      searchParams.set("pipelineStage", params.pipelineStage);
+    }
+    if (params?.rejectionReason && params.rejectionReason !== "ALL") {
+      searchParams.set("rejectionReason", params.rejectionReason);
     }
     if (params?.excludeCompletedDeals !== undefined) {
       searchParams.set(
@@ -1343,6 +1351,7 @@ export class EnquiryService {
     page?: number;
     limit?: number;
     period?: DashboardDatePeriod;
+    newLeadsPeriod?: DashboardDatePeriod;
   }): Promise<
     ApiResponse<
       import("../types/enquiry.types.js").LeadQualificationOverviewData
@@ -1361,6 +1370,7 @@ export class EnquiryService {
     if (params?.page) q.append("page", String(params.page));
     if (params?.limit) q.append("limit", String(params.limit));
     if (params?.period) q.append("period", params.period);
+    if (params?.newLeadsPeriod) q.append("newLeadsPeriod", params.newLeadsPeriod);
     const qs = q.toString();
     return api.get<
       import("../types/enquiry.types.js").LeadQualificationOverviewData

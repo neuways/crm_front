@@ -64,6 +64,7 @@ import {
   IEnquiry,
   SalesFollowUpItem,
   SalesFollowUpScheduleData,
+  isValidCurrentPipelineSummary,
 } from "../../types/enquiry.types.js";
 
 const DEFAULT_ADMIN_SCHEDULE: SalesFollowUpScheduleData = {
@@ -111,7 +112,7 @@ const DEFAULT_ADMIN_SCHEDULE: SalesFollowUpScheduleData = {
 };
 
 const parseDashboardPeriodParam = (raw: string | null): DashboardPeriod => {
-  if (raw === "week" || raw === "month") return raw;
+  if (raw === "all" || raw === "week" || raw === "month") return raw;
   return "today";
 };
 
@@ -227,7 +228,7 @@ export const AdminDashboardPage: React.FC = () => {
   } = useLeadQualificationOverview({
     enabled: true,
     isDemoMode: false,
-    period: selectedPeriod,
+    newLeadsPeriod: selectedPeriod,
   });
 
   const resetPeriodScopedState = useCallback(() => {
@@ -673,8 +674,7 @@ export const AdminDashboardPage: React.FC = () => {
   ).length;
   const totalEmployeesCount = employees.length;
 
-  // Pipeline & Deal Execution Metrics
-  const activeLeadCount = summary?.activePipelineCount ?? 0;
+  // Pipeline & Deal Execution Metrics (Top KPI Cards — untouched)
   const totalLeadsCount =
     summary?.totalLeadsCount ?? summary?.activePipelineCount ?? 0;
   const todaysLeadCount = followUpSchedule.counts?.today ?? 0;
@@ -682,40 +682,35 @@ export const AdminDashboardPage: React.FC = () => {
   const futureFollowUpCount = summary?.futureFollowUpsCount ?? 0;
   const completedDealCount =
     summary?.completedDealsCount ?? summary?.stageBreakdown?.dealDone ?? 0;
-  const rejectedLeadCount = summary?.rejectedCount ?? 0;
-  const dealLostCount =
-    summary?.dealLostCount ?? followUpSchedule.outcomesSummary?.dealLost ?? 0;
-  const negotiationCount =
-    summary?.journeyStageBreakdown?.negotiation ??
-    summary?.negotiationCount ??
-    followUpSchedule.outcomesSummary?.negotiation ??
-    0;
-  const overdueFollowUpCount =
-    followUpSchedule.counts?.pending ?? pendingFollowUpCount;
-  const explicitRejectedCount =
-    summary?.explicitRejectedCount ??
-    Math.max(0, rejectedLeadCount - dealLostCount);
 
-  // Leads Grouped by Authoritative Journey Stage (mutually exclusive, non-regression)
-  const stageFollowUp =
-    summary?.journeyStageBreakdown?.followUp ??
-    summary?.stageBreakdown?.followUp ??
-    0;
-  const stageConnected = summary?.journeyStageBreakdown?.connected ?? 0;
-  const stageDetailsShared =
-    summary?.journeyStageBreakdown?.detailsShared ?? 0;
-  const stageMeetingPlan =
-    summary?.journeyStageBreakdown?.meetingPlan ??
-    summary?.stageBreakdown?.meetingPlan ??
-    0;
-  const stageSiteVisitPlan =
-    summary?.journeyStageBreakdown?.siteVisitPlan ??
-    summary?.stageBreakdown?.siteVisitPlan ??
-    0;
-  const stageDealDone =
-    summary?.journeyStageBreakdown?.dealDone ??
-    summary?.stageBreakdown?.dealDone ??
-    completedDealCount;
+  // Authoritative 10-card Current Lead Pipeline Overview (backed by currentStageResolver;
+  // excludes untouched New Leads and excludes Junk / Booked Other / Booked by Someone / legacy rejected)
+  const rawCp = summary?.currentPipeline;
+  const hasValidCurrentPipeline = isValidCurrentPipelineSummary(rawCp);
+  const cp = hasValidCurrentPipeline ? rawCp : null;
+  const stageConnected = cp?.connected ?? 0;
+  const stageDetailsShared = cp?.detailsShared ?? 0;
+  const stageMeetingPlanned = cp?.meetingPlanned ?? 0;
+  const stageSiteVisitPlanned = cp?.siteVisitPlanned ?? 0;
+  const stageMeetingDone = cp?.meetingDone ?? 0;
+  const stageSiteVisitDone = cp?.siteVisitDone ?? 0;
+  const stageNegotiation = cp?.negotiation ?? 0;
+  const stageDealDone = cp?.dealDone ?? 0;
+  const stageDealLost = cp?.dealLost ?? cp?.rejectionBreakdown?.dealLost ?? 0;
+  const stageNotInterested =
+    cp?.notInterested ?? cp?.rejectionBreakdown?.notInterested ?? 0;
+  const currentPipelineTotal = cp
+    ? stageConnected +
+      stageDetailsShared +
+      stageMeetingPlanned +
+      stageSiteVisitPlanned +
+      stageMeetingDone +
+      stageSiteVisitDone +
+      stageNegotiation +
+      stageDealDone +
+      stageDealLost +
+      stageNotInterested
+    : 0;
 
   const formattedTodayLabel = (() => {
     try {
@@ -896,26 +891,16 @@ export const AdminDashboardPage: React.FC = () => {
 
   const pipelineStageItems = [
     {
-      key: "follow-up",
-      testId: "pipeline-stage-follow-up",
-      label: "Follow-up",
-      count: stageFollowUp,
-      dotCls: "bg-blue-600",
-      valueCls: "text-content-primary",
-      ariaLabel: `Filter leads by Follow-up (${stageFollowUp})`,
-      title: "Active leads in initial Follow-up stage (not yet Connected)",
-      onClick: () => navigate("/leads?tab=active&stage=FOLLOW_UP"),
-    },
-    {
       key: "connected",
       testId: "pipeline-stage-connected",
       label: "Connected & Discussed",
       count: stageConnected,
       dotCls: "bg-sky-600",
       valueCls: "text-sky-700",
+      cardCls: "border-edge bg-surface-page/70 hover:border-brand-primary/50 hover:bg-blue-50/40",
       ariaLabel: `Filter leads by Connected & Discussed (${stageConnected})`,
-      title: "Unique active leads at Connected & Discussed stage",
-      onClick: () => navigate("/leads?tab=active&stage=CONNECTED"),
+      title: "Unique leads currently at Connected & Discussed stage",
+      onClick: () => navigate("/leads?tab=active&pipelineStage=CONNECTED"),
     },
     {
       key: "details-shared",
@@ -924,42 +909,70 @@ export const AdminDashboardPage: React.FC = () => {
       count: stageDetailsShared,
       dotCls: "bg-indigo-600",
       valueCls: "text-indigo-700",
+      cardCls: "border-edge bg-surface-page/70 hover:border-brand-primary/50 hover:bg-blue-50/40",
       ariaLabel: `Filter leads by Details Shared (${stageDetailsShared})`,
-      title: "Unique active leads at Details Shared stage",
-      onClick: () => navigate("/leads?tab=active&stage=DETAILS_SHARED"),
+      title: "Unique leads currently at Details Shared stage",
+      onClick: () => navigate("/leads?tab=active&pipelineStage=DETAILS_SHARED"),
     },
     {
-      key: "meeting-plan",
-      testId: "pipeline-stage-meeting-plan",
-      label: "Meeting Plan",
-      count: stageMeetingPlan,
+      key: "meeting-planned",
+      testId: "pipeline-stage-meeting-planned",
+      label: "Meeting Planned",
+      count: stageMeetingPlanned,
       dotCls: "bg-purple-600",
       valueCls: "text-content-primary",
-      ariaLabel: `Filter leads by Meeting Plan (${stageMeetingPlan})`,
-      title: "Unique active leads in Meeting Planned / Done stage",
-      onClick: () => navigate("/leads?tab=active&stage=MEETING_PLAN"),
+      cardCls: "border-edge bg-surface-page/70 hover:border-brand-primary/50 hover:bg-blue-50/40",
+      ariaLabel: `Filter leads by Meeting Planned (${stageMeetingPlanned})`,
+      title: "Unique leads currently at Meeting Planned stage",
+      onClick: () => navigate("/leads?tab=active&pipelineStage=MEETING_PLAN"),
     },
     {
-      key: "site-visit-plan",
-      testId: "pipeline-stage-site-visit-plan",
-      label: "Site Visit Plan",
-      count: stageSiteVisitPlan,
+      key: "site-visit-planned",
+      testId: "pipeline-stage-site-visit-planned",
+      label: "Site Visit Planned",
+      count: stageSiteVisitPlanned,
       dotCls: "bg-amber-500",
       valueCls: "text-content-primary",
-      ariaLabel: `Filter leads by Site Visit Plan (${stageSiteVisitPlan})`,
-      title: "Unique active leads in Site Visit Planned / Done stage",
-      onClick: () => navigate("/leads?tab=active&stage=SITE_VISIT_PLAN"),
+      cardCls: "border-edge bg-surface-page/70 hover:border-brand-primary/50 hover:bg-blue-50/40",
+      ariaLabel: `Filter leads by Site Visit Planned (${stageSiteVisitPlanned})`,
+      title: "Unique leads currently at Site Visit Planned stage",
+      onClick: () => navigate("/leads?tab=active&pipelineStage=SITE_VISIT_PLAN"),
+    },
+    {
+      key: "meeting-done",
+      testId: "pipeline-stage-meeting-done",
+      label: "Meeting Done",
+      count: stageMeetingDone,
+      dotCls: "bg-fuchsia-600",
+      valueCls: "text-fuchsia-700",
+      cardCls: "border-edge bg-surface-page/70 hover:border-brand-primary/50 hover:bg-blue-50/40",
+      ariaLabel: `Filter leads by Meeting Done (${stageMeetingDone})`,
+      title: "Unique leads currently at Meeting Done stage",
+      onClick: () => navigate("/leads?tab=active&pipelineStage=MEETING_DONE"),
+    },
+    {
+      key: "site-visit-done",
+      testId: "pipeline-stage-site-visit-done",
+      label: "Site Visit Done",
+      count: stageSiteVisitDone,
+      dotCls: "bg-teal-600",
+      valueCls: "text-teal-700",
+      cardCls: "border-edge bg-surface-page/70 hover:border-brand-primary/50 hover:bg-blue-50/40",
+      ariaLabel: `Filter leads by Site Visit Done (${stageSiteVisitDone})`,
+      title: "Unique leads currently at Site Visit Done stage",
+      onClick: () => navigate("/leads?tab=active&pipelineStage=SITE_VISIT_COMPLETED"),
     },
     {
       key: "negotiation",
       testId: "pipeline-stage-negotiation",
       label: "Negotiation",
-      count: negotiationCount,
+      count: stageNegotiation,
       dotCls: "bg-violet-600",
       valueCls: "text-content-primary",
-      ariaLabel: `Filter leads by Negotiation (${negotiationCount})`,
-      title: "Unique active leads in Negotiation stage",
-      onClick: () => navigate("/leads?tab=active&outcome=NEGOTIATION"),
+      cardCls: "border-edge bg-surface-page/70 hover:border-brand-primary/50 hover:bg-blue-50/40",
+      ariaLabel: `Filter leads by Negotiation (${stageNegotiation})`,
+      title: "Unique leads currently in Negotiation stage",
+      onClick: () => navigate("/leads?tab=active&pipelineStage=NEGOTIATION"),
     },
     {
       key: "deal-done",
@@ -968,42 +981,36 @@ export const AdminDashboardPage: React.FC = () => {
       count: stageDealDone,
       dotCls: "bg-emerald-600",
       valueCls: "text-emerald-700",
-      ariaLabel: `View completed Deal Done leads (${stageDealDone})`,
+      cardCls: "border-edge bg-surface-page/70 hover:border-brand-primary/50 hover:bg-blue-50/40",
+      ariaLabel: `View Deal Done leads (${stageDealDone})`,
       title: "Completed & finalized Deal Done leads",
-      onClick: () => navigate("/completed-deals"),
+      onClick: () => navigate("/leads?tab=active&pipelineStage=DEAL_DONE"),
     },
     {
       key: "deal-lost",
       testId: "pipeline-stage-deal-lost",
       label: "Deal Lost",
-      count: dealLostCount,
-      dotCls: "bg-orange-500",
-      valueCls: "text-orange-700",
-      ariaLabel: `View Deal Lost leads (${dealLostCount})`,
-      title: "Lost late-stage opportunities",
-      onClick: () => navigate("/leads?tab=rejected&closureType=DEAL_LOST"),
-    },
-    {
-      key: "rejected",
-      testId: "pipeline-stage-rejected",
-      label: "Rejected",
-      count: explicitRejectedCount,
+      count: stageDealLost,
       dotCls: "bg-red-600",
       valueCls: "text-red-700",
-      ariaLabel: `View rejected leads (${explicitRejectedCount})`,
-      title: `Explicitly rejected leads (Total closed incl. lost: ${rejectedLeadCount})`,
-      onClick: () => navigate("/admin/leads?tab=rejected&closureType=REJECTED"),
+      cardCls: "border-red-200 bg-red-50/40 hover:border-red-400 hover:bg-red-50/80",
+      ariaLabel: `View Deal Lost leads (${stageDealLost})`,
+      title: "Unique leads whose current terminal classification is Deal Lost",
+      onClick: () =>
+        navigate("/leads?tab=rejected&pipelineStage=DEAL_LOST&rejectionReason=DEAL_LOST"),
     },
     {
-      key: "overdue-followups",
-      testId: "pipeline-stage-overdue-followups",
-      label: "Overdue Follow-ups",
-      count: overdueFollowUpCount,
-      dotCls: "bg-rose-600",
-      valueCls: "text-rose-700",
-      ariaLabel: `View overdue follow-ups (${overdueFollowUpCount})`,
-      title: "Overlapping indicator: overdue scheduled follow-ups (not added to pipeline total)",
-      onClick: () => navigate("/follow-ups/pending"),
+      key: "not-interested",
+      testId: "pipeline-stage-not-interested",
+      label: "Not Interested",
+      count: stageNotInterested,
+      dotCls: "bg-red-600",
+      valueCls: "text-red-700",
+      cardCls: "border-red-200 bg-red-50/40 hover:border-red-400 hover:bg-red-50/80",
+      ariaLabel: `View Not Interested leads (${stageNotInterested})`,
+      title: "Unique leads whose current terminal classification is Not Interested",
+      onClick: () =>
+        navigate("/leads?tab=rejected&pipelineStage=NOT_INTERESTED&rejectionReason=NOT_INTERESTED"),
     },
   ];
 
@@ -1239,8 +1246,21 @@ export const AdminDashboardPage: React.FC = () => {
                   <h2 className="text-xs font-bold text-content-primary uppercase tracking-wider">
                     Lead Pipeline Overview
                   </h2>
-                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-brand-primary border border-blue-200 whitespace-nowrap tabular-nums">
-                    {activeLeadCount + completedDealCount} Pipeline Records
+                  <span
+                    data-testid="pipeline-records-badge"
+                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border whitespace-nowrap tabular-nums ${
+                      hasValidCurrentPipeline
+                        ? "bg-blue-50 text-brand-primary border-blue-200"
+                        : isLoading
+                          ? "bg-surface-subtle text-content-muted border-edge"
+                          : "bg-red-50 text-red-700 border-red-200"
+                    }`}
+                  >
+                    {isLoading && !summary
+                      ? "Loading…"
+                      : hasValidCurrentPipeline
+                        ? `${currentPipelineTotal} Pipeline Records`
+                        : "Pipeline Unavailable"}
                   </span>
                 </div>
                 <span className="hidden sm:inline text-[11px] font-medium text-content-muted">
@@ -1248,42 +1268,72 @@ export const AdminDashboardPage: React.FC = () => {
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
-                {pipelineStageItems.map((stage) => {
-                  const isInteractive = stage.count > 0;
-                  return (
-                    <button
-                      key={stage.key}
-                      type="button"
-                      data-testid={stage.testId}
-                      disabled={!isInteractive}
-                      aria-label={stage.ariaLabel}
-                      title={stage.title}
-                      onClick={stage.onClick}
-                      className={`flex flex-col items-start gap-0.5 px-2.5 py-1.5 rounded-md border border-edge bg-surface-page/70 text-left transition-colors min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 ${
-                        isInteractive
-                          ? "cursor-pointer hover:border-brand-primary/50 hover:bg-blue-50/40"
-                          : "cursor-default"
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 w-full min-w-0">
-                        <span
-                          className={`w-2 h-2 rounded-full shrink-0 ${stage.dotCls}`}
-                          aria-hidden="true"
-                        />
-                        <span className="text-[11px] font-medium text-content-muted truncate">
-                          {stage.label}
-                        </span>
-                      </div>
-                      <span
-                        className={`text-base font-bold leading-5 tabular-nums ${stage.valueCls}`}
+              {isLoading && !summary ? (
+                <div
+                  data-testid="pipeline-loading-state"
+                  className="grid grid-cols-2 md:grid-cols-5 gap-2"
+                >
+                  {Array.from({ length: 10 }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      className="h-[50px] rounded-md border border-edge bg-surface-subtle animate-pulse"
+                    />
+                  ))}
+                </div>
+              ) : !hasValidCurrentPipeline ? (
+                <div
+                  data-testid="pipeline-error-state"
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-md border border-red-200 bg-red-50/60 text-xs text-red-800"
+                >
+                  <span>
+                    Lead Pipeline Overview data is missing or unavailable from the dashboard summary API.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void fetchDashboardData()}
+                    className="px-2.5 py-1 rounded border border-red-300 bg-white text-red-700 font-semibold hover:bg-red-50 cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+                  {pipelineStageItems.map((stage) => {
+                    const isInteractive = stage.count > 0;
+                    return (
+                      <button
+                        key={stage.key}
+                        type="button"
+                        data-testid={stage.testId}
+                        disabled={!isInteractive}
+                        aria-label={stage.ariaLabel}
+                        title={stage.title}
+                        onClick={stage.onClick}
+                        className={`flex flex-col items-start gap-0.5 px-2.5 py-1.5 rounded-md border text-left transition-colors min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 ${
+                          isInteractive
+                            ? `cursor-pointer ${stage.cardCls}`
+                            : `${stage.cardCls.split(" hover:")[0]} cursor-default`
+                        }`}
                       >
-                        {stage.count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+                        <div className="flex items-center gap-1.5 w-full min-w-0">
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${stage.dotCls}`}
+                            aria-hidden="true"
+                          />
+                          <span className="text-[11px] font-medium text-content-muted truncate">
+                            {stage.label}
+                          </span>
+                        </div>
+                        <span
+                          className={`text-base font-bold leading-5 tabular-nums ${stage.valueCls}`}
+                        >
+                          {stage.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               <label className="mt-2.5 pt-2 border-t border-edge-subtle flex flex-wrap items-center gap-2 text-xs font-medium text-content-secondary">
                 <span className="font-semibold text-content-primary">
@@ -1395,10 +1445,10 @@ export const AdminDashboardPage: React.FC = () => {
         </>
       )}
 
-      {/* Section 4A2: Focused Lead Qualification Matrix (0%–80% | Hot, Warm, Cold & Completed Deals) */}
+      {/* Section 4A2: Focused Lead Qualification Matrix (Live Full Current Inventory: 0%–100%) */}
       <LeadQualificationMatrix
         overview={qualificationOverview}
-        period={selectedPeriod}
+        newLeadsPeriod={selectedPeriod}
         isLoading={isLoadingQualification}
         error={qualificationError}
         onRetry={() => void refreshQualification()}

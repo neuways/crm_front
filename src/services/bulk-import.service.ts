@@ -94,10 +94,16 @@ export class BulkImportClientService {
   }
 
   /**
-   * Downloads standard sample template CSV.
+   * Downloads standard sample template as genuine Excel (.xlsx) or UTF-8 CSV (.csv).
    */
-  async downloadTemplate(): Promise<void> {
-    const response = await api.authorizedFetch('/bulk-import/template');
+  async downloadTemplate(
+    format: 'xlsx' | 'csv' = 'xlsx',
+    options?: { useMarketingManagerEndpoint?: boolean }
+  ): Promise<void> {
+    const basePath = options?.useMarketingManagerEndpoint
+      ? '/marketing-manager/bulk-import/template'
+      : '/bulk-import/template';
+    const response = await api.authorizedFetch(`${basePath}?format=${format}`);
 
     if (!response.ok) {
       throw new Error(`Failed to download template: HTTP ${response.status}`);
@@ -107,7 +113,7 @@ export class BulkImportClientService {
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'neuways-lead-import-template.csv';
+    a.download = format === 'xlsx' ? 'Neuways_Leads_Template.xlsx' : 'Neuways_Leads_Template.csv';
     document.body.appendChild(a);
     a.click();
     window.URL.revokeObjectURL(url);

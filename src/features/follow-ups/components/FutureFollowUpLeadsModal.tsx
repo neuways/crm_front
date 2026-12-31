@@ -197,16 +197,13 @@ export const FutureFollowUpLeadsModal: React.FC<FutureFollowUpLeadsModalProps> =
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-content-primary border border-edge">
-                          {selection.stageLabel}
-                        </span>
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${stageMeta.cls}`}>
-                          {stageMeta.label}
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${stageMeta.cls}`}>
+                          Current Stage: {item.currentStageLabel || selection.stageLabel}
                         </span>
                         {outcomeMeta && (
                           <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${outcomeMeta.badgeCls}`}>
                             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${outcomeMeta.dotCls}`} />
-                            {outcomeMeta.popupLabel || outcomeMeta.label}
+                            Latest: {outcomeMeta.popupLabel || outcomeMeta.label}
                           </span>
                         )}
                       </div>
@@ -342,14 +339,9 @@ export const FutureFollowUpLeadsModal: React.FC<FutureFollowUpLeadsModalProps> =
                         <td className="py-3.5 px-3 align-top">
                           <div className="flex flex-col items-start gap-1">
                             <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border bg-slate-100 text-content-primary border-edge`}
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border ${stageMeta.cls}`}
                             >
-                              {selection.stageLabel}
-                            </span>
-                            <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${stageMeta.cls}`}
-                            >
-                              {stageMeta.label}
+                              {item.currentStageLabel || selection.stageLabel}
                             </span>
                             {outcomeMeta && (
                               <span
@@ -358,7 +350,7 @@ export const FutureFollowUpLeadsModal: React.FC<FutureFollowUpLeadsModalProps> =
                                 <span
                                   className={`w-1.5 h-1.5 rounded-full shrink-0 ${outcomeMeta.dotCls}`}
                                 />
-                                {outcomeMeta.popupLabel || outcomeMeta.label}
+                                Latest: {outcomeMeta.popupLabel || outcomeMeta.label}
                               </span>
                             )}
                             {typeof item.journeyProgress === 'number' && (

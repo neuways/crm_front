@@ -249,7 +249,10 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
   const resolveLeadOutcomeCellState = (lead: NewLeadItem) => {
     const stageBadge = resolveLeadDisplayStageMeta(lead);
     const outcomeMeta = getFollowUpOutcomeMeta(lead.lastFollowUpOutcome);
-    const isNewLead = !outcomeMeta && !lead.lastFollowUpAt;
+    const isNewLead =
+      typeof lead.isUntouchedNewLead === "boolean"
+        ? lead.isUntouchedNewLead
+        : !outcomeMeta && !lead.lastFollowUpAt;
     const createdDisplay = isNewLead
       ? formatCrmCreatedDisplay(lead.createdAt)
       : null;
@@ -877,11 +880,11 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                         />
                         <span>{outcomeMeta.label}</span>
                       </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                        New Lead
+                    ) : isNewLead ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        Awaiting First Call
                       </span>
-                    )}
+                    ) : null}
                     {typeof lead.journeyProgress === "number" && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">
                         Journey {lead.journeyProgress}%
@@ -1170,11 +1173,11 @@ export const NewLeadTable: React.FC<NewLeadTableProps> = ({
                               />
                               <span>{outcomeMeta.label}</span>
                             </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                              New Lead
+                          ) : isNewLead ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              Awaiting First Call
                             </span>
-                          )}
+                          ) : null}
 
                           {typeof lead.journeyProgress === "number" && (
                             <span

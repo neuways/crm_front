@@ -113,9 +113,20 @@ const formatIstDateTime = (iso: string | null | undefined): string => {
   }).format(dt);
 };
 
+const REJECTED_STAGE_CODES = new Set([
+  'REJECTED',
+  'JUNK',
+  'NOT_INTERESTED',
+  'DEAL_LOST',
+  'BOOKED_OTHER',
+  'BOOKED_BY_SOMEONE',
+  'BOOKED_OUTER_SIDE',
+  'BOOKED_OUTSIDE',
+]);
+
 const getStageBadgeClasses = (stage: string | null | undefined): string => {
   const key = String(stage || '').trim().toUpperCase().replace(/\s+/g, '_');
-  if (key === 'REJECTED' || key === 'NOT_INTERESTED') {
+  if (REJECTED_STAGE_CODES.has(key)) {
     return 'bg-red-50 text-red-700 border border-red-200';
   }
   return 'bg-blue-50 text-brand-primary border border-blue-200';

@@ -21,11 +21,73 @@ import { getWorkflowStageMeta } from '../../../utils/followUpOutcome.js';
 
 export type RejectedTableOutcomeFilter =
   | 'ALL'
-  | 'REJECTED'
-  | 'DEAL_LOST'
-  | 'BOOKED_OUTER_SIDE'
   | 'JUNK'
+  | 'NOT_INTERESTED'
+  | 'DEAL_LOST'
+  | 'BOOKED_OTHER'
+  | 'BOOKED_BY_SOMEONE'
+  | 'BOOKED_OUTER_SIDE'
+  | 'REJECTED'
   | 'LEGACY';
+
+export type ResolvedRejectionBucketKey =
+  | 'JUNK'
+  | 'NOT_INTERESTED'
+  | 'DEAL_LOST'
+  | 'BOOKED_OTHER'
+  | 'BOOKED_BY_SOMEONE'
+  | 'LEGACY';
+
+/**
+ * Mirrors server `currentStageResolver.ts` rejection reason classification exactly.
+ * Never invents a missing historical reason for legacy records.
+ */
+export function resolveRejectedLeadStageReason(lead: IEnquiry): {
+  key: ResolvedRejectionBucketKey;
+  label: string;
+} {
+  const ct = String(lead.rejection?.closureType || '').trim().toUpperCase();
+  const outcome = String(lead.lastFollowUpOutcome || '').trim().toUpperCase();
+  const reason = String(lead.rejection?.reason || '').trim();
+
+  if (ct === 'DEAL_LOST' || outcome === 'DEAL_LOST') {
+    return { key: 'DEAL_LOST', label: 'Deal Lost' };
+  }
+  if (ct === 'JUNK' || outcome === 'JUNK' || /\bjunk\b/i.test(reason)) {
+    return { key: 'JUNK', label: 'Junk' };
+  }
+  if (
+    ct === 'BOOKED_BY_SOMEONE' ||
+    /booked\s*by\s*someone|external\s*broker/i.test(reason)
+  ) {
+    return { key: 'BOOKED_BY_SOMEONE', label: 'Booked by Someone' };
+  }
+  if (
+    ct === 'BOOKED_OTHER' ||
+    ct === 'BOOKED_OUTER_SIDE' ||
+    outcome === 'BOOKED_OTHER' ||
+    outcome === 'BOOKED_OUTER_SIDE' ||
+    /booked\s*other|booked\s*in\s*outer\s*side|another\s*builder/i.test(reason)
+  ) {
+    return { key: 'BOOKED_OTHER', label: 'Booked Other' };
+  }
+  if (outcome === 'NOT_INTERESTED' || /not\s*interested/i.test(reason)) {
+    return { key: 'NOT_INTERESTED', label: 'Not Interested' };
+  }
+  return { key: 'LEGACY', label: 'Rejected' };
+}
+
+const normalizeOutcomeFilterValue = (
+  raw: RejectedTableOutcomeFilter,
+): 'ALL' | ResolvedRejectionBucketKey => {
+  if (raw === 'BOOKED_OUTER_SIDE') return 'BOOKED_OTHER';
+  if (raw === 'REJECTED') return 'ALL';
+  return raw;
+};
+
+const RED_BADGE_CLS = 'bg-red-50 text-red-700 border-red-200';
+const RED_PILL_ACTIVE_CLS = 'bg-red-700 text-white';
+const RED_PILL_IDLE_CLS = 'bg-red-50 text-red-700 border border-red-200 hover:bg-red-100';
 
 export interface RejectedLeadTableProps {
   leads: IEnquiry[];
@@ -47,31 +109,36 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
   onViewDetails,
 }) => {
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [outcomeFilter, setOutcomeFilter] = useState<RejectedTableOutcomeFilter>(initialOutcomeFilter);
+  const [outcomeFilter, setOutcomeFilter] = useState<'ALL' | ResolvedRejectionBucketKey>(() =>
+    normalizeOutcomeFilterValue(initialOutcomeFilter),
+  );
 
   useEffect(() => {
-    setOutcomeFilter(initialOutcomeFilter);
+    setOutcomeFilter(normalizeOutcomeFilterValue(initialOutcomeFilter));
     setCurrentPage(1);
   }, [initialOutcomeFilter]);
   const pageSize = 10;
 
-  const rejectedOnlyCount = leads.filter((l) => l.rejection?.closureType === 'REJECTED').length;
-  const dealLostOnlyCount = leads.filter((l) => l.rejection?.closureType === 'DEAL_LOST').length;
-  const bookedOuterSideOnlyCount = leads.filter(
-    (l) => l.rejection?.closureType === 'BOOKED_OUTER_SIDE'
-  ).length;
-  const junkOnlyCount = leads.filter((l) => l.rejection?.closureType === 'JUNK').length;
-  const legacyOnlyCount = leads.filter((l) => !l.rejection?.closureType).length;
+  const classifiedLeads = leads.map((lead) => ({
+    lead,
+    resolved: resolveRejectedLeadStageReason(lead),
+  }));
 
-  const filteredLeads = leads.filter((lead) => {
-    if (outcomeFilter === 'REJECTED') return lead.rejection?.closureType === 'REJECTED';
-    if (outcomeFilter === 'DEAL_LOST') return lead.rejection?.closureType === 'DEAL_LOST';
-    if (outcomeFilter === 'BOOKED_OUTER_SIDE')
-      return lead.rejection?.closureType === 'BOOKED_OUTER_SIDE';
-    if (outcomeFilter === 'JUNK') return lead.rejection?.closureType === 'JUNK';
-    if (outcomeFilter === 'LEGACY') return !lead.rejection?.closureType;
-    return true;
+  const countByKey = (key: ResolvedRejectionBucketKey) =>
+    classifiedLeads.filter((item) => item.resolved.key === key).length;
+
+  const junkCount = countByKey('JUNK');
+  const notInterestedCount = countByKey('NOT_INTERESTED');
+  const dealLostCount = countByKey('DEAL_LOST');
+  const bookedOtherCount = countByKey('BOOKED_OTHER');
+  const bookedBySomeoneCount = countByKey('BOOKED_BY_SOMEONE');
+  const legacyCount = countByKey('LEGACY');
+
+  const filteredItems = classifiedLeads.filter(({ resolved }) => {
+    if (outcomeFilter === 'ALL') return true;
+    return resolved.key === outcomeFilter;
   });
+  const filteredLeads = filteredItems.map((i) => i.lead);
 
   const totalPages = Math.max(1, Math.ceil(filteredLeads.length / pageSize));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -110,14 +177,15 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
         </div>
       </div>
 
-      {/* REQ-36: Outcome Filter Pills */}
+      {/* Rejection Reason Filter Pills (All 5 approved reasons + legacy fallback) */}
       {!isLoading && !error && leads.length > 0 && (
         <div className="px-4 sm:px-5 py-3 bg-surface-subtle border-b border-edge flex flex-wrap items-center gap-2 text-xs">
           <span className="font-semibold text-content-muted text-[11px] uppercase tracking-wider mr-1">
-            Closure Outcome:
+            Rejection Reason:
           </span>
           <button
             type="button"
+            data-testid="rejected-filter-all"
             onClick={() => { setOutcomeFilter('ALL'); setCurrentPage(1); }}
             className={`min-h-[36px] sm:min-h-[28px] px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
               outcomeFilter === 'ALL'
@@ -125,65 +193,68 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
                 : 'bg-surface-card border border-edge text-content-secondary hover:bg-surface-hover'
             }`}
           >
-            All Closed ({leads.length})
+            All Rejected ({leads.length})
           </button>
           <button
             type="button"
-            onClick={() => { setOutcomeFilter('REJECTED'); setCurrentPage(1); }}
+            data-testid="rejected-filter-junk"
+            onClick={() => { setOutcomeFilter('JUNK'); setCurrentPage(1); }}
             className={`min-h-[36px] sm:min-h-[28px] px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-              outcomeFilter === 'REJECTED'
-                ? 'bg-red-700 text-white'
-                : 'bg-red-50 text-red-700 border border-red-200 hover:bg-red-100'
+              outcomeFilter === 'JUNK' ? RED_PILL_ACTIVE_CLS : RED_PILL_IDLE_CLS
             }`}
           >
-            Rejected Only ({rejectedOnlyCount})
+            Junk ({junkCount})
           </button>
           <button
             type="button"
+            data-testid="rejected-filter-not-interested"
+            onClick={() => { setOutcomeFilter('NOT_INTERESTED'); setCurrentPage(1); }}
+            className={`min-h-[36px] sm:min-h-[28px] px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+              outcomeFilter === 'NOT_INTERESTED' ? RED_PILL_ACTIVE_CLS : RED_PILL_IDLE_CLS
+            }`}
+          >
+            Not Interested ({notInterestedCount})
+          </button>
+          <button
+            type="button"
+            data-testid="rejected-filter-deal-lost"
             onClick={() => { setOutcomeFilter('DEAL_LOST'); setCurrentPage(1); }}
             className={`min-h-[36px] sm:min-h-[28px] px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-              outcomeFilter === 'DEAL_LOST'
-                ? 'bg-amber-600 text-white'
-                : 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
+              outcomeFilter === 'DEAL_LOST' ? RED_PILL_ACTIVE_CLS : RED_PILL_IDLE_CLS
             }`}
           >
-            Deal Lost Only ({dealLostOnlyCount})
+            Deal Lost ({dealLostCount})
           </button>
           <button
             type="button"
-            onClick={() => { setOutcomeFilter('BOOKED_OUTER_SIDE'); setCurrentPage(1); }}
+            data-testid="rejected-filter-booked-other"
+            onClick={() => { setOutcomeFilter('BOOKED_OTHER'); setCurrentPage(1); }}
             className={`min-h-[36px] sm:min-h-[28px] px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-              outcomeFilter === 'BOOKED_OUTER_SIDE'
-                ? 'bg-yellow-600 text-white'
-                : 'bg-yellow-50 text-yellow-800 border border-yellow-200 hover:bg-yellow-100'
+              outcomeFilter === 'BOOKED_OTHER' ? RED_PILL_ACTIVE_CLS : RED_PILL_IDLE_CLS
             }`}
           >
-            Booked in Outer Side ({bookedOuterSideOnlyCount})
+            Booked Other ({bookedOtherCount})
           </button>
-          {junkOnlyCount > 0 && (
+          <button
+            type="button"
+            data-testid="rejected-filter-booked-by-someone"
+            onClick={() => { setOutcomeFilter('BOOKED_BY_SOMEONE'); setCurrentPage(1); }}
+            className={`min-h-[36px] sm:min-h-[28px] px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+              outcomeFilter === 'BOOKED_BY_SOMEONE' ? RED_PILL_ACTIVE_CLS : RED_PILL_IDLE_CLS
+            }`}
+          >
+            Booked by Someone ({bookedBySomeoneCount})
+          </button>
+          {(legacyCount > 0 || outcomeFilter === 'LEGACY') && (
             <button
               type="button"
-              onClick={() => { setOutcomeFilter('JUNK'); setCurrentPage(1); }}
-              className={`min-h-[36px] sm:min-h-[28px] px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                outcomeFilter === 'JUNK'
-                  ? 'bg-slate-800 text-white'
-                  : 'bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200'
-              }`}
-            >
-              Junk ({junkOnlyCount})
-            </button>
-          )}
-          {legacyOnlyCount > 0 && (
-            <button
-              type="button"
+              data-testid="rejected-filter-legacy"
               onClick={() => { setOutcomeFilter('LEGACY'); setCurrentPage(1); }}
               className={`min-h-[36px] sm:min-h-[28px] px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                outcomeFilter === 'LEGACY'
-                  ? 'bg-slate-700 text-white'
-                  : 'bg-slate-100 text-slate-700 border border-slate-300 hover:bg-slate-200'
+                outcomeFilter === 'LEGACY' ? RED_PILL_ACTIVE_CLS : RED_PILL_IDLE_CLS
               }`}
             >
-              Legacy / Unknown ({legacyOnlyCount})
+              Rejected (Legacy) ({legacyCount})
             </button>
           )}
         </div>
@@ -210,13 +281,10 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
                 No closed leads match the selected &quot;{outcomeFilter}&quot; filter.
               </div>
             ) : (
-              filteredLeads
+              filteredItems
                 .slice((safeCurrentPage - 1) * pageSize, safeCurrentPage * pageSize)
-                .map((lead) => {
-                  const isDealLost = lead.rejection?.closureType === 'DEAL_LOST';
-                  const isBookedOuter = lead.rejection?.closureType === 'BOOKED_OUTER_SIDE';
-                  const isJunk = lead.rejection?.closureType === 'JUNK';
-                  const reason = lead.rejection?.reason || 'Closed';
+                .map(({ lead, resolved }) => {
+                  const reason = lead.rejection?.reason || resolved.label;
                   const remarks = lead.rejection?.remarks || '—';
                   const dateStr = lead.rejection?.rejectedAt
                     ? new Date(lead.rejection.rejectedAt).toLocaleString('en-IN')
@@ -235,15 +303,7 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <div
-                            className={`h-8 w-8 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 ${
-                              isDealLost
-                                ? 'bg-amber-100 text-amber-800'
-                                : isBookedOuter
-                                ? 'bg-yellow-100 text-yellow-800'
-                                : 'bg-red-100 text-red-700'
-                            }`}
-                          >
+                          <div className="h-8 w-8 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 bg-red-100 text-red-700">
                             {initials}
                           </div>
                           <div className="min-w-0 flex-1">
@@ -258,17 +318,9 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
                           </div>
                         </div>
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border whitespace-nowrap shrink-0 ${
-                            isDealLost
-                              ? 'bg-amber-50 text-amber-800 border-amber-200'
-                              : isBookedOuter
-                              ? 'bg-yellow-50 text-yellow-900 border-yellow-300'
-                              : isJunk
-                              ? 'bg-slate-100 text-slate-700 border-slate-300'
-                              : 'bg-red-50 text-red-700 border-red-200'
-                          }`}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border whitespace-nowrap shrink-0 ${RED_BADGE_CLS}`}
                         >
-                          {isDealLost ? 'Deal Lost' : isBookedOuter ? 'Outer Booked' : isJunk ? 'Junk' : 'Rejected'}
+                          {resolved.label}
                         </span>
                       </div>
 
@@ -327,20 +379,23 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
                   <th scope="col" className="py-3.5 pl-6 pr-3 w-14">
                     Sr. No.
                   </th>
-                  <th scope="col" className="py-3.5 px-3 min-w-[190px]">
-                    Customer / Lead Name
+                  <th scope="col" className="py-3.5 px-3 min-w-[210px]">
+                    Lead &amp; Contact
                   </th>
-                  <th scope="col" className="py-3.5 px-3 min-w-[140px]">
-                    Assigned Sales Agent
+                  <th scope="col" className="py-3.5 px-3 min-w-[185px]">
+                    Ownership &amp; Hierarchy
                   </th>
-                  <th scope="col" className="py-3.5 px-3 min-w-[140px]">
+                  <th scope="col" className="py-3.5 px-3 min-w-[130px]">
                     Previous Stage
                   </th>
-                  <th scope="col" className="py-3.5 px-3 min-w-[160px]">
-                    Rejection Reason
+                  <th scope="col" className="py-3.5 px-3 min-w-[150px]">
+                    Current Stage
                   </th>
-                  <th scope="col" className="py-3.5 px-3 min-w-[180px]">
-                    Remarks
+                  <th scope="col" className="py-3.5 px-3 min-w-[160px]">
+                    Latest Interaction / Reason
+                  </th>
+                  <th scope="col" className="py-3.5 px-3 min-w-[170px]">
+                    Last Remark
                   </th>
                   <th scope="col" className="py-3.5 px-3 min-w-[150px]">
                     Rejection Date &amp; Time
@@ -353,29 +408,43 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
               <tbody className="divide-y divide-edge-subtle">
                 {filteredLeads.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-8 text-center text-xs text-content-muted">
+                    <td colSpan={9} className="py-8 text-center text-xs text-content-muted">
                       No closed leads match the selected &quot;{outcomeFilter}&quot; filter.
                     </td>
                   </tr>
                 ) : (
-                  filteredLeads
+                  filteredItems
                     .slice((safeCurrentPage - 1) * pageSize, safeCurrentPage * pageSize)
-                    .map((lead, index) => {
+                    .map(({ lead, resolved }, index) => {
                     const srNo = String((safeCurrentPage - 1) * pageSize + index + 1).padStart(2, '0');
 
-                    // Assigned agent
+                    // Assigned agent & hierarchy metadata (never invent missing values)
+                    const leadIdStr = String(lead.id || (lead as any)._id || '');
+                    const leadRefShort = leadIdStr ? leadIdStr.slice(-8).toUpperCase() : '—';
                     const assignedName =
                       typeof lead.assignedTo === 'object' && lead.assignedTo
                         ? (lead.assignedTo as any).name
                         : lead.assignedToName || 'Unassigned';
+                    const hierarchy = (lead as any).reportingHierarchy;
+                    const teamLeaderName = hierarchy?.teamLeader?.name || (lead as any).teamLeaderName || null;
+                    const managerName = hierarchy?.manager?.name || (lead as any).reportingManagerName || null;
+                    const createdByName = (lead as any).createdByName || null;
+                    const assignedByName = (lead as any).assignedByName || null;
+                    const latestInteraction = lead.lastFollowUpOutcome
+                      ? String(lead.lastFollowUpOutcome).replace(/_/g, ' ')
+                      : null;
 
                     // Previous stage formatting
                     const prevStage = lead.rejection?.previousStage || lead.currentStage || 'FOLLOW_UP';
                     const stageBadge = getWorkflowStageMeta(prevStage);
 
-                    // Rejection reason
-                    const reason = lead.rejection?.reason || 'Closed';
-                    const remarks = lead.rejection?.remarks || '—';
+                    // Rejection reason & remark
+                    const reason = lead.rejection?.reason || resolved.label;
+                    const remarks =
+                      lead.rejection?.remarks ||
+                      (lead as any).lastRemark ||
+                      (lead as any).remark ||
+                      '—';
 
                     // Rejection date
                     const dateStr = lead.rejection?.rejectedAt
@@ -396,44 +465,47 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
                           {srNo}
                         </td>
 
-                        {/* 2. Customer / Lead Name */}
+                        {/* 2. Lead ID, Customer Name, Mobile, Project, Source */}
                         <td className="py-3.5 px-3">
-                          <div className="flex items-center gap-2.5">
-                            <div
-                              className={`h-7 w-7 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 ${
-                                lead.rejection?.closureType === 'DEAL_LOST'
-                                  ? 'bg-amber-100 text-amber-700'
-                                  : lead.rejection?.closureType === 'BOOKED_OUTER_SIDE'
-                                  ? 'bg-yellow-100 text-yellow-800'
-                                  : lead.rejection?.closureType === 'REJECTED'
-                                  ? 'bg-red-100 text-red-700'
-                                  : 'bg-slate-100 text-slate-700'
-                              }`}
-                            >
+                          <div className="flex items-start gap-2.5">
+                            <div className="h-7 w-7 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 bg-red-100 text-red-700 mt-0.5">
                               {initials}
                             </div>
-                            <div>
+                            <div className="min-w-0">
                               <span className="font-semibold text-content-primary block">
                                 {lead.name}
                               </span>
-                              <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-content-muted">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[10px] text-content-muted">
+                                <span className="font-mono" title={leadIdStr}>ID: {leadRefShort}</span>
+                                {lead.mobile && <span>{lead.mobile}</span>}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[10px] text-content-muted">
                                 {lead.projectName && (
                                   <span className="font-medium text-slate-600 flex items-center gap-0.5">
                                     <Building className="h-2.5 w-2.5" />
                                     {lead.projectName}
                                   </span>
                                 )}
+                                {lead.source && (
+                                  <span className="text-slate-500">· {lead.source}</span>
+                                )}
                               </div>
                             </div>
                           </div>
                         </td>
 
-                        {/* 3. Assigned Sales Agent */}
-                        <td className="py-3.5 px-3 text-xs">
+                        {/* 3. Ownership & Reporting Hierarchy */}
+                        <td className="py-3.5 px-3 text-[11px]">
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-brand-primary border border-blue-200 font-semibold text-[11px]">
                             <User className="h-3 w-3" />
                             {assignedName}
                           </span>
+                          <div className="mt-1 space-y-0.5 text-[10px] text-content-muted">
+                            {teamLeaderName && <div>TL: {teamLeaderName}</div>}
+                            {managerName && <div>Mgr: {managerName}</div>}
+                            {createdByName && <div>Created: {createdByName}</div>}
+                            {assignedByName && <div>Assigned by: {assignedByName}</div>}
+                          </div>
                         </td>
 
                         {/* 4. Previous Workflow Stage */}
@@ -445,47 +517,28 @@ export const RejectedLeadTable: React.FC<RejectedLeadTableProps> = ({
                           </span>
                         </td>
 
-                        {/* 5. Rejection Reason */}
+                        {/* 5. Current Stage (Exact rejection reason in RED) */}
                         <td className="py-3.5 px-3">
-                          <div className="flex flex-col gap-1 items-start">
-                            <span
-                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${
-                                lead.rejection?.closureType === 'DEAL_LOST'
-                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                  : lead.rejection?.closureType === 'BOOKED_OUTER_SIDE'
-                                  ? 'bg-yellow-50 text-yellow-800 border-yellow-300'
-                                  : lead.rejection?.closureType === 'JUNK'
-                                  ? 'bg-slate-100 text-slate-700 border-slate-300'
-                                  : lead.rejection?.closureType === 'REJECTED'
-                                  ? 'bg-red-50 text-red-800 border-red-200'
-                                  : 'bg-slate-100 text-slate-700 border-slate-200'
-                              }`}
-                            >
-                              {lead.rejection?.closureType === 'DEAL_LOST'
-                                ? 'Deal Lost'
-                                : lead.rejection?.closureType === 'BOOKED_OUTER_SIDE'
-                                ? 'Booked in Outer Side'
-                                : lead.rejection?.closureType === 'JUNK'
-                                ? 'Junk'
-                                : lead.rejection?.closureType === 'REJECTED'
-                                ? 'Rejected'
-                                : 'Legacy'}
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${RED_BADGE_CLS}`}
+                          >
+                            {resolved.key === 'DEAL_LOST' ? (
+                              <AlertTriangle className="h-3 w-3 shrink-0" />
+                            ) : (
+                              <XCircle className="h-3 w-3 shrink-0" />
+                            )}
+                            {resolved.label}
+                          </span>
+                        </td>
+
+                        {/* 6. Latest Interaction / Rejection Reason */}
+                        <td className="py-3.5 px-3 text-xs text-content-secondary">
+                          <span className="font-medium text-content-primary block">{reason}</span>
+                          {latestInteraction && (
+                            <span className="text-[10px] text-content-muted block mt-0.5">
+                              Last: {latestInteraction}
                             </span>
-                            <span
-                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${
-                                lead.rejection?.closureType === 'DEAL_LOST'
-                                  ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                  : 'bg-red-50 text-red-700 border-red-200'
-                              }`}
-                            >
-                              {lead.rejection?.closureType === 'DEAL_LOST' ? (
-                                <AlertTriangle className="h-3 w-3 shrink-0" />
-                              ) : (
-                                <XCircle className="h-3 w-3 shrink-0" />
-                              )}
-                              {reason}
-                            </span>
-                          </div>
+                          )}
                         </td>
 
                         {/* 6. Remarks */}

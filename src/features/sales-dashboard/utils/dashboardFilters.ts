@@ -45,6 +45,10 @@ export const getCrmPeriodDateKeyRange = (
     getCrmDateKey(referenceNow, CRM_BUSINESS_TIMEZONE) ||
     `${referenceNow.getFullYear()}-${pad2(referenceNow.getMonth() + 1)}-${pad2(referenceNow.getDate())}`;
 
+  if (period === "all") {
+    return { todayKey, startKey: "", endKey: "" };
+  }
+
   if (period === "today") {
     return { todayKey, startKey: todayKey, endKey: todayKey };
   }
@@ -78,6 +82,7 @@ export const isWithinPeriod = (
   dateString: string | undefined | null,
   period: DashboardPeriod,
 ): boolean => {
+  if (period === "all") return true;
   if (!dateString) return false;
   const dateKey = getCrmDateKey(dateString, CRM_BUSINESS_TIMEZONE);
   if (!dateKey) return false;
@@ -96,6 +101,7 @@ export const matchesDatePeriod = (
   period: DashboardPeriod,
 ): boolean => {
   if (lead.isMockData) return true;
+  if (period === "all") return true;
 
   const createdInPeriod = isWithinPeriod(lead.createdAt, period);
   const followUpInPeriod = lead.nextFollowUpDate
@@ -141,7 +147,8 @@ export const matchesGlobalFilter = (
   if (displayStageMeta.label.toLowerCase().includes(q)) return true;
   const resolvedStageKey = resolveAuthoritativeJourneyStageKey(lead);
   const stageKeywords: Record<string, string> = {
-    FOLLOW_UP: "follow-up stage 1 follow up initial contact",
+    NEW_LEAD: "new lead untouched initial contact",
+    FOLLOW_UP: "new lead untouched initial contact",
     CONNECTED: "connected discussed",
     DETAILS_SHARED: "details shared detail shared",
     MEETING_SCHEDULED:
@@ -237,13 +244,22 @@ export const matchesTableFilters = (
   lead: NewLeadItem,
   filters: TableFilterState,
 ): boolean => {
-  // 1. Stage Filter (consistent with authoritative displayed journey stage)
+  // 1. Stage Filter (consistent with authoritative displayed current operational stage)
   if (filters.stage !== "ALL") {
+    const displayedMeta = resolveLeadDisplayStageMeta(lead);
+    const displayedKey = normalizeJourneyStageKey(displayedMeta.key) || displayedMeta.key;
     const targetStageKey = normalizeJourneyStageKey(filters.stage);
     if (targetStageKey) {
-      if (resolveAuthoritativeJourneyStageKey(lead) !== targetStageKey)
+      if (targetStageKey === "NEW_LEAD" || targetStageKey === "FOLLOW_UP") {
+        if (displayedKey !== "NEW_LEAD" && displayedKey !== "FOLLOW_UP") {
+          return false;
+        }
+      } else if (displayedKey !== targetStageKey) {
         return false;
-    } else if (lead.currentStage !== filters.stage) {
+      }
+    } else if (
+      (lead.currentStageCode || lead.currentStage) !== filters.stage
+    ) {
       return false;
     }
   }

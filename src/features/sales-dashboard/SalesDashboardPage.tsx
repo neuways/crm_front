@@ -59,7 +59,11 @@ export const SalesDashboardPage: React.FC = () => {
     isLoading: isLoadingQualification,
     error: qualificationError,
     refresh: refreshQualification,
-  } = useLeadQualificationOverview({ enabled: !isDemoMode, isDemoMode });
+  } = useLeadQualificationOverview({
+    enabled: !isDemoMode,
+    isDemoMode,
+    newLeadsPeriod: selectedPeriod,
+  });
 
   const refreshLeads = () => {
     refreshSalesDashboardLeads();
@@ -226,6 +230,7 @@ export const SalesDashboardPage: React.FC = () => {
        * ------------------------------------------------------------- */}
       <LeadQualificationMatrix
         overview={qualificationOverview}
+        newLeadsPeriod={selectedPeriod}
         isLoading={isLoadingQualification}
         error={qualificationError}
         onRetry={() => void refreshQualification()}

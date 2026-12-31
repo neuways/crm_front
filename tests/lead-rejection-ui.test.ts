@@ -15,32 +15,28 @@ test("Lead Rejection UI: RejectedLeadTable component exists and exports properly
   assert.ok(content.includes("export const RejectedLeadTable"), "Exports RejectedLeadTable component");
 });
 
-test("Lead Rejection UI: RejectedLeadTable displays all 7 required columns and actions", () => {
+test("Lead Rejection UI: RejectedLeadTable displays all 9 required columns and actions", () => {
   const tablePath = path.join(__dirname, "../src/features/leads/components/RejectedLeadTable.tsx");
   const content = fs.readFileSync(tablePath, "utf-8");
+  const theadSlice = content.slice(content.indexOf("<thead>"), content.indexOf("</thead>"));
 
-  // 1. Customer / Lead Name
-  assert.ok(content.includes("Customer / Lead Name"), "Column 1: Customer / Lead Name is present");
+  for (const header of [
+    "Sr. No.",
+    "Lead &amp; Contact",
+    "Ownership &amp; Hierarchy",
+    "Previous Stage",
+    "Current Stage",
+    "Latest Interaction / Reason",
+    "Last Remark",
+    "Rejection Date &amp; Time",
+    "Action",
+  ]) {
+    assert.ok(theadSlice.includes(header), `RejectedLeadTable header includes: ${header}`);
+  }
 
-  // 2. Assigned Sales Agent
-  assert.ok(content.includes("Assigned Sales Agent"), "Column 2: Assigned Sales Agent is present");
-
-  // 3. Previous Workflow Stage
-  assert.ok(content.includes("Previous Stage"), "Column 3: Previous Stage is present");
-
-  // 4. Rejection Reason
-  assert.ok(content.includes("Rejection Reason"), "Column 4: Rejection Reason is present");
-
-  // 5. Remarks
-  assert.ok(content.includes("Remarks"), "Column 5: Remarks is present");
-
-  // 6. Rejection Date & Time
-  assert.ok(content.includes("Rejection Date"), "Column 6: Rejection Date is present");
-
-  // 7. Action with View Details
-  assert.ok(content.includes("Action"), "Column 7: Action is present");
   assert.ok(content.includes("View Details"), "Action button label is View Details");
   assert.ok(content.includes("onViewDetails"), "Calls onViewDetails callback on click");
+  assert.ok(content.includes("bg-red-50 text-red-700 border-red-200"), "Rejection badges use red styling");
 });
 
 test("Lead Rejection UI: LeadsPage integrates Active and Rejected tabs and URL params", () => {
@@ -91,7 +87,7 @@ test("Lead Rejection UI: LeadWorkflowPage implements Mark Rejected / Lost action
   );
 });
 
-test("Lead Rejection UI: AdminDashboardPage displays separate Rejected and Deal Lost pipeline metrics", () => {
+test("Lead Rejection UI: AdminDashboardPage displays separate Deal Lost and Not Interested pipeline metrics", () => {
   const adminPagePath = path.join(__dirname, "../src/features/admin/AdminDashboardPage.tsx");
   const content = fs.readFileSync(adminPagePath, "utf-8");
 
@@ -101,41 +97,43 @@ test("Lead Rejection UI: AdminDashboardPage displays separate Rejected and Deal 
   assert.ok(pipelineStart !== -1 && pipelineEnd !== -1, "pipelineStageItems definition exists");
   const pipelineSection = content.slice(pipelineStart, pipelineEnd);
 
-  // Obsolete combined card must not be present
+  // Obsolete combined and generic Rejected cards must stay removed
   assert.ok(
     !pipelineSection.includes('label: "Rejected / Lost"'),
-    "Obsolete combined Rejected / Lost metric card is replaced by separate metrics"
+    "Obsolete combined Rejected / Lost metric card is removed"
+  );
+  assert.ok(
+    !pipelineSection.includes('testId: "pipeline-stage-rejected"'),
+    "Generic Rejected pipeline card stays removed in favor of separate Deal Lost and Not Interested cards"
   );
 
-  // Independent Deal Lost metric
+  // Independent Deal Lost & Not Interested metrics
   const dealLostBlockStart = pipelineSection.indexOf('testId: "pipeline-stage-deal-lost"');
-  const rejectedBlockStart = pipelineSection.indexOf('testId: "pipeline-stage-rejected"');
+  const notInterestedBlockStart = pipelineSection.indexOf('testId: "pipeline-stage-not-interested"');
   assert.ok(dealLostBlockStart !== -1, "Deal Lost pipeline metric exists independently");
-  assert.ok(rejectedBlockStart !== -1, "Rejected pipeline metric exists independently");
+  assert.ok(notInterestedBlockStart !== -1, "Not Interested pipeline metric exists independently");
 
-  const dealLostBlock = pipelineSection.slice(dealLostBlockStart, rejectedBlockStart);
-  const rejectedBlock = pipelineSection.slice(
-    rejectedBlockStart,
-    pipelineSection.indexOf('testId: "pipeline-stage-overdue-followups"')
-  );
+  const dealLostBlock = pipelineSection.slice(dealLostBlockStart, notInterestedBlockStart);
+  const notInterestedBlock = pipelineSection.slice(notInterestedBlockStart);
 
   assert.ok(
     dealLostBlock.includes('label: "Deal Lost"') &&
-      dealLostBlock.includes("count: dealLostCount") &&
-      dealLostBlock.includes("/leads?tab=rejected&closureType=DEAL_LOST"),
-    "Deal Lost displays dynamic dealLostCount and navigates with closureType=DEAL_LOST filter"
+      dealLostBlock.includes("count: stageDealLost") &&
+      dealLostBlock.includes("/leads?tab=rejected&pipelineStage=DEAL_LOST&rejectionReason=DEAL_LOST") &&
+      dealLostBlock.includes("text-red-700"),
+    "Deal Lost displays stageDealLost in red and navigates with pipelineStage=DEAL_LOST&rejectionReason=DEAL_LOST"
   );
   assert.ok(
-    rejectedBlock.includes('label: "Rejected"') &&
-      rejectedBlock.includes("count: explicitRejectedCount") &&
-      rejectedBlock.includes("/admin/leads?tab=rejected&closureType=REJECTED"),
-    "Rejected displays dynamic explicitRejectedCount (not double-counting Deal Lost) and navigates with closureType=REJECTED filter"
+    notInterestedBlock.includes('label: "Not Interested"') &&
+      notInterestedBlock.includes("count: stageNotInterested") &&
+      notInterestedBlock.includes("/leads?tab=rejected&pipelineStage=NOT_INTERESTED&rejectionReason=NOT_INTERESTED") &&
+      notInterestedBlock.includes("text-red-700"),
+    "Not Interested displays stageNotInterested in red and navigates with pipelineStage=NOT_INTERESTED&rejectionReason=NOT_INTERESTED"
   );
   assert.ok(
-    content.includes("rejectedLeadCount") &&
-      content.includes("explicitRejectedCount") &&
-      content.includes("dealLostCount"),
-    "AdminDashboardPage computes separate explicitRejectedCount and dealLostCount from summary"
+    content.includes("cp?.dealLost ?? cp?.rejectionBreakdown?.dealLost ?? 0") &&
+      content.includes("cp?.notInterested ?? cp?.rejectionBreakdown?.notInterested ?? 0"),
+    "AdminDashboardPage computes separate stageDealLost and stageNotInterested from summary.currentPipeline"
   );
 });
 

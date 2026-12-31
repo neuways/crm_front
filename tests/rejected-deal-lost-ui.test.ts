@@ -77,32 +77,58 @@ test('REQ-36 UI: RejectedLeadTable renders outcome filter pills and distinct bad
 
   const content = fs.readFileSync(tablePath, 'utf-8');
 
-  // Outcome filter pills
-  assert.ok(content.includes('All Closed'), 'Outcome filter includes All Closed pill');
-  assert.ok(content.includes('Rejected Only'), 'Outcome filter includes Rejected Only pill');
-  assert.ok(content.includes('Deal Lost Only'), 'Outcome filter includes Deal Lost Only pill');
+  // Outcome filter pills (5 approved rejection reasons + All Rejected + legacy fallback)
+  for (const pill of [
+    'All Rejected',
+    'Junk',
+    'Not Interested',
+    'Deal Lost',
+    'Booked Other',
+    'Booked by Someone',
+    'Rejected (Legacy)',
+  ]) {
+    assert.ok(content.includes(pill), `Outcome filter includes ${pill} pill`);
+  }
 
-  // Outcome badges
-  assert.ok(content.includes('lead.rejection?.closureType === \'DEAL_LOST\''), 'Inspects closureType for deal lost');
+  // Rejection classification & red badges
+  assert.ok(content.includes('resolveRejectedLeadStageReason'), 'Classifies rejection bucket via resolveRejectedLeadStageReason');
+  assert.ok(content.includes("ct === 'DEAL_LOST' || outcome === 'DEAL_LOST'"), 'Inspects closureType and outcome for deal lost');
+  assert.ok(content.includes('bg-red-50 text-red-700 border-red-200'), 'Renders rejection badges in red');
   assert.ok(content.includes('Deal Lost'), 'Renders Deal Lost label');
   assert.ok(content.includes('Rejected'), 'Renders Rejected label');
 
-  // Preserved columns
-  assert.ok(content.includes('Customer / Lead Name'), 'Customer / Lead Name column preserved');
-  assert.ok(content.includes('Assigned Sales Agent'), 'Assigned Sales Agent column preserved');
-  assert.ok(content.includes('Previous Stage'), 'Previous Stage column preserved');
-  assert.ok(content.includes('Rejection Reason'), 'Rejection Reason column preserved');
-  assert.ok(content.includes('Remarks'), 'Remarks column preserved');
-  assert.ok(content.includes('Rejection Date & Time'), 'Rejection Date & Time column preserved');
-  assert.ok(content.includes('Action'), 'Action column preserved');
+  // Current 9-column table headers
+  const theadSlice = content.slice(content.indexOf('<thead>'), content.indexOf('</thead>'));
+  for (const header of [
+    'Sr. No.',
+    'Lead &amp; Contact',
+    'Ownership &amp; Hierarchy',
+    'Previous Stage',
+    'Current Stage',
+    'Latest Interaction / Reason',
+    'Last Remark',
+    'Rejection Date &amp; Time',
+    'Action',
+  ]) {
+    assert.ok(theadSlice.includes(header), `${header} column preserved`);
+  }
 });
 
 test('REQ-36 UI: Admin and Manager Dashboards display separated metrics and breakdowns', () => {
   const adminPagePath = path.join(__dirname, '../src/features/admin/AdminDashboardPage.tsx');
   const adminContent = fs.readFileSync(adminPagePath, 'utf-8');
-  assert.ok(adminContent.includes('dealLostCount'), 'Admin dashboard reads dealLostCount from summary');
+  assert.ok(
+    adminContent.includes('cp?.dealLost ?? cp?.rejectionBreakdown?.dealLost ?? 0') &&
+      adminContent.includes('cp?.notInterested ?? cp?.rejectionBreakdown?.notInterested ?? 0'),
+    'Admin dashboard reads separated dealLost and notInterested counts from summary.currentPipeline'
+  );
 
   const managerPagePath = path.join(__dirname, '../src/features/manager/ManagerDashboardPage.tsx');
   const managerContent = fs.readFileSync(managerPagePath, 'utf-8');
-  assert.ok(managerContent.includes('dealLostCount'), 'Manager dashboard reads dealLostCount from summary');
+  assert.ok(
+    managerContent.includes('cp?.dealLost ?? cp?.rejectionBreakdown?.dealLost ?? 0') &&
+      managerContent.includes('cp?.notInterested ?? cp?.rejectionBreakdown?.notInterested ?? 0') &&
+      managerContent.includes('dealLostCount'),
+    'Manager dashboard reads separated dealLost/notInterested from currentPipeline and dealLostCount from summary'
+  );
 });

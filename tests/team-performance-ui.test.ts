@@ -82,7 +82,7 @@ test('Existing pages preserve behavior while linking to Team Performance details
   assert.ok(adminEmployees.includes('/admin/team-performance/'), 'EmployeeManagementPage links to Admin Team Performance details');
 });
 
-test('TeamPerformancePage renders 19 columns, 8 period filters, responsive mobile cards & conversion formula', () => {
+test('TeamPerformancePage renders exact 22 grouped columns, removes 8 top KPI cards & formula line, preserves mobile cards & clickable cells', () => {
   const page = readSrc('features/team-performance/TeamPerformancePage.tsx');
   const periodBar = readSrc('features/team-performance/components/PerformancePeriodBar.tsx');
 
@@ -90,29 +90,85 @@ test('TeamPerformancePage renders 19 columns, 8 period filters, responsive mobil
     assert.ok(periodBar.includes(`value: '${preset}'`), `Period bar missing ${preset}`);
   }
 
-  for (const colLabel of [
-    'Employee Name',
-    'Employee ID',
-    'Reporting Manager',
-    'Reporting TL',
-    'Total Assigned',
-    'Self-Created',
-    'New Leads',
-    'Follow-up Leads',
-    'Updated Leads',
-    'Pending Follow-ups',
-    'Meeting Sched.',
-    'Site Visit Sched.',
-    'Negotiation',
-    'Deal Done',
-    'Deal Lost',
-    'Conv. Rate',
-    'Last Activity',
-    'View Details',
+  // Verify 8 aggregate summary cards and visible conversion formula line are REMOVED
+  for (const removedSummary of [
+    'data.summary.totalEmployees',
+    'data.summary.totalCurrentlyAssignedLeads',
+    'data.summary.totalSelfCreatedLeads',
+    'data.summary.totalUpdatedLeads',
+    'data.summary.totalPendingFollowUps',
+    'data.summary.totalDealDone',
+    'data.summary.totalDealLost',
+    'data.summary.overallConversionRate',
+    'data.formula.formula',
   ]) {
-    assert.ok(page.includes(colLabel), `TeamPerformancePage missing column ${colLabel}`);
+    assert.ok(!page.includes(removedSummary), `TeamPerformancePage must remove top summary metric ${removedSummary}`);
   }
 
+  // Verify grouped headers
+  for (const groupHeader of [
+    'Employee Information',
+    'Lead &amp; Workload',
+    'Current Sales Pipeline',
+    'Performance',
+  ]) {
+    assert.ok(page.includes(groupHeader), `TeamPerformancePage missing grouped header ${groupHeader}`);
+  }
+
+  // Verify exact 22 columns in strict order (no duplicate New Leads in pipeline section)
+  const expectedColsInOrder = [
+    "label: 'Employee Name'",
+    "label: 'Employee ID'",
+    "label: 'Role'",
+    "label: 'Reporting Manager'",
+    "label: 'Reporting TL'",
+    "label: 'Total Assigned'",
+    "label: 'New Leads'",
+    "label: 'Pending'",
+    'label: "Today\'s"',
+    "label: 'Future'",
+    "label: 'Connected & Discussed'",
+    "label: 'Details Shared'",
+    "label: 'Meeting Planned'",
+    "label: 'Site Visit Planned'",
+    "label: 'Meeting Done'",
+    "label: 'Site Visit Done'",
+    "label: 'Negotiation'",
+    "label: 'Deal Done'",
+    "label: 'Rejected'",
+    "label: 'Conversion Rate'",
+    "label: 'Last Activity'",
+  ];
+  const theadStart = page.indexOf('<thead');
+  const theadEnd = page.indexOf('</thead>', theadStart);
+  assert.ok(theadStart !== -1 && theadEnd !== -1, 'TeamPerformancePage must render <thead>');
+  const theadSlice = page.slice(theadStart, theadEnd);
+  let prevIdx = -1;
+  for (const colToken of expectedColsInOrder) {
+    const idx = theadSlice.indexOf(colToken);
+    assert.ok(idx > prevIdx, `TeamPerformancePage column out of order or missing: ${colToken}`);
+    prevIdx = idx;
+  }
+  assert.ok(theadSlice.indexOf('>View Details</th>') > prevIdx, 'View Details must be column 22');
+
+  // Verify old columns removed from main listing table
+  for (const removedCol of [
+    "label: 'Self-Created'",
+    "label: 'Follow-up Leads'",
+    "label: 'Updated Leads'",
+    "label: 'Meeting Sched.'",
+    "label: 'Site Visit Sched.'",
+    "label: 'Deal Lost'",
+  ]) {
+    assert.ok(!page.includes(removedCol), `Main table must remove legacy column ${removedCol}`);
+  }
+
+  // Sticky employee column, sticky headers, clickable counts & color coding
+  assert.ok(page.includes('sticky left-0'), 'Employee Name column must stay sticky on horizontal scroll');
+  assert.ok(page.includes('sticky top-0'), 'Table header must be sticky');
+  assert.ok(page.includes('renderClickableCount'), 'Numeric cells must be clickable drill-downs');
+  assert.ok(page.includes("'STAGE_REJECTED', 'Rejected (All Reasons)'") && page.includes('text-red-700'), 'Rejected cell renders red and drills into all reasons');
+  assert.ok(page.includes("'STAGE_DEAL_DONE', 'Deal Done'") && page.includes('text-emerald-700'), 'Deal Done cell renders green');
   assert.ok(page.includes('lg:hidden'), 'TeamPerformancePage includes mobile/tablet card view');
   assert.ok(page.includes("passthrough.set('listQuery'"), 'TeamPerformancePage preserves list filters in detail navigation');
   assert.ok(page.includes('window.setTimeout'), 'TeamPerformancePage debounces search queries');
@@ -125,22 +181,27 @@ test('EmployeePerformanceDetailsPage orders Sections A -> B (Breakdown first) ->
   const drilldown = readSrc('features/team-performance/components/EmployeeLeadDrilldownSection.tsx');
   const summary = readSrc('features/team-performance/components/PerformanceSummarySection.tsx');
 
-  // Section E: generic Follow-up removed, Connected / Discuss & Details Shared added in exact order
+  // Section E: exact 9 sales stages + Rejected parent + 5 individual rejection reasons in exact order
   assert.ok(!stageSection.includes("label: 'Follow-up'"), 'Section E removes generic Follow-up row');
-  assert.ok(!stageSection.includes("metricType: 'STAGE_NOT_INTERESTED'"), 'Section E removes separate Not Interested current-stage row');
-  assert.ok(stageSection.includes("bg-red-50 text-red-700 border-red-200"), 'Section E renders Rejected category badge in red');
+  assert.ok(!stageSection.includes("label: 'Other Outcomes'"), 'Section E removes Other Outcomes row');
+  assert.ok(stageSection.includes("bg-red-50 text-red-700 border-red-200"), 'Section E renders Rejected category & reason badges in red');
   const expectedStageLabels = [
-    'New Lead (Not Contacted)',
-    'Connected / Discuss',
+    'New',
+    'Connected & Discussed',
     'Details Shared',
-    'Meeting Plan',
+    'Meeting Planned',
+    'Site Visit Planned',
     'Meeting Done',
-    'Site Visit Plan',
-    'Site Visit Completed',
+    'Site Visit Done',
     'Negotiation',
     'Deal Done',
+    'Rejected (All Reasons)',
+    'Junk',
+    'Not Interested',
     'Deal Lost',
-    'Other Outcomes',
+    'Booked Other',
+    'Booked by Someone',
+    'Do Not Contact',
   ];
   let prevIdx = -1;
   for (const label of expectedStageLabels) {
@@ -182,20 +243,43 @@ test('EmployeePerformanceDetailsPage orders Sections A -> B (Breakdown first) ->
   assert.ok(drilldown.includes('Outside Current Reporting Hierarchy') || drilldown.includes('isAccessRestricted'), 'Out-of-hierarchy PII protection indicator rendered');
 });
 
-test('Section F Drill-Down: REJECTED badge renders red, active stages stay blue, CLOSED status stays slate, and stage options include progressed stages', () => {
+test('Section F Drill-Down: all 5 rejection reasons + fallback render red, active stages stay blue, and STAGE_OPTIONS exclude non-stage outcomes', () => {
   const drilldownSrc = readSrc('features/team-performance/components/EmployeeLeadDrilldownSection.tsx');
   const followUpSrc = readSrc('features/team-performance/components/FollowUpActivitySection.tsx');
 
-  for (const stage of ['NEW_LEAD', 'NO_ANSWER', 'SWITCHED_OFF', 'CALL_BACK_REQUESTED', 'CONNECTED', 'DETAILS_SHARED', 'MEETING_PLAN', 'MEETING_DONE', 'SITE_VISIT_PLAN', 'SITE_VISIT_COMPLETED', 'NEGOTIATION', 'REJECTED', 'DNC']) {
+  for (const stage of [
+    'NEW_LEAD',
+    'CONNECTED',
+    'DETAILS_SHARED',
+    'MEETING_PLAN',
+    'SITE_VISIT_PLAN',
+    'MEETING_DONE',
+    'SITE_VISIT_COMPLETED',
+    'NEGOTIATION',
+    'DEAL_DONE',
+    'REJECTED',
+    'JUNK',
+    'NOT_INTERESTED',
+    'DEAL_LOST',
+    'BOOKED_OTHER',
+    'BOOKED_BY_SOMEONE',
+    'DNC',
+  ]) {
     assert.ok(drilldownSrc.includes(`'${stage}'`), `Section F STAGE_OPTIONS missing ${stage}`);
   }
-  assert.ok(!drilldownSrc.includes("'NOT_INTERESTED',"), 'Section F STAGE_OPTIONS merges NOT_INTERESTED into REJECTED');
+  const optionsBlock = drilldownSrc.slice(
+    drilldownSrc.indexOf('const STAGE_OPTIONS'),
+    drilldownSrc.indexOf('const REJECTED_STAGE_CODES')
+  );
+  for (const forbidden of ['FOLLOW_UP', 'NO_ANSWER', 'SWITCHED_OFF', 'CALL_BACK_REQUESTED']) {
+    assert.ok(!optionsBlock.includes(`'${forbidden}'`), `Section F STAGE_OPTIONS must not contain ${forbidden}`);
+  }
   assert.ok(
     followUpSrc.includes("note: 'Current outstanding'"),
     'FollowUpActivitySection clarifies Meeting Scheduled and Site Visit Planned are current outstanding counts'
   );
 
-  const mkRow = (id: string, currentStage: string, leadStatus: string) => ({
+  const mkRow = (id: string, currentStage: string, leadStatus: string, isRejected = false) => ({
     leadId: id,
     customerName: `Customer ${currentStage}`,
     mobile: '9800000001',
@@ -211,9 +295,11 @@ test('Section F Drill-Down: REJECTED badge renders red, active stages stay blue,
     assignedToName: 'Sales A',
     assignmentDate: '2026-12-28T06:00:00.000Z',
     currentStage,
+    isRejected,
+    statusLabel: isRejected ? 'Rejected' : leadStatus,
     leadStatus,
     lastFollowUpAt: '2026-12-28T06:00:00.000Z',
-    lastFollowUpOutcome: currentStage === 'REJECTED' ? 'NOT_INTERESTED' : 'MEETING_SCHEDULED',
+    lastFollowUpOutcome: isRejected ? currentStage : 'MEETING_SCHEDULED',
     lastUpdatedByName: 'Sales A',
     nextFollowUpDate: null,
     nextFollowUpTime: null,
@@ -227,13 +313,18 @@ test('Section F Drill-Down: REJECTED badge renders red, active stages stay blue,
       MemoryRouter,
       null,
       React.createElement(EmployeeLeadDrilldownSection, {
-        activeLabel: 'Meeting Scheduled',
+        activeLabel: 'Meeting Planned',
         metricType: 'OUTCOME_MEETING_SCHEDULED',
         leads: [
-          mkRow('64a000000000000000000001', 'REJECTED', 'CLOSED'),
-          mkRow('64a000000000000000000002', 'MEETING_PLAN', 'ACTIVE'),
+          mkRow('64a000000000000000000001', 'NOT_INTERESTED', 'CLOSED', true),
+          mkRow('64a000000000000000000002', 'MEETING_PLAN', 'ACTIVE', false),
+          mkRow('64a000000000000000000003', 'JUNK', 'CLOSED', true),
+          mkRow('64a000000000000000000004', 'DEAL_LOST', 'CLOSED', true),
+          mkRow('64a000000000000000000005', 'BOOKED_OTHER', 'CLOSED', true),
+          mkRow('64a000000000000000000006', 'BOOKED_BY_SOMEONE', 'CLOSED', true),
+          mkRow('64a000000000000000000007', 'REJECTED', 'CLOSED', true),
         ],
-        total: 2,
+        total: 7,
         page: 1,
         limit: 10,
         totalPages: 1,
@@ -251,20 +342,20 @@ test('Section F Drill-Down: REJECTED badge renders red, active stages stay blue,
     )
   );
 
-  // REJECTED badge must render RED in BOTH desktop table and mobile cards (2 occurrences)
-  const redMatches = html.match(/bg-red-50 text-red-700 border-red-200[^>]*>Rejected</g) || [];
-  assert.strictEqual(redMatches.length, 2, 'REJECTED Current Stage badge must render red on both desktop and mobile');
-  assert.ok(!/bg-blue-50[^>]*>Rejected</.test(html), 'REJECTED Current Stage badge must never render blue');
+  // ALL 5 specific rejection reasons + fallback must render RED on both desktop and mobile (2 occurrences each)
+  for (const label of ['Not Interested', 'Junk', 'Deal Lost', 'Booked Other', 'Booked by Someone', 'Rejected']) {
+    const rx = new RegExp(`bg-red-50 text-red-700 border-red-200[^>]*>${label}<`, 'g');
+    const matches = html.match(rx) || [];
+    assert.ok(matches.length >= 2, `'${label}' badge must render red on both desktop and mobile (got ${matches.length})`);
+    assert.ok(!new RegExp(`bg-blue-50[^>]*>${label}<`).test(html), `'${label}' badge must never render blue`);
+  }
 
-  // Other active stages remain blue with user-friendly labels
-  const blueMeetingMatches = html.match(/bg-blue-50 text-brand-primary border-blue-200[^>]*>Meeting Scheduled</g) || [];
-  assert.strictEqual(blueMeetingMatches.length, 2, 'MEETING_PLAN badge retains blue styling with friendly label on both desktop and mobile');
-
-  // Separate CLOSED status badge remains slate
-  assert.ok(/bg-slate-100 text-slate-700 border-slate-200[^>]*>CLOSED</.test(html), 'CLOSED status badge remains slate');
+  // Active stages remain blue with FINAL approved label
+  const blueMeetingMatches = html.match(/bg-blue-50 text-brand-primary border-blue-200[^>]*>Meeting Planned</g) || [];
+  assert.strictEqual(blueMeetingMatches.length, 2, 'MEETING_PLAN badge retains blue styling with Meeting Planned label on both desktop and mobile');
 });
 
-test('Marketing Manager detail pages render REJECTED red badges, sync listeners, stale-response guards & historical note', () => {
+test('Marketing Manager detail pages render all rejection badges in red, sync listeners, stale-response guards & historical note', () => {
   const stagePage = readSrc('features/marketing-manager/MarketingManagerStageDetailsPage.tsx');
   const dashLeadsPage = readSrc('features/marketing-manager/MarketingManagerDashboardLeadsPage.tsx');
   const workloadPage = readSrc('features/marketing-manager/MarketingManagerWorkloadPage.tsx');
@@ -276,6 +367,9 @@ test('Marketing Manager detail pages render REJECTED red badges, sync listeners,
   ] as const) {
     assert.ok(src.includes('bg-red-50 text-red-700 border border-red-200'), `${name} renders REJECTED stage badge in red`);
     assert.ok(src.includes('subscribeToFollowUpSyncEvents'), `${name} listens for follow-up sync events`);
+    for (const code of ['JUNK', 'NOT_INTERESTED', 'DEAL_LOST', 'BOOKED_OTHER', 'BOOKED_BY_SOMEONE']) {
+      assert.ok(src.includes(`'${code}'`), `${name} includes ${code} in red rejection set`);
+    }
   }
 
   assert.ok(stagePage.includes('reqIdRef'), 'MarketingManagerStageDetailsPage guards against stale responses');
@@ -286,9 +380,58 @@ test('Marketing Manager detail pages render REJECTED red badges, sync listeners,
   );
 
   const matrixPage = readSrc('features/marketing-manager/MarketingManagerTeamPerformancePage.tsx');
-  assert.ok(matrixPage.includes('Live Current Operational Stages (Now)'), 'MM matrix renders Live Current Operational Stages section');
-  assert.ok(matrixPage.includes('MM_CURRENT_STAGE_COLUMNS'), 'MM matrix uses live current stage columns');
-  assert.ok(matrixPage.includes('Historical Activity Logs (Selected Period)'), 'MM matrix clearly distinguishes historical activity columns');
-  assert.ok(matrixPage.includes('CURRENT_REJECTED'), 'MM matrix styles/tracks Rejected separately in live stages');
-  assert.ok(!matrixPage.includes('CURRENT_NOT_INTERESTED'), 'MM matrix does not render a separate Not Interested current stage counter');
+  const mmService = readSrc('services/marketing-manager.service.ts');
+  assert.ok(matrixPage.includes('MM_UNIFIED_PIPELINE_COLUMNS'), 'MM matrix uses unified pipeline columns');
+  assert.ok(matrixPage.includes('MM_UNIFIED_REJECTION_COLUMNS'), 'MM matrix uses unified rejection reason columns');
+  assert.ok(matrixPage.includes('Current Sales Pipeline'), 'MM matrix renders Current Sales Pipeline group');
+  assert.ok(matrixPage.includes('Rejection Reasons'), 'MM matrix renders Rejection Reasons group');
+  assert.ok(matrixPage.includes('text-red-700 hover:bg-red-100') && matrixPage.includes('isRejection: true'), 'MM matrix highlights rejection reason counts in red');
+  assert.ok(matrixPage.includes('reqIdRef'), 'MM matrix guards against stale responses');
+  assert.ok(!matrixPage.includes('Live Current Operational Stages (Now)'), 'Removed duplicate Live Current Operational Stages section stays removed');
+  assert.ok(!matrixPage.includes('Historical Activity Logs (Selected Period)'), 'Removed duplicate Historical Activity Logs table stays removed');
+  const rejColsBlockStart = mmService.indexOf('export const MM_UNIFIED_REJECTION_COLUMNS');
+  const rejColsBlockEnd = mmService.indexOf('] as const;', rejColsBlockStart);
+  assert.ok(rejColsBlockStart !== -1 && rejColsBlockEnd !== -1, 'MM_UNIFIED_REJECTION_COLUMNS is defined');
+  const rejColsBlock = mmService.slice(rejColsBlockStart, rejColsBlockEnd);
+  for (const col of ['CURRENT_NOT_INTERESTED', 'CURRENT_DEAL_LOST', 'CURRENT_JUNK', 'CURRENT_BOOKED_OTHER', 'CURRENT_BOOKED_BY_SOMEONE']) {
+    assert.ok(rejColsBlock.includes(`'${col}'`), `MM unified rejection columns include ${col}`);
+  }
+  assert.ok(rejColsBlock.includes('text-red-800 bg-red-50 border-red-200'), 'MM unified rejection columns use red badge styling');
+});
+
+test('TeamPerformancePage never silently coerces missing API properties to zero or legacy columns', () => {
+  const page = readSrc('features/team-performance/TeamPerformancePage.tsx');
+
+  // Strict finite-number guard and explicit missing-field warning banner must exist
+  assert.ok(page.includes('function readFiniteCount(value: unknown): number | null'), 'TeamPerformancePage defines strict readFiniteCount guard');
+  assert.ok(page.includes('REQUIRED_NUMERIC_API_FIELDS'), 'TeamPerformancePage validates required numeric API columns');
+  assert.ok(page.includes('data-testid="tp-missing-fields-warning"'), 'TeamPerformancePage surfaces warning banner when API columns are missing');
+  assert.ok(page.includes('tp-missing-${empId}-${metricType.toLowerCase()}'), 'Missing API cells render explicit unavailable dash instead of fake 0');
+
+  // Must NOT silently convert missing API properties to 0 or legacy fields inside tbody / mobile cards
+  const tbodySlice = page.slice(page.indexOf('<tbody'), page.indexOf('</table>'));
+  for (const forbidden of [
+    'row.todaysFollowUps ?? 0',
+    'row.futureFollowUps ?? 0',
+    'row.connected ?? 0',
+    'row.detailsShared ?? 0',
+    'row.meetingDone ?? 0',
+    'row.siteVisitDone ?? 0',
+    'row.rejected ?? 0',
+    'row.meetingPlanned ?? row.meetingScheduled',
+    'row.siteVisitPlanned ?? row.siteVisitScheduled',
+    'row.dealDoneCurrent ?? row.dealDone',
+  ]) {
+    assert.ok(!tbodySlice.includes(forbidden), `Desktop table must not use silent fallback: ${forbidden}`);
+  }
+
+  const mobileSlice = page.slice(page.indexOf('lg:hidden divide-y'), page.indexOf('Pagination Footer'));
+  for (const forbidden of [
+    'row.todaysFollowUps ?? 0',
+    'row.futureFollowUps ?? 0',
+    'row.rejected ?? 0',
+    'row.dealDoneCurrent ?? row.dealDone',
+  ]) {
+    assert.ok(!mobileSlice.includes(forbidden), `Mobile cards must not use silent fallback: ${forbidden}`);
+  }
 });

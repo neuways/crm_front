@@ -81,10 +81,13 @@ const parseProjectParam = (projectParam: string | null): string => {
 };
 
 const parseClosureTypeParam = (raw: string | null): RejectedTableOutcomeFilter => {
-  const upper = raw?.trim().toUpperCase();
+  const upper = raw?.trim().toUpperCase().replace(/[\s-]+/g, '_');
   if (
     upper === 'REJECTED' ||
     upper === 'DEAL_LOST' ||
+    upper === 'NOT_INTERESTED' ||
+    upper === 'BOOKED_OTHER' ||
+    upper === 'BOOKED_BY_SOMEONE' ||
     upper === 'BOOKED_OUTER_SIDE' ||
     upper === 'JUNK' ||
     upper === 'LEGACY'
@@ -92,6 +95,32 @@ const parseClosureTypeParam = (raw: string | null): RejectedTableOutcomeFilter =
     return upper;
   }
   return 'ALL';
+};
+
+const PIPELINE_STAGE_LABELS: Record<string, string> = {
+  NEW_LEAD: 'New',
+  CONNECTED: 'Connected & Discussed',
+  DETAILS_SHARED: 'Details Shared',
+  MEETING_PLAN: 'Meeting Planned',
+  SITE_VISIT_PLAN: 'Site Visit Planned',
+  MEETING_DONE: 'Meeting Done',
+  SITE_VISIT_COMPLETED: 'Site Visit Done',
+  NEGOTIATION: 'Negotiation',
+  DEAL_DONE: 'Deal Done',
+  DEAL_LOST: 'Deal Lost',
+  NOT_INTERESTED: 'Not Interested',
+  REJECTED: 'Rejected',
+};
+
+const parsePipelineStageParam = (raw: string | null): string => {
+  const upper = raw?.trim().toUpperCase().replace(/[\s-]+/g, '_') || '';
+  return PIPELINE_STAGE_LABELS[upper] ? upper : 'ALL';
+};
+
+const parsePipelinePeriodParam = (raw: string | null): 'today' | 'week' | 'month' | undefined => {
+  const lower = raw?.trim().toLowerCase();
+  if (lower === 'today' || lower === 'week' || lower === 'month') return lower;
+  return undefined;
 };
 
 const extractEnquiryAssigneeId = (enquiry: IEnquiry): string => {
@@ -204,13 +233,25 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     () => searchParams.get('outcome')?.trim().toUpperCase() || 'ALL'
   );
   const [rejectedClosureParam, setRejectedClosureParam] = useState<RejectedTableOutcomeFilter>(
-    () => parseClosureTypeParam(searchParams.get('closureType'))
+    () => parseClosureTypeParam(searchParams.get('rejectionReason') || searchParams.get('closureType'))
   );
+  const [pipelineStageParam, setPipelineStageParam] = useState<string>(
+    () => parsePipelineStageParam(searchParams.get('pipelineStage'))
+  );
+  const [pipelinePeriodParam, setPipelinePeriodParam] = useState<'today' | 'week' | 'month' | undefined>(
+    () => parsePipelinePeriodParam(searchParams.get('period'))
+  );
+  const isRejectedPipelineDrilldown =
+    pipelineStageParam === 'REJECTED' ||
+    pipelineStageParam === 'DEAL_LOST' ||
+    pipelineStageParam === 'NOT_INTERESTED';
+  const isPipelineDrilldown = pipelineStageParam !== 'ALL' && !isRejectedPipelineDrilldown;
   const [availableProjects, setAvailableProjects] = useState<string[]>([]);
   const [isExportingAllLeads, setIsExportingAllLeads] = useState<boolean>(false);
   const exportAllInFlightRef = useRef<boolean>(false);
   const useServerStageLeads =
     canAccessUnassigned ||
+    isPipelineDrilldown ||
     stageFilter !== 'ALL' ||
     projectFilter !== 'ALL' ||
     outcomeQueryFilter !== 'ALL';
@@ -220,7 +261,11 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     setStageFilter(parseStageParam(searchParams.get('stage')));
     setProjectFilter(parseProjectParam(searchParams.get('project')));
     setOutcomeQueryFilter(searchParams.get('outcome')?.trim().toUpperCase() || 'ALL');
-    setRejectedClosureParam(parseClosureTypeParam(searchParams.get('closureType')));
+    setRejectedClosureParam(
+      parseClosureTypeParam(searchParams.get('rejectionReason') || searchParams.get('closureType'))
+    );
+    setPipelineStageParam(parsePipelineStageParam(searchParams.get('pipelineStage')));
+    setPipelinePeriodParam(parsePipelinePeriodParam(searchParams.get('period')));
     const originParam = searchParams.get('origin')?.toLowerCase();
     if (originParam === 'automation') setUnassignedSubTab('AUTOMATION');
     else if (originParam === 'manual') setUnassignedSubTab('MANUAL');
@@ -541,11 +586,19 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
       }
       setRejectedError(null);
       try {
-        const res = await enquiryService.getEnquiries({
-          status: 'CLOSED',
-          rejected: true,
-          limit: badgeOnly ? 1 : 100
-        });
+        const res = await enquiryService.getEnquiries(
+          isRejectedPipelineDrilldown
+            ? {
+                pipelineStage: pipelineStageParam,
+                period: pipelinePeriodParam,
+                limit: badgeOnly ? 1 : 100,
+              }
+            : {
+                status: 'CLOSED',
+                rejected: true,
+                limit: badgeOnly ? 1 : 100,
+              }
+        );
 
         if (res.success && res.data) {
           if (!badgeOnly) {
@@ -570,7 +623,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     })();
     rejectedInFlightRef.current = run;
     return run;
-  }, []);
+  }, [isRejectedPipelineDrilldown, pipelineStageParam, pipelinePeriodParam]);
 
   // Fetch authoritative role-scoped hierarchy directory (never derived from paginated leads;
   // includes active employees with zero leads and full direct + nested reporting relationships).
@@ -625,7 +678,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
   // Defensive client-side guard ensuring Assigned Leads strictly contain assigned hierarchy members (excluding TL/Manager self)
   const matchesAssignedLeadScope = useCallback(
     (enquiry: IEnquiry): boolean => {
-      if (isAllLeadsScope) return true;
+      if (isAllLeadsScope || isPipelineDrilldown) return true;
       const assigneeId = extractEnquiryAssigneeId(enquiry).toLowerCase();
       if (!assigneeId) return false;
       if (!isManagerRole) return true;
@@ -636,7 +689,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
         .toLowerCase();
       return Boolean(currentId) && assigneeId !== currentId;
     },
-    [currentUser, isManagerRole, isAllLeadsScope]
+    [currentUser, isManagerRole, isAllLeadsScope, isPipelineDrilldown]
   );
 
   // Shared query params for Team Leader's Leads / Manager's Leads listing & export
@@ -1011,7 +1064,8 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     setAssignedError(null);
     const isDealDoneStage = stageFilter === 'DEAL_DONE';
     const useUnrestrictedAllScope =
-      isAllLeadsScope && stageFilter === 'ALL' && outcomeQueryFilter === 'ALL';
+      isPipelineDrilldown ||
+      (isAllLeadsScope && stageFilter === 'ALL' && outcomeQueryFilter === 'ALL');
     const hasFilters =
       useUnrestrictedAllScope ||
       stageFilter !== 'ALL' ||
@@ -1028,12 +1082,18 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
         enquiryService.getEnquiries({
           assignedOnly: !useUnrestrictedAllScope,
           unassigned: false,
-          ...(useUnrestrictedAllScope
+          ...(isPipelineDrilldown
+            ? {
+                pipelineStage: pipelineStageParam,
+                period: pipelinePeriodParam,
+                excludeCompletedDeals: false,
+              }
+            : useUnrestrictedAllScope
             ? { excludeCompletedDeals: false }
             : isDealDoneStage
             ? { completedDeals: true, excludeCompletedDeals: false }
             : { status: 'ACTIVE', excludeCompletedDeals: true }),
-          currentStage: stageFilter !== 'ALL' ? stageFilter : undefined,
+          currentStage: !isPipelineDrilldown && stageFilter !== 'ALL' ? stageFilter : undefined,
           project: projectFilter !== 'ALL' ? projectFilter : undefined,
           lastFollowUpOutcome:
             outcomeQueryFilter !== 'ALL' ? outcomeQueryFilter : undefined,
@@ -1160,6 +1220,9 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     startDateFilter,
     endDateFilter,
     isAllLeadsScope,
+    isPipelineDrilldown,
+    pipelineStageParam,
+    pipelinePeriodParam,
     matchesAssignedLeadScope,
     mergeProjectOptions,
   ]);
@@ -1403,7 +1466,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
 
   useEffect(() => {
     if (activeTab === 'REJECTED') {
-      if (!hasLoadedFullRejectedRef.current) {
+      if (isRejectedPipelineDrilldown || !hasLoadedFullRejectedRef.current) {
         fetchRejectedLeads(false);
       }
     } else if (activeTab === 'MANAGER_LEADS' && isManagerRole) {
@@ -1419,6 +1482,8 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     }
   }, [
     activeTab,
+    isRejectedPipelineDrilldown,
+    pipelineStageParam,
     unassignedSubTab,
     canAccessUnassigned,
     isManagerRole,
@@ -1512,6 +1577,7 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     Boolean(startDateFilter) ||
     Boolean(endDateFilter) ||
     stageFilter !== 'ALL' ||
+    pipelineStageParam !== 'ALL' ||
     projectFilter !== 'ALL' ||
     outcomeQueryFilter !== 'ALL';
 
@@ -1541,6 +1607,8 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
     setStartDateFilter('');
     setEndDateFilter('');
     setStageFilter('ALL');
+    setPipelineStageParam('ALL');
+    setPipelinePeriodParam(undefined);
     setProjectFilter('ALL');
     setOutcomeQueryFilter('ALL');
     setAssignedPage(1);
@@ -1550,6 +1618,8 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
       setSearchParams((prev) => {
         const nextParams = new URLSearchParams(prev);
         nextParams.delete('stage');
+        nextParams.delete('pipelineStage');
+        nextParams.delete('period');
         nextParams.delete('project');
         nextParams.delete('outcome');
         return nextParams;
@@ -2806,9 +2876,42 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
             </div>
           )}
 
+          {isPipelineDrilldown && (
+            <div
+              data-testid="pipeline-drilldown-banner"
+              className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-bold">Pipeline Stage Filter:</span>
+                <span className="px-2 py-0.5 rounded-md bg-white border border-blue-200 font-semibold text-brand-primary">
+                  {PIPELINE_STAGE_LABELS[pipelineStageParam] || pipelineStageParam}
+                </span>
+                {pipelinePeriodParam && (
+                  <span className="px-2 py-0.5 rounded-md bg-white border border-blue-200 font-medium capitalize">
+                    Period: {pipelinePeriodParam}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={handleResetAssignedFilters}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-blue-300 font-semibold text-blue-800 hover:bg-blue-100 cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+                Clear Pipeline Filter
+              </button>
+            </div>
+          )}
+
           <NewLeadTable
             key={`assigned-leads-table-${assignedTableResetNonce}`}
-            title={canAccessUnassigned ? 'Assigned Leads' : 'New Lead'}
+            title={
+              isPipelineDrilldown
+                ? `Pipeline — ${PIPELINE_STAGE_LABELS[pipelineStageParam] || pipelineStageParam}`
+                : canAccessUnassigned
+                ? 'Assigned Leads'
+                : 'New Lead'
+            }
             leads={useServerStageLeads ? assignedLeads : newLeads}
             isLoading={useServerStageLeads ? isLoadingAssigned : isLoadingLeads}
             error={useServerStageLeads ? assignedError : leadsError}
@@ -3143,7 +3246,13 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
           isLoading={isLoadingRejected}
           error={rejectedError}
           totalCount={rejectedTotalCount}
-          initialOutcomeFilter={rejectedClosureParam}
+          initialOutcomeFilter={
+            pipelineStageParam === 'DEAL_LOST'
+              ? 'DEAL_LOST'
+              : pipelineStageParam === 'NOT_INTERESTED'
+                ? 'NOT_INTERESTED'
+                : rejectedClosureParam
+          }
           onRetry={fetchRejectedLeads}
           onViewDetails={handleViewRejectedDetails}
         />

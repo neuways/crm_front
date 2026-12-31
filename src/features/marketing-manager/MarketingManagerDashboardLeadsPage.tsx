@@ -13,12 +13,63 @@ import {
   MmDatePreset,
 } from '../../services/marketing-manager.service.js';
 
-const getStageBadgeClasses = (stage: string): string => {
+const REJECTED_STAGE_CODES = new Set([
+  'REJECTED',
+  'JUNK',
+  'NOT_INTERESTED',
+  'DEAL_LOST',
+  'BOOKED_OTHER',
+  'BOOKED_BY_SOMEONE',
+  'BOOKED_OUTER_SIDE',
+  'BOOKED_OUTSIDE',
+]);
+
+const QUAL_STAGE_LABEL_BY_PCT: Record<number, string> = {
+  0: 'New Lead',
+  10: 'Connected & Discussed',
+  20: 'Details Shared',
+  30: 'Meeting Planned',
+  40: 'Meeting Done',
+  50: 'Site Visit Planned',
+  60: 'Site Visit Done',
+  80: 'Negotiation',
+  100: 'Deal Done',
+};
+
+const getQualCategoryBadgeClasses = (cat?: string): string => {
+  if (cat === 'HOT') return 'bg-orange-50 text-orange-800 border border-orange-200';
+  if (cat === 'WARM') return 'bg-amber-50 text-amber-800 border border-amber-200';
+  if (cat === 'COLD') return 'bg-sky-50 text-sky-800 border border-sky-200';
+  if (cat === 'COMPLETED') return 'bg-emerald-50 text-emerald-800 border border-emerald-200';
+  return 'bg-blue-50 text-brand-primary border border-blue-200';
+};
+
+const getStageBadgeClasses = (stage: string, qualCategory?: string): string => {
   const key = String(stage || '').trim().toUpperCase().replace(/\s+/g, '_');
-  if (key === 'REJECTED' || key === 'NOT_INTERESTED') {
+  if (REJECTED_STAGE_CODES.has(key)) {
     return 'bg-red-50 text-red-700 border border-red-200';
   }
+  if (qualCategory) {
+    return getQualCategoryBadgeClasses(qualCategory);
+  }
   return 'bg-blue-50 text-brand-primary border border-blue-200';
+};
+
+const formatQualificationStageBadge = (row: {
+  currentStage?: string;
+  currentStageLabel?: string;
+  qualPct?: number;
+}): string => {
+  const rawLabel = String(row.currentStageLabel || '').replace(/^\d+\.\s*/, '').trim();
+  const normalized = rawLabel.toLowerCase().replace(/[\s_-]+/g, ' ');
+  const isGeneric = !normalized || normalized === 'follow up' || normalized === 'followup';
+  const pct = typeof row.qualPct === 'number' ? row.qualPct : undefined;
+  const stageText = !isGeneric
+    ? rawLabel
+    : pct !== undefined && QUAL_STAGE_LABEL_BY_PCT[pct]
+      ? QUAL_STAGE_LABEL_BY_PCT[pct]
+      : rawLabel || '—';
+  return pct !== undefined ? `${pct}% · ${stageText}` : stageText;
 };
 
 const formatIst = (iso: string | null) => {
@@ -199,13 +250,16 @@ export const MarketingManagerDashboardLeadsPage: React.FC = () => {
                       </td>
                       <td className="px-3 py-2.5 text-content-secondary">{formatRole(r.employeeRole)}</td>
                       <td className="px-3 py-2.5 font-semibold text-content-primary">{r.interactionOutcomeLabel}</td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">
+                      <td className="px-3 py-2.5">
                         <span
-                          className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold ${getStageBadgeClasses(
-                            r.currentStage || r.currentStageLabel
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold leading-tight whitespace-normal sm:whitespace-nowrap ${getStageBadgeClasses(
+                            r.currentStage || r.currentStageLabel,
+                            metric === 'QUALIFICATION' ? r.qualCategory : undefined
                           )}`}
                         >
-                          {r.currentStageLabel}
+                          {metric === 'QUALIFICATION'
+                            ? formatQualificationStageBadge(r)
+                            : r.currentStageLabel}
                         </span>
                       </td>
                       <td className="px-3 py-2.5">{r.leadStatus}</td>
