@@ -94,6 +94,7 @@ export const TeamPerformancePage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const basePath = resolveRoleBasePath(user?.role);
+  const isAdminManualRefreshOnly = user?.role === 'ADMIN';
   const supervisorRole: 'MANAGER' | 'TEAM_LEADER' | null =
     user?.role === 'MANAGER' || user?.role === 'TEAM_LEADER' ? user.role : null;
   const isTeamLeader = supervisorRole === 'TEAM_LEADER';
@@ -112,11 +113,16 @@ export const TeamPerformancePage: React.FC = () => {
   const [searchInput, setSearchInput] = useState(search);
   const [data, setData] = useState<TeamPerformanceListResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [isAssignAgentModalOpen, setIsAssignAgentModalOpen] = useState(false);
   const [targetAgentForRemoval, setTargetAgentForRemoval] = useState<TeamMemberPerformance | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const reqIdRef = useRef(0);
+  const dataRef = useRef<TeamPerformanceListResponse | null>(null);
+  const manualRefreshInFlightRef = useRef(false);
+  const tableScrollRef = useRef<HTMLDivElement | null>(null);
 
   const teamMemberOptions = useMemo(
     () => (data?.employees || []).map(toTeamMemberPerformance),
@@ -153,10 +159,36 @@ export const TeamPerformancePage: React.FC = () => {
     [searchParams, setSearchParams]
   );
 
-  const fetchList = useCallback(async () => {
+  const fetchList = useCallback(async (options?: { manual?: boolean; background?: boolean }) => {
+    const isManual = Boolean(options?.manual);
+    if (isManual && manualRefreshInFlightRef.current) {
+      return;
+    }
+
+    const hasExistingData = dataRef.current !== null;
+    const savedScroll =
+      hasExistingData && isManual
+        ? {
+            left: tableScrollRef.current?.scrollLeft ?? 0,
+            top: tableScrollRef.current?.scrollTop ?? 0,
+            winX: typeof window !== 'undefined' ? window.scrollX : 0,
+            winY: typeof window !== 'undefined' ? window.scrollY : 0,
+          }
+        : null;
+
+    if (isManual) {
+      manualRefreshInFlightRef.current = true;
+    }
+
     const reqId = ++reqIdRef.current;
-    setIsLoading(true);
-    setError(null);
+    if (hasExistingData) {
+      setIsRefreshing(true);
+      setRefreshError(null);
+    } else {
+      setIsLoading(true);
+      setError(null);
+    }
+
     try {
       const res = await teamPerformanceService.listEmployees({
         period,
@@ -172,17 +204,44 @@ export const TeamPerformancePage: React.FC = () => {
       });
       if (reqId !== reqIdRef.current) return;
       if (res.success && res.data) {
+        dataRef.current = res.data;
         setData(res.data);
+        setError(null);
+        setRefreshError(null);
+        if (savedScroll && typeof window !== 'undefined') {
+          window.requestAnimationFrame(() => {
+            if (tableScrollRef.current) {
+              tableScrollRef.current.scrollLeft = savedScroll.left;
+              tableScrollRef.current.scrollTop = savedScroll.top;
+            }
+            window.scrollTo(savedScroll.winX, savedScroll.winY);
+          });
+        }
       } else {
-        setError(res.message || 'Failed to load team performance metrics.');
+        const msg = res.message || 'Failed to load team performance metrics.';
+        if (hasExistingData) {
+          setRefreshError(msg);
+        } else {
+          setError(msg);
+        }
       }
     } catch (err) {
       if (reqId !== reqIdRef.current) return;
-      setError(
-        err instanceof Error ? err.message : 'Unexpected error loading team performance.'
-      );
+      const msg =
+        err instanceof Error ? err.message : 'Unexpected error loading team performance.';
+      if (hasExistingData) {
+        setRefreshError(msg);
+      } else {
+        setError(msg);
+      }
     } finally {
-      if (reqId === reqIdRef.current) setIsLoading(false);
+      if (isManual) {
+        manualRefreshInFlightRef.current = false;
+      }
+      if (reqId === reqIdRef.current) {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
     }
   }, [period, startDate, endDate, roleFilter, employeeFilter, search, sortBy, sortOrder, page, limit]);
 
@@ -190,11 +249,15 @@ export const TeamPerformancePage: React.FC = () => {
     void fetchList();
   }, [fetchList]);
 
+  // Admin Team Performance is strictly MANUAL REFRESH ONLY:
+  // No 30s polling, focus, visibilitychange, reconnect, or follow-up sync auto-refetches.
+  // Manager & Team Leader keep existing live sync behavior untouched.
   useEffect(() => {
+    if (isAdminManualRefreshOnly) return;
     return subscribeToFollowUpSyncEvents(() => {
-      void fetchList();
+      void fetchList({ background: true });
     });
-  }, [fetchList]);
+  }, [fetchList, isAdminManualRefreshOnly]);
 
   const handleSort = (column: keyof TeamPerformanceEmployeeRow) => {
     const nextOrder: 'asc' | 'desc' =
@@ -311,8 +374,10 @@ export const TeamPerformancePage: React.FC = () => {
           <Button
             size="sm"
             variant="outline"
-            onClick={() => void fetchList()}
-            icon={<RefreshCw className="w-3.5 h-3.5" />}
+            data-testid="tp-refresh-btn"
+            disabled={isRefreshing || (isLoading && !data)}
+            onClick={() => void fetchList({ manual: true })}
+            icon={<RefreshCw className={`w-3.5 h-3.5 ${isRefreshing || isLoading ? 'animate-spin' : ''}`} />}
             className="min-h-[38px] justify-center"
           >
             Refresh
@@ -457,11 +522,42 @@ export const TeamPerformancePage: React.FC = () => {
         </div>
       )}
 
+      {refreshError && data && (
+        <div
+          data-testid="tp-refresh-error-banner"
+          role="alert"
+          className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2 font-medium min-w-0">
+            <AlertTriangle className="w-4 h-4 text-red-700 shrink-0" />
+            <span>Refresh failed (showing last loaded data): {refreshError}</span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={isRefreshing}
+              onClick={() => void fetchList({ manual: true })}
+              className="min-h-[32px]"
+            >
+              Retry
+            </Button>
+            <button
+              type="button"
+              onClick={() => setRefreshError(null)}
+              className="text-xs font-semibold text-red-800 hover:underline cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Content (appears immediately below filters — 8 summary cards & formula line removed) */}
       <Card className="overflow-hidden">
-        {isLoading ? (
+        {isLoading && !data ? (
           <LoadingState message="Computing hierarchy performance metrics..." rows={6} />
-        ) : error ? (
+        ) : error && !data ? (
           <div className="p-4">
             <ErrorState message={error} onRetry={() => void fetchList()} />
           </div>
@@ -473,7 +569,10 @@ export const TeamPerformancePage: React.FC = () => {
         ) : (
           <>
             {/* Desktop 22-Column Grouped Table with Sticky Headers & Sticky Employee Name */}
-            <div className="hidden lg:block overflow-x-auto max-h-[72vh] overflow-y-auto custom-scrollbar">
+            <div
+              ref={tableScrollRef}
+              className="hidden lg:block overflow-x-auto max-h-[72vh] overflow-y-auto custom-scrollbar"
+            >
               <table
                 data-testid="team-performance-table"
                 className="w-full text-left border-collapse text-xs min-w-[2180px]"

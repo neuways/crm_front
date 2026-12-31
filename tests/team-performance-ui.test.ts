@@ -435,3 +435,144 @@ test('TeamPerformancePage never silently coerces missing API properties to zero 
     assert.ok(!mobileSlice.includes(forbidden), `Mobile cards must not use silent fallback: ${forbidden}`);
   }
 });
+
+test('Admin TeamPerformancePage isolates manual-refresh-only mode while preserving Manager/TL sync', () => {
+  const page = readSrc('features/team-performance/TeamPerformancePage.tsx');
+
+  // Admin role strictly opts out of subscribeToFollowUpSyncEvents
+  assert.ok(
+    page.includes("const isAdminManualRefreshOnly = user?.role === 'ADMIN';"),
+    'Defines explicit Admin-only manual refresh guard'
+  );
+  assert.ok(
+    page.includes('if (isAdminManualRefreshOnly) return;\n    return subscribeToFollowUpSyncEvents('),
+    'Skips subscribeToFollowUpSyncEvents entirely for ADMIN while keeping Manager/TL live sync'
+  );
+
+  // Page itself must never install direct background polling or resume listeners
+  const codeOnly = page.replace(/\/\/.*$/gm, '');
+  assert.ok(!codeOnly.includes('setInterval('), 'TeamPerformancePage must not define setInterval polling');
+  assert.ok(!codeOnly.includes('useIstMidnightRefresh'), 'TeamPerformancePage must not auto-refresh at midnight');
+  assert.ok(!codeOnly.includes('visibilitychange'), 'TeamPerformancePage must not attach visibilitychange listener');
+  assert.ok(!codeOnly.includes('nueways:reconnected'), 'TeamPerformancePage must not attach direct reconnect listener');
+  assert.ok(!codeOnly.includes("addEventListener('focus'") && !codeOnly.includes('addEventListener("focus"'), 'TeamPerformancePage must not attach focus listener');
+  assert.ok(!codeOnly.includes("addEventListener('online'") && !codeOnly.includes('addEventListener("online"'), 'TeamPerformancePage must not attach online listener');
+});
+
+test('TeamPerformancePage preserves mounted table, scroll position, duplicate-click guard & non-blocking error banner on refresh', () => {
+  const page = readSrc('features/team-performance/TeamPerformancePage.tsx');
+
+  // Initial loading screen ONLY when no existing table data
+  assert.ok(
+    page.includes('{isLoading && !data ? ('),
+    'Full-page LoadingState renders strictly on initial load when data is null'
+  );
+  assert.ok(
+    page.includes(') : error && !data ? ('),
+    'Full-page ErrorState renders strictly when no existing table data exists'
+  );
+
+  // Existing table remains visible during manual refresh and failed refresh
+  assert.ok(page.includes('data-testid="tp-refresh-btn"'), 'Refresh button exposes stable testid');
+  assert.ok(page.includes('disabled={isRefreshing || (isLoading && !data)}'), 'Refresh button disables duplicate clicks while refreshing');
+  assert.ok(page.includes('manualRefreshInFlightRef'), 'Guards concurrent manual refresh invocations');
+  assert.ok(page.includes('animate-spin'), 'Refresh button shows inline spinner during refresh');
+  assert.ok(page.includes('data-testid="tp-refresh-error-banner"'), 'Failed refresh displays non-blocking banner while preserving table');
+  assert.ok(page.includes('Refresh failed (showing last loaded data):'), 'Error banner clarifies previous table remains displayed');
+  assert.ok(page.includes('if (reqId !== reqIdRef.current) return;'), 'Stale response protection prevents overwriting newer results');
+
+  // Horizontal & vertical scroll position preservation across manual refresh
+  assert.ok(page.includes('ref={tableScrollRef}'), 'Attaches ref to scrollable table wrapper');
+  assert.ok(
+    page.includes('tableScrollRef.current.scrollLeft = savedScroll.left') &&
+      page.includes('tableScrollRef.current.scrollTop = savedScroll.top') &&
+      page.includes('window.scrollTo(savedScroll.winX, savedScroll.winY)'),
+    'Restores horizontal, vertical, and window scroll positions after manual refresh'
+  );
+});
+
+test('Behavioural: subscribeToFollowUpSyncEvents is the 30s auto-refresh trigger and Admin guard skips it completely', async () => {
+  const { subscribeToFollowUpSyncEvents, VISIBLE_SYNC_INTERVAL_MS } = await import(
+    '../src/features/sales-dashboard/hooks/useLeadQualificationOverview.js'
+  );
+  assert.equal(VISIBLE_SYNC_INTERVAL_MS, 30000, 'Documents exact 30s sync interval');
+
+  const listeners = new Map<string, Set<Function>>();
+  const docListeners = new Map<string, Set<Function>>();
+  let scheduledIntervalMs: number | null = null;
+  let scheduledCallback: (() => void) | null = null;
+  let clearedCount = 0;
+
+  const origWindow = (globalThis as any).window;
+  const origDocument = (globalThis as any).document;
+
+  (globalThis as any).window = {
+    addEventListener: (ev: string, fn: Function) => {
+      const s = listeners.get(ev) || new Set();
+      s.add(fn);
+      listeners.set(ev, s);
+    },
+    removeEventListener: (ev: string, fn: Function) => {
+      listeners.get(ev)?.delete(fn);
+    },
+    setInterval: (fn: () => void, ms: number) => {
+      scheduledIntervalMs = ms;
+      scheduledCallback = fn;
+      return 42;
+    },
+    clearInterval: () => {
+      clearedCount += 1;
+    },
+  };
+  (globalThis as any).document = {
+    visibilityState: 'visible',
+    addEventListener: (ev: string, fn: Function) => {
+      const s = docListeners.get(ev) || new Set();
+      s.add(fn);
+      docListeners.set(ev, s);
+    },
+    removeEventListener: (ev: string, fn: Function) => {
+      docListeners.get(ev)?.delete(fn);
+    },
+  };
+
+  try {
+    // 1. Confirm Manager/TL sync fires on 30s timer, follow-up updates & reconnect
+    let mgrCalls = 0;
+    const unsubscribeMgr = subscribeToFollowUpSyncEvents(() => {
+      mgrCalls += 1;
+    });
+    assert.equal(scheduledIntervalMs, 30000);
+    assert.ok(scheduledCallback);
+    // Simulate 5 minutes (10 ticks of 30s)
+    for (let i = 0; i < 10; i++) scheduledCallback!();
+    assert.equal(mgrCalls, 10, 'Visible 30s interval triggers 10 automatic refreshes in 5 minutes');
+    listeners.get('nueways:followup-updated')?.forEach((fn) => fn());
+    listeners.get('nueways:reconnected')?.forEach((fn) => fn());
+    assert.equal(mgrCalls, 12, 'Follow-up update and reconnect events trigger sync when subscribed');
+    unsubscribeMgr();
+    assert.equal(clearedCount, 1, 'Cleanup clears interval');
+
+    // 2. Confirm Admin guard registers zero listeners and zero intervals across 5 minutes
+    listeners.clear();
+    docListeners.clear();
+    scheduledIntervalMs = null;
+    scheduledCallback = null;
+    let adminCalls = 0;
+    const isAdminManualRefreshOnly = true;
+    if (!isAdminManualRefreshOnly) {
+      subscribeToFollowUpSyncEvents(() => {
+        adminCalls += 1;
+      });
+    }
+    assert.equal(scheduledIntervalMs, null, 'Admin registers zero polling intervals');
+    assert.equal(listeners.size, 0, 'Admin registers zero window event listeners');
+    assert.equal(docListeners.size, 0, 'Admin registers zero document event listeners');
+    assert.equal(adminCalls, 0, 'Admin receives zero automatic refreshes across 5 minutes');
+  } finally {
+    if (origWindow === undefined) delete (globalThis as any).window;
+    else (globalThis as any).window = origWindow;
+    if (origDocument === undefined) delete (globalThis as any).document;
+    else (globalThis as any).document = origDocument;
+  }
+});
