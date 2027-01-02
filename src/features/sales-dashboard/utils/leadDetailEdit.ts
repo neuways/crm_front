@@ -6,6 +6,7 @@ export const detailLabels = {
   email: "Email Address",
   source: "Lead Source",
   projectName: "Interested Project",
+  unitType: "Unit Type",
   requirement: "Requirement / Spec",
   budget: "Indicated Budget",
   preferredContactTiming: "Preferred Contact Timing",
@@ -77,6 +78,7 @@ export function hasDetailChanges(
     | "email"
     | "source"
     | "projectName"
+    | "unitType"
     | "requirement"
     | "budgetMin"
     | "budgetMax"

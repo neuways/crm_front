@@ -51,6 +51,7 @@ export interface SalesFollowUpManagerProps {
   classificationMode?: 'default' | 'manager_activity' | 'activity';
   useLegacyFourStageView?: boolean;
   mobileStagePills?: boolean;
+  externalOpenBucketRequest?: { bucket: FollowUpBucket; seq: number } | null;
   onReassignClick?: (item: SalesFollowUpItem) => void;
   onRefresh: () => void;
 }
@@ -383,6 +384,7 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
   classificationMode = 'default',
   useLegacyFourStageView = false,
   mobileStagePills = false,
+  externalOpenBucketRequest = null,
   onReassignClick,
   onRefresh,
 }) => {
@@ -636,6 +638,21 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
     setModalItems([]);
     void loadFilteredLeadsForModal(bucket, undefined, undefined, outcomeStageKey, 'categories');
   };
+
+  useEffect(() => {
+    if (!externalOpenBucketRequest) return;
+    const { bucket } = externalOpenBucketRequest;
+    const expected = totalsByBucket[bucket] ?? 0;
+    if (isOutcomeCategoriesView) {
+      handleOpenOutcomeCategoryList(bucket, expected);
+    } else if (isLegacyAdminView) {
+      handleOpenStageList(bucket, expected);
+    } else {
+      handleOpenSevenStageList(bucket, expected);
+    }
+    // Intentionally trigger ONLY when a new KPI click request sequence arrives
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalOpenBucketRequest?.seq]);
 
   const handleCloseModal = () => {
     modalFetchSeqRef.current += 1;

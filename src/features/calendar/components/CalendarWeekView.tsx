@@ -102,7 +102,7 @@ export const CalendarWeekView: React.FC<CalendarWeekViewProps> = ({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onOpenDateDetails(dateKey, { status: 'NEW_LEAD', tab: 'leads' });
+                        onOpenDateDetails(dateKey, { status: 'NEW_LEAD', tab: 'time' });
                       }}
                       className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-[#F5F3FF] border border-[#DDD6FE] text-[#7C3AED] hover:bg-violet-100 text-xs font-semibold cursor-pointer"
                     >
@@ -115,7 +115,7 @@ export const CalendarWeekView: React.FC<CalendarWeekViewProps> = ({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onOpenDateDetails(dateKey, { status: 'PENDING', tab: 'leads' });
+                        onOpenDateDetails(dateKey, { status: 'PENDING', tab: 'time' });
                       }}
                       className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-[#DC2626] hover:bg-red-100 text-xs font-semibold cursor-pointer"
                     >
@@ -128,7 +128,7 @@ export const CalendarWeekView: React.FC<CalendarWeekViewProps> = ({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onOpenDateDetails(dateKey, { status: 'TODAY', tab: 'leads' });
+                        onOpenDateDetails(dateKey, { status: 'TODAY', tab: 'time' });
                       }}
                       className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] text-[#2563EB] hover:bg-blue-100 text-xs font-semibold cursor-pointer"
                     >
@@ -141,7 +141,7 @@ export const CalendarWeekView: React.FC<CalendarWeekViewProps> = ({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onOpenDateDetails(dateKey, { status: 'FUTURE', tab: 'leads' });
+                        onOpenDateDetails(dateKey, { status: 'FUTURE', tab: 'time' });
                       }}
                       className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] hover:bg-green-100 text-xs font-semibold cursor-pointer"
                     >
@@ -154,7 +154,7 @@ export const CalendarWeekView: React.FC<CalendarWeekViewProps> = ({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onOpenDateDetails(dateKey, { status: 'ALL_RECORDS', tab: 'completed' });
+                        onOpenDateDetails(dateKey, { status: 'ALL_RECORDS', tab: 'time' });
                       }}
                       className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-[#F1F5F9] border border-[#CBD5E1] text-[#475569] hover:bg-slate-200 text-xs font-semibold cursor-pointer"
                     >

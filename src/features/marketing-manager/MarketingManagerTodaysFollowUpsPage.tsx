@@ -219,12 +219,24 @@ export const MarketingManagerTodaysFollowUpsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Stage-wise Workload Breakdown (clickable filters; clicking total restores all) */}
-      <Card className="p-3.5">
+      {/* Current Stage Breakdown (7 active Current Stages + Deal Done won count outside active sum) */}
+      <Card className="p-3.5" data-testid="mm-todays-stage-breakdown">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-          <span className="text-xs font-bold text-content-primary uppercase tracking-wide">
-            Stage-wise Workload Breakdown
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-content-primary uppercase tracking-wide">
+              CURRENT STAGE BREAKDOWN
+            </span>
+            {selectedStage !== 'ALL' && (
+              <button
+                type="button"
+                data-testid="mm-todays-clear-stage"
+                onClick={() => updateParams({ stage: 'ALL', page: '1' })}
+                className="px-2 py-0.5 rounded-full text-[11px] font-semibold border border-edge bg-white text-content-secondary hover:bg-slate-50 cursor-pointer"
+              >
+                Clear Selection
+              </button>
+            )}
+          </div>
           <button
             type="button"
             data-testid="mm-todays-stage-total-btn"
@@ -235,35 +247,59 @@ export const MarketingManagerTodaysFollowUpsPage: React.FC = () => {
                 : 'bg-blue-50 text-brand-primary border-blue-200 hover:bg-blue-100'
             }`}
           >
-            All Stages ({employeeTotal.toLocaleString('en-IN')})
+            All Stages ({(data?.activeStageTotal ?? employeeTotal).toLocaleString('en-IN')})
           </button>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2">
           {(data?.stages || []).map((st) => {
             const isActive = selectedStage === st.key;
+            const isWonOutside = Boolean(st.isOutsideActiveFollowUps || st.key === 'DEAL_DONE');
             return (
               <button
                 key={st.key}
                 type="button"
                 data-testid={`mm-todays-stage-${st.key}`}
+                title={
+                  isWonOutside
+                    ? 'Confirmed Deal Done leads (outside active follow-up stages sum)'
+                    : `Filter by ${st.label}`
+                }
                 onClick={() => updateParams({ stage: isActive ? 'ALL' : st.key, page: '1' })}
-                className={`flex flex-col justify-between p-2.5 rounded-lg border text-left transition-colors cursor-pointer min-h-[60px] ${
+                className={`flex flex-col justify-between p-2.5 rounded-lg border text-left transition-colors cursor-pointer min-h-[68px] ${
                   isActive
-                    ? 'bg-blue-50 border-brand-primary text-brand-primary'
-                    : 'bg-slate-50/50 border-edge-subtle hover:bg-blue-50/40'
+                    ? isWonOutside
+                      ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm'
+                      : 'bg-brand-primary border-brand-primary text-white shadow-sm'
+                    : isWonOutside
+                      ? 'bg-emerald-50/80 border-emerald-300 text-emerald-900 hover:bg-emerald-100/80'
+                      : 'bg-slate-50/60 border-edge-subtle text-content-primary hover:bg-blue-50/40'
                 }`}
               >
-                <span className="text-[11px] font-medium leading-tight line-clamp-2">
-                  {st.label}
-                </span>
-                <span className="mt-1 text-sm font-extrabold tabular-nums">
+                <div className="flex items-start justify-between gap-1">
+                  <span className="text-[11px] font-semibold leading-tight">
+                    {st.label}
+                  </span>
+                  {isWonOutside && (
+                    <span
+                      className={`shrink-0 px-1 py-0.5 rounded text-[9px] font-bold uppercase ${
+                        isActive ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'
+                      }`}
+                    >
+                      Won
+                    </span>
+                  )}
+                </div>
+                <span className="mt-1.5 text-base font-extrabold tabular-nums">
                   {st.count.toLocaleString('en-IN')}
                 </span>
               </button>
             );
           })}
         </div>
+        <p className="mt-2 text-[10px] text-content-muted">
+          All Stages reflects the 7 active Current Stages. Deal Done shows confirmed won leads separately.
+        </p>
       </Card>
 
       {/* Search & Hierarchy Filter Toolbar */}
@@ -371,7 +407,7 @@ export const MarketingManagerTodaysFollowUpsPage: React.FC = () => {
                     <th className="px-3 py-3">Email</th>
                     <th className="px-3 py-3">Lead Source</th>
                     <th className="px-3 py-3">Current Stage</th>
-                    <th className="px-3 py-3 min-w-[150px]">Previous Follow-up Outcome</th>
+                    <th className="px-3 py-3 min-w-[150px]">Latest Interaction</th>
                     <th className="px-3 py-3 whitespace-nowrap">Scheduled Date</th>
                     <th className="px-3 py-3 whitespace-nowrap">Scheduled Time</th>
                   </tr>
@@ -413,8 +449,14 @@ export const MarketingManagerTodaysFollowUpsPage: React.FC = () => {
                           {r.leadSource || 'Direct'}
                         </td>
                         <td className="px-3 py-2.5">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-brand-primary border border-blue-200">
-                            {r.stageLabel}
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                              r.currentStage === 'DEAL_DONE'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-blue-50 text-brand-primary border-blue-200'
+                            }`}
+                          >
+                            {r.currentStageLabel || r.stageLabel}
                           </span>
                         </td>
                         <td className="px-3 py-2.5 text-content-secondary">

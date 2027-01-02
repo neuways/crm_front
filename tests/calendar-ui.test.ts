@@ -10,6 +10,12 @@ import {
   getWeekRangeMondayToSunday,
   shiftMonth,
 } from '../src/features/calendar/calendarUtils.js';
+import {
+  computeFollowUpCountdownState,
+  formatCountdownDuration,
+  formatIstDigitalClockParts,
+  parseIstScheduledUtcMs,
+} from '../src/features/calendar/hooks/useCalendarClock.js';
 import { resolveHeaderBreadcrumb } from '../src/components/layout/AppHeader.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -133,7 +139,7 @@ test('Calendar Current Stage Overview: 10 stages, 5x2 grid, Current/Historical t
   assert.ok(ovSrc.includes('lg:grid-cols-5'), '5-column 2-row stage overview grid');
   assert.ok(ovSrc.includes('calendar-stage-mode-current'), 'Has Current Stage toggle');
   assert.ok(ovSrc.includes('calendar-stage-mode-historical'), 'Has Historical Stage toggle');
-  assert.ok(ovSrc.includes('Rejection Reasons'), 'Has Rejected sub-reason drill-down');
+  assert.ok(ovSrc.includes('calendar-stage-clear-btn'), 'Has Clear Selection filter badge');
 
   const gridSrc = fs.readFileSync(
     path.join(__dirname, '../src/features/calendar/components/CalendarMonthGrid.tsx'),
@@ -141,4 +147,191 @@ test('Calendar Current Stage Overview: 10 stages, 5x2 grid, Current/Historical t
   );
   assert.ok(gridSrc.includes('sortedStages.slice(0, 4)'), 'Caps visible stage rows to 4');
   assert.ok(gridSrc.includes('+{extraStageCount} more'), 'Shows clickable +N more link');
+  assert.ok(gridSrc.includes('Badge = unique leads'), 'Legend & tooltip clarify unique leads vs tasks');
+  assert.ok(gridSrc.includes('sticky top-0'), 'Weekday header stays sticky while scrolling');
+  assert.ok(!gridSrc.includes('P:{bucket'), 'Replaced cryptic P: abbreviation');
+  assert.ok(!gridSrc.includes('Done:{bucket'), 'Replaced cryptic Done: abbreviation');
+});
+
+test('Calendar UX Redesign: Drawer, single-pass bundle, completed Excel export, no 01-10 numbering, accessible buttons', () => {
+  const pageSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/calendar/FollowUpCalendarPage.tsx'),
+    'utf-8',
+  );
+  assert.ok(pageSrc.includes('calendar-date-drawer'), 'Includes desktop right-side date drawer');
+  assert.ok(pageSrc.includes('calendar-drawer-close'), 'Includes drawer close button');
+  assert.ok(pageSrc.includes("e.key === 'Escape'"), 'Drawer closes on Escape');
+  assert.ok(pageSrc.includes('calendarService.getBundle'), 'Uses single-pass /calendar/bundle');
+  assert.ok(!pageSrc.includes("statusFilter !== 'COMPLETED'"), 'No longer strips COMPLETED from Excel export');
+
+  const ovSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/calendar/components/CalendarCurrentStageOverview.tsx'),
+    'utf-8',
+  );
+  assert.ok(!ovSrc.includes("padStart(2, '0')"), 'Removed unnecessary 01-10 numbering');
+
+  const kpiSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/calendar/components/CalendarSummaryCards.tsx'),
+    'utf-8',
+  );
+  assert.ok(!kpiSrc.includes('ring-[#0F172A]'), 'Removed heavy black selected border');
+  assert.ok(kpiSrc.includes('aria-pressed={isActive}'), 'KPI cards expose accessible selected state');
+
+  const stageBdSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/calendar/components/CalendarStageBreakdownView.tsx'),
+    'utf-8',
+  );
+  assert.ok(!stageBdSrc.includes('role="button"'), 'Replaced nested role=button spans with native buttons');
+});
+
+test('Calendar IST Digital Clock & Live Follow-up Countdown Timer: Exact math, boundaries, and zero negative values', () => {
+  // 2027-01-02 14:41:35 IST = 2027-01-02T09:11:35.000Z
+  const nowMs = Date.parse('2027-01-02T09:11:35.000Z');
+  const parts = formatIstDigitalClockParts(nowMs);
+  assert.equal(parts.hh, '02');
+  assert.equal(parts.mm, '41');
+  assert.equal(parts.ss, '35');
+  assert.equal(parts.ampm, 'PM');
+  assert.equal(parts.dateKey, '2027-01-02');
+  assert.ok(parts.dateLine.includes('Saturday'));
+  assert.ok(parts.dateLine.includes('2027'));
+
+  // IST scheduled time parser
+  assert.equal(
+    parseIstScheduledUtcMs('2027-01-02', '02:45 PM', false),
+    Date.parse('2027-01-02T09:15:00.000Z'),
+  );
+  assert.equal(parseIstScheduledUtcMs('2027-01-02', 'Anytime', false), null);
+  assert.equal(parseIstScheduledUtcMs('2027-01-02', '02:45 PM', true), null);
+  assert.equal(parseIstScheduledUtcMs('2027-01-02', '—', false), null);
+
+  // OVERDUE: scheduled 12:09:20 PM IST vs 02:41:35 PM IST
+  const overdue = computeFollowUpCountdownState({
+    scheduledDate: '2027-01-02', scheduledTime: '12:09 PM', followUpStatus: 'PENDING', nowMs,
+  });
+  assert.equal(overdue.kind, 'OVERDUE');
+  assert.equal(overdue.label, 'Overdue by 02:32:35');
+
+  // DUE_SOON: <= 5 minutes remaining (02:45 PM = 03m 25s away)
+  const dueSoon = computeFollowUpCountdownState({
+    scheduledDate: '2027-01-02', scheduledTime: '02:45 PM', followUpStatus: 'TODAY', nowMs,
+  });
+  assert.equal(dueSoon.kind, 'DUE_SOON');
+  assert.equal(dueSoon.label, 'Due in 00:03:25');
+
+  // TODAY: > 5 minutes remaining on same IST day (04:07 PM)
+  const today = computeFollowUpCountdownState({
+    scheduledDate: '2027-01-02', scheduledTime: '04:07 PM', followUpStatus: 'TODAY', nowMs,
+  });
+  assert.equal(today.kind, 'TODAY');
+  assert.equal(today.label, 'Due in 01:25:25');
+
+  // FUTURE: multi-day countdown includes days (2027-01-04 06:56 PM)
+  const future = computeFollowUpCountdownState({
+    scheduledDate: '2027-01-04', scheduledTime: '06:56 PM', followUpStatus: 'FUTURE', nowMs,
+  });
+  assert.equal(future.kind, 'FUTURE');
+  assert.equal(future.label, 'Due in 02d 04:14:25');
+
+  // COMPLETED: stops countdown & preserves completion time
+  const completed = computeFollowUpCountdownState({
+    scheduledDate: '2027-01-02', scheduledTime: '10:00 AM', followUpStatus: 'COMPLETED',
+    actualActivityTime: '10:12 AM', nowMs,
+  });
+  assert.equal(completed.kind, 'COMPLETED');
+  assert.equal(completed.label, 'Completed · 10:12 AM');
+
+  // ANYTIME & CANCELLED/SUPERSEDED
+  assert.equal(
+    computeFollowUpCountdownState({ scheduledDate: '2027-01-02', scheduledTime: 'Anytime', isAnytime: true, followUpStatus: 'TODAY', nowMs }).kind,
+    'ANYTIME',
+  );
+  assert.equal(
+    computeFollowUpCountdownState({ scheduledDate: '2027-01-02', scheduledTime: '04:00 PM', followUpStatus: 'TODAY', taskStatus: 'CANCELLED', nowMs }).kind,
+    'NONE',
+  );
+  assert.equal(formatCountdownDuration(-999), '00:00:00', 'Never outputs negative durations');
+});
+
+test('Calendar Mobile UX Redesign: 2+3 KPI grid, shared clock store, 5-col Day tabs, aria-live off, no per-card interval', () => {
+  const kpiSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/calendar/components/CalendarSummaryCards.tsx'),
+    'utf-8',
+  );
+  assert.ok(kpiSrc.includes('grid-cols-6'), 'Mobile 2+3 grid (zero horizontal scrolling)');
+  assert.ok(kpiSrc.includes('col-span-3 lg:col-span-1'), 'First row 2 equal cards on mobile');
+  assert.ok(kpiSrc.includes('col-span-2 lg:col-span-1'), 'Second row 3 equal cards on mobile');
+  assert.ok(!kpiSrc.includes('overflow-x-auto'), 'Removed horizontal scroll on KPI cards');
+
+  const clockSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/calendar/components/CalendarDigitalClock.tsx'),
+    'utf-8',
+  );
+  assert.ok(clockSrc.includes('aria-live="off"'), 'Clock silent to screen readers');
+  assert.ok(clockSrc.includes('React.memo'), 'Clock isolated via React.memo');
+
+  const badgeSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/calendar/components/FollowUpCountdownBadge.tsx'),
+    'utf-8',
+  );
+  assert.ok(badgeSrc.includes('aria-live="off"'), 'Countdown silent to screen readers');
+  assert.ok(!badgeSrc.includes('setInterval'), 'Zero per-card setInterval timers');
+
+  const pageSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/calendar/FollowUpCalendarPage.tsx'),
+    'utf-8',
+  );
+  assert.ok(pageSrc.includes('CalendarDigitalClock'), 'Renders digital clock');
+  assert.ok(pageSrc.includes('grid-cols-5'), '5-column unclipped mobile Day-view tabs');
+  assert.ok(pageSrc.includes('order-6 lg:order-5'), 'Stage Overview placed below Month Grid on mobile');
+
+  const ovSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/calendar/components/CalendarCurrentStageOverview.tsx'),
+    'utf-8',
+  );
+  assert.ok(ovSrc.includes('window.innerWidth < 1024'), 'Stage Overview collapsed by default on mobile/tablet');
+});
+
+test('Calendar Toolbar Clock, Total Open Follow-ups KPI, 10-card Overview & Back Navigation', () => {
+  const kpiSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/calendar/components/CalendarSummaryCards.tsx'),
+    'utf-8',
+  );
+  assert.ok(kpiSrc.includes("label: 'Total Open Follow-ups'"), 'Renamed Total Outstanding to Total Open Follow-ups');
+  assert.ok(!kpiSrc.includes("label: 'Deal Lost'"), 'No Deal Lost top KPI card');
+  assert.ok(!kpiSrc.includes("label: 'Rejected'"), 'No Rejected top KPI card');
+
+  const clockSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/calendar/components/CalendarDigitalClock.tsx'),
+    'utf-8',
+  );
+  assert.ok(!clockSrc.includes('dateLine'), 'Removed redundant date line from compact toolbar clock');
+  assert.ok(clockSrc.includes('h-9'), 'Compact 36px toolbar clock height');
+
+  const pageSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/calendar/FollowUpCalendarPage.tsx'),
+    'utf-8',
+  );
+  assert.ok(pageSrc.includes('lg:grid-cols-[1fr_auto_1fr]'), 'Toolbar puts compact clock in center column');
+  assert.ok(!pageSrc.includes('<CalendarDigitalClock className="order-2" />'), 'Removed full-width clock bar');
+  assert.ok(pageSrc.includes('calendar-back-to-calendar-btn'), 'Top-level Back to Calendar button in drill-down');
+  assert.ok(pageSrc.includes('calendar-clear-selection-btn'), 'Clear Selection button in drill-down');
+  assert.ok(pageSrc.includes('calendar-drawer-back-btn'), 'Back button in Date Details Drawer');
+  assert.ok(pageSrc.includes("{ key: 'DEAL_LOST', label: 'Deal Lost' }"), 'Deal Lost in 10-card overview');
+  assert.ok(pageSrc.includes("{ key: 'NOT_INTERESTED', label: 'Not Interested' }"), 'Not Interested in 10-card overview');
+  assert.ok(pageSrc.includes("useState<CalendarDetailTab>('time')"), 'Defaults detail tab to Time-wise Schedule');
+  assert.ok(pageSrc.includes('Time-wise Schedule'), 'Explicitly labels Time-wise Schedule tab');
+
+  const ovSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/calendar/components/CalendarCurrentStageOverview.tsx'),
+    'utf-8',
+  );
+  assert.ok(ovSrc.includes('APPROVED_OVERVIEW_ORDER'), 'Defensively enforces exact 10 approved stage cards');
+  assert.ok(ovSrc.includes('hasLegacyApiResponse'), 'Detects stale backend stage response instead of showing fake zeros');
+
+  const schedSrc = fs.readFileSync(
+    path.join(__dirname, '../src/features/calendar/components/CalendarTimeScheduleView.tsx'),
+    'utf-8',
+  );
+  assert.ok(schedSrc.includes('calendar-unscheduled-group'), 'Renders separate Unscheduled group');
 });

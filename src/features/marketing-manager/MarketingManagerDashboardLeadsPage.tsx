@@ -231,8 +231,8 @@ export const MarketingManagerDashboardLeadsPage: React.FC = () => {
                   <th className="px-3 py-3">Masked Email Address</th>
                   <th className="px-3 py-3">Assigned Employee</th>
                   <th className="px-3 py-3">Employee Role</th>
-                  <th className="px-3 py-3">Interaction Outcome</th>
                   <th className="px-3 py-3">Current Stage</th>
+                  <th className="px-3 py-3">Latest Interaction</th>
                   <th className="px-3 py-3">Lead Status</th>
                   <th className="px-3 py-3">Assigned Date</th>
                   <th className="px-3 py-3">Follow-up Date &amp; Time</th>
@@ -262,7 +262,6 @@ export const MarketingManagerDashboardLeadsPage: React.FC = () => {
                         )}
                       </td>
                       <td className="px-3 py-2.5 text-content-secondary">{formatRole(r.employeeRole)}</td>
-                      <td className="px-3 py-2.5 font-semibold text-content-primary">{r.interactionOutcomeLabel}</td>
                       <td className="px-3 py-2.5">
                         <span
                           className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-bold leading-tight whitespace-normal sm:whitespace-nowrap ${getStageBadgeClasses(
@@ -275,6 +274,7 @@ export const MarketingManagerDashboardLeadsPage: React.FC = () => {
                             : r.currentStageLabel}
                         </span>
                       </td>
+                      <td className="px-3 py-2.5 font-semibold text-content-primary">{r.interactionOutcomeLabel}</td>
                       <td className="px-3 py-2.5">{r.leadStatus}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap">{formatIst(r.assignedDate)}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap">{r.followUpDateTime || '—'}</td>

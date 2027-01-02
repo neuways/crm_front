@@ -393,12 +393,21 @@ export interface MmTodaysFollowUpDetailRow {
   scheduledTime: string | null;
 }
 
+export interface MmWorkloadStageChip {
+  key: string;
+  label: string;
+  count: number;
+  isOutsideActiveFollowUps?: boolean;
+}
+
 export interface MmTodaysFollowUpsResponse {
   employee: { id: string; name: string; role: SalesHierarchyRole } | null;
   todayKey: string;
   timeZone: string;
   employeeTotal: number;
-  stages: Array<{ key: string; label: string; count: number }>;
+  activeStageTotal?: number;
+  dealDoneCount?: number;
+  stages: MmWorkloadStageChip[];
   total: number;
   page: number;
   limit: number;
@@ -480,7 +489,9 @@ export interface MmWorkloadDetailsResponse {
     today: number;
     future: number;
   };
-  stages: Array<{ key: string; label: string; count: number }>;
+  activeStageTotal?: number;
+  dealDoneCount?: number;
+  stages: MmWorkloadStageChip[];
   total: number;
   page: number;
   limit: number;
@@ -836,6 +847,7 @@ export const marketingManagerService = {
     mobile: string;
     email?: string;
     projectName?: string;
+    unitType?: string;
     preferredLocation?: string;
     requirement?: string;
     budgetMin?: number;

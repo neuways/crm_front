@@ -137,7 +137,7 @@ export const CalendarLeadDetailsView: React.FC<CalendarLeadDetailsViewProps> = (
                     </td>
                     <td className="py-3 px-3">
                       <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap ${
                           (STAGE_COLORS[lead.currentStageCode] || STAGE_COLORS.CONNECTED).badgeCls
                         }`}
                       >

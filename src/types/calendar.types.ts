@@ -24,6 +24,8 @@ export type CalendarStageCode =
   | 'SITE_VISIT_COMPLETED'
   | 'NEGOTIATION'
   | 'DEAL_DONE'
+  | 'DEAL_LOST'
+  | 'NOT_INTERESTED'
   | 'REJECTED';
 
 export interface CalendarPermissions {
@@ -49,8 +51,11 @@ export interface CalendarCounts {
 
 export interface CalendarSummaryTotals extends CalendarCounts {
   newLeads: number;
+  newLeadsInPeriod?: number;
+  newLeadsEarlier?: number;
   completed: number;
   totalUniqueLeads: number;
+  stageOverviewTotal?: number;
   totalActivities: number;
   unresolvedCount: number;
 }
@@ -230,6 +235,12 @@ export interface CalendarTimeGroup {
   leads: CalendarLeadRecord[];
 }
 
+export interface CalendarDateScheduleGroup {
+  dateKey: string;
+  totalCount: number;
+  groups: CalendarTimeGroup[];
+}
+
 export interface CalendarScheduleResponse {
   scope: CalendarScope;
   stageMode: CalendarStageMode;
@@ -237,6 +248,8 @@ export interface CalendarScheduleResponse {
   range: CalendarRangeMeta;
   totals: CalendarSummaryTotals;
   groups: CalendarTimeGroup[];
+  dateGroups?: CalendarDateScheduleGroup[];
+  unscheduledLeads?: CalendarLeadRecord[];
 }
 
 export interface CalendarEmployeeBreakdownNode {
@@ -294,6 +307,12 @@ export interface CalendarCompletedResponse {
   };
 }
 
+export interface CalendarBundleResponse<T = any> {
+  tab: CalendarDetailTab;
+  summary: CalendarSummaryResponse;
+  tabData: T;
+}
+
 export interface CalendarQueryParams {
   scope: CalendarScope;
   stageMode?: CalendarStageMode;
@@ -309,4 +328,5 @@ export interface CalendarQueryParams {
   search?: string;
   page?: number;
   limit?: number;
+  tab?: CalendarDetailTab;
 }

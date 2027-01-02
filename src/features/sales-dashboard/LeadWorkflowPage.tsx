@@ -27,6 +27,15 @@ import { Button } from "../../components/ui/Button.js";
 import { BackButton } from "../../components/ui/BackButton.js";
 import { BudgetAmountInput } from "../../components/ui/BudgetAmountInput.js";
 import {
+  CatalogueOption,
+  SearchableCatalogueSelect,
+} from "../../components/ui/SearchableCatalogueSelect.js";
+import {
+  DEFAULT_PROJECT_OPTIONS,
+  DEFAULT_UNIT_TYPE_OPTIONS,
+  propertyMappingService,
+} from "../../services/property-mapping.service.js";
+import {
   formatBudgetINR,
   validateBudgetRange,
 } from "../../utils/budgetFormatter.js";
@@ -158,6 +167,81 @@ export const LeadWorkflowPage: React.FC = () => {
   const [remarkDraft, setRemarkDraft] = useState<string>("");
   const [isSavingRemark, setIsSavingRemark] = useState<boolean>(false);
   const [remarkEditError, setRemarkEditError] = useState<string | null>(null);
+  const [projectOptions, setProjectOptions] = useState<CatalogueOption[]>(() =>
+    DEFAULT_PROJECT_OPTIONS.map((name, idx) => ({
+      id: `default-${idx + 1}`,
+      label: name,
+      isDefault: true,
+    })),
+  );
+  const [unitTypeOptions, setUnitTypeOptions] = useState<CatalogueOption[]>(() =>
+    DEFAULT_UNIT_TYPE_OPTIONS.map((label, idx) => ({
+      id: `default-unit-${idx + 1}`,
+      label,
+      isDefault: true,
+    })),
+  );
+
+  const loadCatalogueOptions = useCallback(async () => {
+    try {
+      const [projRes, unitRes] = await Promise.all([
+        propertyMappingService.listProjectOptions(),
+        propertyMappingService.listUnitTypeOptions(),
+      ]);
+      if (projRes.success && Array.isArray(projRes.data?.options)) {
+        setProjectOptions(
+          projRes.data.options.map((p) => ({
+            id: p.id,
+            label: p.propertyName,
+            isDefault: p.isDefault,
+          })),
+        );
+      }
+      if (unitRes.success && Array.isArray(unitRes.data?.options)) {
+        setUnitTypeOptions(
+          unitRes.data.options.map((u) => ({
+            id: u.id,
+            label: u.label,
+            isDefault: u.isDefault,
+          })),
+        );
+      }
+    } catch {
+      // Keep default options visible silently if catalogue fetch fails
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCatalogueOptions();
+  }, [loadCatalogueOptions]);
+
+  const handleCreateCustomProjectOption = useCallback(async (rawName: string) => {
+    const res = await propertyMappingService.createProjectOption(rawName);
+    if (!res.success || !res.data?.option) {
+      return { success: false, message: res.message || "Failed to save custom project." };
+    }
+    const saved = res.data.option;
+    setProjectOptions((prev) => {
+      const norm = saved.propertyName.trim().replace(/\s+/g, " ").toLowerCase();
+      if (prev.some((o) => o.label.trim().replace(/\s+/g, " ").toLowerCase() === norm)) return prev;
+      return [...prev, { id: saved.id, label: saved.propertyName, isDefault: saved.isDefault }];
+    });
+    return { success: true, value: saved.propertyName, message: res.message };
+  }, []);
+
+  const handleCreateCustomUnitOption = useCallback(async (rawLabel: string) => {
+    const res = await propertyMappingService.createUnitTypeOption(rawLabel);
+    if (!res.success || !res.data?.option) {
+      return { success: false, message: res.message || "Failed to save custom unit type." };
+    }
+    const saved = res.data.option;
+    setUnitTypeOptions((prev) => {
+      const norm = saved.label.trim().replace(/\s+/g, " ").toLowerCase();
+      if (prev.some((o) => o.label.trim().replace(/\s+/g, " ").toLowerCase() === norm)) return prev;
+      return [...prev, { id: saved.id, label: saved.label, isDefault: saved.isDefault }];
+    });
+    return { success: true, value: saved.label, message: res.message };
+  }, []);
 
   const showWarningPopup = useCallback(
     (message: string, elementId?: string) => {
@@ -876,6 +960,48 @@ export const LeadWorkflowPage: React.FC = () => {
                     unitAriaLabel="Budget Max unit"
                   />
                 </div>
+              ) : field === "projectName" ? (
+                <SearchableCatalogueSelect
+                  id="workflow-edit-project"
+                  dataTestId="workflow-project-select"
+                  label=""
+                  placeholder="Search or select project"
+                  searchPlaceholder="Search project..."
+                  value={detailDraft.value}
+                  onChange={(val) => {
+                    setDetailError("");
+                    setDetailDraft({ ...detailDraft, value: val });
+                  }}
+                  options={projectOptions}
+                  onRetryLoad={() => void loadCatalogueOptions()}
+                  onCreateCustom={handleCreateCustomProjectOption}
+                  addActionLabel="+ Add Custom Project"
+                  customInputLabel="Project Name"
+                  customInputPlaceholder="Enter project name"
+                  saveButtonLabel="Save Project"
+                  emptyText="No matching projects found"
+                />
+              ) : field === "unitType" ? (
+                <SearchableCatalogueSelect
+                  id="workflow-edit-unit-type"
+                  dataTestId="workflow-unit-type-select"
+                  label=""
+                  placeholder="Select unit type"
+                  searchPlaceholder="Search unit type..."
+                  value={detailDraft.value}
+                  onChange={(val) => {
+                    setDetailError("");
+                    setDetailDraft({ ...detailDraft, value: val });
+                  }}
+                  options={unitTypeOptions}
+                  onRetryLoad={() => void loadCatalogueOptions()}
+                  onCreateCustom={handleCreateCustomUnitOption}
+                  addActionLabel="+ Add Custom Unit Type"
+                  customInputLabel="Unit Type"
+                  customInputPlaceholder="e.g. Penthouse / Duplex"
+                  saveButtonLabel="Save Unit Type"
+                  emptyText="No matching unit types found"
+                />
               ) : field === "source" ? (
                 <select
                   autoFocus
@@ -1498,6 +1624,18 @@ export const LeadWorkflowPage: React.FC = () => {
               "projectName",
               <p className="font-semibold text-content-primary break-words">
                 {lead.projectName || (
+                  <span className="text-content-muted italic">
+                    Not provided
+                  </span>
+                )}
+              </p>,
+            )}
+
+            {/* 5B. Unit Type */}
+            {renderDetail(
+              "unitType",
+              <p className="font-semibold text-content-primary break-words">
+                {lead.unitType || (
                   <span className="text-content-muted italic">
                     Not provided
                   </span>

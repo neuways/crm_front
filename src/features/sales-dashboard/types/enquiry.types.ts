@@ -238,6 +238,7 @@ export interface IEnquiry {
   email?: string;
   normalizedEmail?: string;
   projectName?: string;
+  unitType?: string;
   preferredLocation?: string;
   requirement?: string;
   budgetMin?: number;
@@ -315,6 +316,7 @@ export interface CreateEnquiryInput {
   mobile: string;
   email?: string;
   projectName?: string;
+  unitType?: string;
   preferredLocation?: string;
   requirement?: string;
   budgetMin?: number;
@@ -333,6 +335,7 @@ export interface CreateEnquiryInput {
 
 export interface UpdateEnquiryInput {
   projectName?: string | null;
+  unitType?: string | null;
   requirement?: string | null;
   preferredLocation?: string | null;
   source?: LeadSource | null;

@@ -44,12 +44,13 @@ export const CalendarStageBreakdownView: React.FC<CalendarStageBreakdownViewProp
             key={st.stageCode}
             className="bg-white border border-[#E2E8F0] rounded-xl shadow-xs overflow-hidden"
           >
-            <button
-              type="button"
-              onClick={() => setExpandedCode(isExpanded ? null : st.stageCode)}
-              className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] transition-colors">
+              <button
+                type="button"
+                onClick={() => setExpandedCode(isExpanded ? null : st.stageCode)}
+                className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+                aria-expanded={isExpanded}
+              >
                 <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${style.dotCls}`} />
                 <span className="text-xs sm:text-sm font-bold text-[#0F172A] truncate">
                   {st.label}
@@ -57,34 +58,27 @@ export const CalendarStageBreakdownView: React.FC<CalendarStageBreakdownViewProp
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold tabular-nums ${style.badgeCls}`}>
                   {st.count}
                 </span>
-              </div>
+              </button>
               <div className="flex items-center gap-2 shrink-0">
                 {st.count > 0 && (
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDrillToLeads(st.stageCode);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.stopPropagation();
-                        onDrillToLeads(st.stageCode);
-                      }
-                    }}
-                    className="text-[11px] font-semibold text-[#2563EB] hover:underline px-2 py-0.5"
+                  <button
+                    type="button"
+                    onClick={() => onDrillToLeads(st.stageCode)}
+                    className="text-[11px] font-semibold text-[#2563EB] hover:underline px-2 py-0.5 cursor-pointer"
                   >
                     View Leads
-                  </span>
+                  </button>
                 )}
-                {isExpanded ? (
-                  <ChevronDown className="h-4 w-4 text-[#475569]" />
-                ) : (
-                  <ChevronRight className="h-4 w-4 text-[#475569]" />
-                )}
+                <button
+                  type="button"
+                  onClick={() => setExpandedCode(isExpanded ? null : st.stageCode)}
+                  aria-label={isExpanded ? `Collapse ${st.label}` : `Expand ${st.label}`}
+                  className="p-0.5 rounded hover:bg-slate-200/70 text-[#475569] cursor-pointer"
+                >
+                  {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                </button>
               </div>
-            </button>
+            </div>
 
             {isExpanded && (
               <div className="border-t border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 space-y-2.5">

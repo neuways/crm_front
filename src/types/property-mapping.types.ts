@@ -32,3 +32,15 @@ export interface PropertyMappingListResponse {
 export interface PropertyMappingSingleResponse {
   mapping: IPropertyMappingItem;
 }
+
+export interface ProjectOptionItem {
+  id: string;
+  propertyName: string;
+  isDefault: boolean;
+}
+
+export interface UnitTypeOptionItem {
+  id: string;
+  label: string;
+  isDefault: boolean;
+}

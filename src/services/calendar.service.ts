@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import {
+  CalendarBundleResponse,
   CalendarCompletedResponse,
   CalendarEmployeesResponse,
   CalendarLeadsResponse,
@@ -33,6 +34,7 @@ function buildQueryString(params: CalendarQueryParams): string {
   }
   if (params.page) sp.set('page', String(params.page));
   if (params.limit) sp.set('limit', String(params.limit));
+  if (params.tab) sp.set('tab', params.tab);
   return sp.toString();
 }
 
@@ -40,6 +42,11 @@ export const calendarService = {
   async getSummary(params: CalendarQueryParams, signal?: AbortSignal) {
     const qs = buildQueryString(params);
     return api.get<CalendarSummaryResponse>(`/calendar/summary?${qs}`, { signal });
+  },
+
+  async getBundle<T = any>(params: CalendarQueryParams, signal?: AbortSignal) {
+    const qs = buildQueryString(params);
+    return api.get<CalendarBundleResponse<T>>(`/calendar/bundle?${qs}`, { signal });
   },
 
   async getSchedule(params: CalendarQueryParams, signal?: AbortSignal) {

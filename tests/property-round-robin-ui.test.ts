@@ -48,7 +48,10 @@ test('New Enquiry Modal: Role-based lead assignment distribution', () => {
   assert.ok(content.includes("role === 'SALES'") || content.includes('role === "SALES"'), 'Handles SALES role automatic assignment');
   assert.ok(content.includes("role === 'MANAGER'") || content.includes('role === "MANAGER"'), 'Handles MANAGER assignment (self vs team)');
   assert.ok(content.includes("role === 'ADMIN'") || content.includes('role === "ADMIN"'), 'Handles ADMIN assignment (Round Robin vs manual)');
-  assert.ok(content.includes('property-suggestions'), 'Includes property autocomplete datalist');
+  assert.ok(
+    content.includes('enquiry-project-select') && content.includes('SearchableCatalogueSelect'),
+    'Includes searchable Interested Project dropdown with custom project creation'
+  );
   assert.ok(content.includes('Unassigned Queue'), 'Informs user if lead is saved in Unassigned Queue');
 });
 

@@ -28,12 +28,20 @@ import {
 import { Button } from "../../../components/ui/Button.js";
 import { BudgetAmountInput } from "../../../components/ui/BudgetAmountInput.js";
 import {
+  CatalogueOption,
+  SearchableCatalogueSelect,
+} from "../../../components/ui/SearchableCatalogueSelect.js";
+import {
   formatBudgetRangeINR,
   validateBudgetRange,
 } from "../../../utils/budgetFormatter.js";
 import { enquiryService } from "../../../services/enquiry.service.js";
 import { userService } from "../../../services/user.service.js";
-import { propertyMappingService } from "../../../services/property-mapping.service.js";
+import {
+  DEFAULT_PROJECT_OPTIONS,
+  DEFAULT_UNIT_TYPE_OPTIONS,
+  propertyMappingService,
+} from "../../../services/property-mapping.service.js";
 import { marketingManagerService } from "../../../services/marketing-manager.service.js";
 import { useAuth } from "../../../context/AuthContext.js";
 import {
@@ -61,7 +69,10 @@ import {
   showInactiveLeadSweetAlert,
   showPendingDuplicateExistsSweetAlert,
 } from "../../../utils/duplicateSweetAlert.js";
-import { IPropertyMappingItem } from "../../../types/property-mapping.types.js";
+import {
+  ProjectOptionItem,
+  UnitTypeOptionItem,
+} from "../../../types/property-mapping.types.js";
 import { EmployeeProfile } from "../../../types/user.types.js";
 import { NewLeadItem } from "../types/dashboard.types.js";
 import { maskPhoneNumber } from "../../../utils/phone.js";
@@ -103,6 +114,7 @@ interface FormState {
   mobile: string;
   email: string;
   projectName: string;
+  unitType: string;
   preferredLocation: string;
   requirement: string;
   budgetMin: string;
@@ -119,6 +131,7 @@ const initialFormState: FormState = {
   mobile: "",
   email: "",
   projectName: "",
+  unitType: "",
   preferredLocation: "",
   requirement: "",
   budgetMin: "",
@@ -139,6 +152,7 @@ const buildFormStateFromInitialData = (
     mobile: initialData.mobile || "",
     email: initialData.email || "",
     projectName: initialData.projectName || "",
+    unitType: (initialData as any).unitType || "",
     preferredLocation: initialData.preferredLocation || "",
     requirement: initialData.requirement || "",
     budgetMin:
@@ -202,9 +216,106 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
   const [managerTeamAgents, setManagerTeamAgents] = useState<
     { id: string; name: string; email: string; role?: string }[]
   >([]);
-  const [propertyMappings, setPropertyMappings] = useState<
-    IPropertyMappingItem[]
-  >([]);
+  const [projectOptions, setProjectOptions] = useState<CatalogueOption[]>(() =>
+    DEFAULT_PROJECT_OPTIONS.map((name, idx) => ({
+      id: `default-${idx + 1}`,
+      label: name,
+      isDefault: true,
+    })),
+  );
+  const [isLoadingProjects, setIsLoadingProjects] = useState<boolean>(false);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
+  const [unitTypeOptions, setUnitTypeOptions] = useState<CatalogueOption[]>(() =>
+    DEFAULT_UNIT_TYPE_OPTIONS.map((label, idx) => ({
+      id: `default-unit-${idx + 1}`,
+      label,
+      isDefault: true,
+    })),
+  );
+  const [isLoadingUnits, setIsLoadingUnits] = useState<boolean>(false);
+  const [unitsError, setUnitsError] = useState<string | null>(null);
+
+  const loadProjectOptions = useCallback(async () => {
+    setIsLoadingProjects(true);
+    setProjectsError(null);
+    try {
+      const res = await propertyMappingService.listProjectOptions();
+      if (res.success && Array.isArray(res.data?.options)) {
+        setProjectOptions(
+          res.data.options.map((p: ProjectOptionItem) => ({
+            id: p.id,
+            label: p.propertyName,
+            isDefault: p.isDefault,
+          })),
+        );
+      } else {
+        setProjectsError(res.message || "Unable to load project options.");
+      }
+    } catch (err: unknown) {
+      setProjectsError(
+        err instanceof Error ? err.message : "Unable to load project options.",
+      );
+    } finally {
+      setIsLoadingProjects(false);
+    }
+  }, []);
+
+  const loadUnitTypeOptions = useCallback(async () => {
+    setIsLoadingUnits(true);
+    setUnitsError(null);
+    try {
+      const res = await propertyMappingService.listUnitTypeOptions();
+      if (res.success && Array.isArray(res.data?.options)) {
+        setUnitTypeOptions(
+          res.data.options.map((u: UnitTypeOptionItem) => ({
+            id: u.id,
+            label: u.label,
+            isDefault: u.isDefault,
+          })),
+        );
+      } else {
+        setUnitsError(res.message || "Unable to load unit types.");
+      }
+    } catch (err: unknown) {
+      setUnitsError(
+        err instanceof Error ? err.message : "Unable to load unit types.",
+      );
+    } finally {
+      setIsLoadingUnits(false);
+    }
+  }, []);
+
+  const handleCreateCustomProject = useCallback(async (rawName: string) => {
+    const res = await propertyMappingService.createProjectOption(rawName);
+    if (!res.success || !res.data?.option) {
+      return { success: false, message: res.message || "Failed to save custom project." };
+    }
+    const saved = res.data.option;
+    setProjectOptions((prev) => {
+      const norm = saved.propertyName.trim().replace(/\s+/g, " ").toLowerCase();
+      if (prev.some((o) => o.label.trim().replace(/\s+/g, " ").toLowerCase() === norm)) {
+        return prev;
+      }
+      return [...prev, { id: saved.id, label: saved.propertyName, isDefault: saved.isDefault }];
+    });
+    return { success: true, value: saved.propertyName, message: res.message };
+  }, []);
+
+  const handleCreateCustomUnitType = useCallback(async (rawLabel: string) => {
+    const res = await propertyMappingService.createUnitTypeOption(rawLabel);
+    if (!res.success || !res.data?.option) {
+      return { success: false, message: res.message || "Failed to save custom unit type." };
+    }
+    const saved = res.data.option;
+    setUnitTypeOptions((prev) => {
+      const norm = saved.label.trim().replace(/\s+/g, " ").toLowerCase();
+      if (prev.some((o) => o.label.trim().replace(/\s+/g, " ").toLowerCase() === norm)) {
+        return prev;
+      }
+      return [...prev, { id: saved.id, label: saved.label, isDefault: saved.isDefault }];
+    });
+    return { success: true, value: saved.label, message: res.message };
+  }, []);
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -216,28 +327,14 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
     assigneeName?: string;
   } | null>(null);
 
-  // Fetch properties and role-relevant assignment pools on modal open
+  // Fetch sanitized project & unit options for ALL 5 roles + role-relevant assignment pools
   useEffect(() => {
     if (!isOpen) return;
 
-    if (role === "MARKETING_MANAGER") {
-      marketingManagerService
-        .getPropertyOptions()
-        .then((res) => {
-          if (res.success && Array.isArray(res.data?.properties)) {
-            setPropertyMappings(
-              res.data.properties.map((p) => ({
-                _id: p.id,
-                id: p.id,
-                propertyName: p.propertyName,
-                agentIds: [],
-                isActive: true,
-              })) as unknown as IPropertyMappingItem[],
-            );
-          }
-        })
-        .catch(() => {});
+    void loadProjectOptions();
+    void loadUnitTypeOptions();
 
+    if (role === "MARKETING_MANAGER") {
       marketingManagerService
         .getHierarchyOptions()
         .then((res) => {
@@ -262,15 +359,6 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
         .catch(() => {});
       return;
     }
-
-    propertyMappingService
-      .listMappings()
-      .then((res) => {
-        if (res.success && res.data?.mappings) {
-          setPropertyMappings(res.data.mappings);
-        }
-      })
-      .catch(() => {});
 
     if (role === "ADMIN") {
       userService
@@ -514,6 +602,9 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
       email: formData.email.trim() ? formData.email.trim() : undefined,
       projectName: formData.projectName.trim()
         ? formData.projectName.trim()
+        : undefined,
+      unitType: formData.unitType.trim()
+        ? formData.unitType.trim()
         : undefined,
       preferredLocation: formData.preferredLocation.trim()
         ? formData.preferredLocation.trim()
@@ -1096,6 +1187,9 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
         projectName: formData.projectName.trim()
           ? formData.projectName.trim()
           : undefined,
+        unitType: formData.unitType.trim()
+          ? formData.unitType.trim()
+          : undefined,
         preferredLocation: formData.preferredLocation.trim()
           ? formData.preferredLocation.trim()
           : undefined,
@@ -1125,6 +1219,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
           mobile: payload.mobile,
           email: payload.email,
           projectName: payload.projectName,
+          unitType: payload.unitType,
           preferredLocation: payload.preferredLocation,
           requirement: payload.requirement,
           budgetMin: payload.budgetMin,
@@ -1889,31 +1984,47 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                 </h3>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  {/* Project Name */}
-                  <div>
-                    <label
-                      htmlFor="enquiry-project"
-                      className="block text-xs font-semibold text-content-primary mb-1"
-                    >
-                      Project / Property Name
-                    </label>
-                    <input
-                      id="enquiry-project"
-                      type="text"
-                      list="property-suggestions"
-                      value={formData.projectName}
-                      onChange={(e) =>
-                        handleFieldChange("projectName", e.target.value)
-                      }
-                      placeholder="e.g. Greenfield Heights"
-                      className="w-full px-3 py-2 text-xs bg-surface-card border border-edge rounded-lg text-content-primary placeholder:text-content-muted focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
-                    />
-                    <datalist id="property-suggestions">
-                      {propertyMappings.map((m) => (
-                        <option key={m._id || m.id} value={m.propertyName} />
-                      ))}
-                    </datalist>
-                  </div>
+                  {/* Interested Project (Searchable + Persistent Custom Project) */}
+                  <SearchableCatalogueSelect
+                    id="enquiry-project"
+                    dataTestId="enquiry-project-select"
+                    label="Interested Project"
+                    placeholder="Search or select project"
+                    searchPlaceholder="Search project..."
+                    value={formData.projectName}
+                    onChange={(val) => handleFieldChange("projectName", val)}
+                    options={projectOptions}
+                    isLoading={isLoadingProjects}
+                    loadError={projectsError}
+                    onRetryLoad={() => void loadProjectOptions()}
+                    onCreateCustom={handleCreateCustomProject}
+                    addActionLabel="+ Add Custom Project"
+                    customInputLabel="Project Name"
+                    customInputPlaceholder="Enter project name"
+                    saveButtonLabel="Save Project"
+                    emptyText="No matching projects found"
+                  />
+
+                  {/* Unit Type (Searchable + Persistent Custom Unit Type) */}
+                  <SearchableCatalogueSelect
+                    id="enquiry-unit-type"
+                    dataTestId="enquiry-unit-type-select"
+                    label="Unit Type"
+                    placeholder="Select unit type"
+                    searchPlaceholder="Search unit type..."
+                    value={formData.unitType}
+                    onChange={(val) => handleFieldChange("unitType", val)}
+                    options={unitTypeOptions}
+                    isLoading={isLoadingUnits}
+                    loadError={unitsError}
+                    onRetryLoad={() => void loadUnitTypeOptions()}
+                    onCreateCustom={handleCreateCustomUnitType}
+                    addActionLabel="+ Add Custom Unit Type"
+                    customInputLabel="Unit Type"
+                    customInputPlaceholder="e.g. Penthouse / Duplex"
+                    saveButtonLabel="Save Unit Type"
+                    emptyText="No matching unit types found"
+                  />
 
                   {/* Preferred Location */}
                   <div>
@@ -1934,19 +2045,19 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                         onChange={(e) =>
                           handleFieldChange("preferredLocation", e.target.value)
                         }
-                        placeholder="e.g. Whitefield, Bangalore"
+                        placeholder="e.g. Noida Extension"
                         className="w-full pl-8 pr-3 py-2 text-xs bg-surface-card border border-edge rounded-lg text-content-primary placeholder:text-content-muted focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
                       />
                     </div>
                   </div>
 
-                  {/* Unit Requirement */}
-                  <div className="sm:col-span-2">
+                  {/* Additional Requirement / Spec (preserved separately from Unit Type) */}
+                  <div>
                     <label
                       htmlFor="enquiry-requirement"
                       className="block text-xs font-semibold text-content-primary mb-1"
                     >
-                      Unit / Requirement Type
+                      Requirement / Spec
                     </label>
                     <input
                       id="enquiry-requirement"
@@ -1955,7 +2066,7 @@ export const NewEnquiryModal: React.FC<NewEnquiryModalProps> = ({
                       onChange={(e) =>
                         handleFieldChange("requirement", e.target.value)
                       }
-                      placeholder="e.g. 3 BHK Luxury Apartment"
+                      placeholder="e.g. Higher floor, park facing"
                       className="w-full px-3 py-2 text-xs bg-surface-card border border-edge rounded-lg text-content-primary placeholder:text-content-muted focus:outline-none focus:border-brand-primary focus:ring-1 focus:ring-brand-primary"
                     />
                   </div>
