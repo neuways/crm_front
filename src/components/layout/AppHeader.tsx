@@ -23,6 +23,7 @@ const EXPLICIT_SUBPATH_BREADCRUMBS: Record<string, readonly string[]> = {
   "team-performance": ["Team Performance"],
   "my-performance": ["My Performance"],
   "daily-work-report": ["Daily Work Report"],
+  calendar: ["Calendar"],
   "assign-leads": ["Assign Leads"],
   "team-performance/stage": ["Team Performance", "Stage Details"],
   "unassigned-leads": ["Unassigned Leads"],

@@ -64,6 +64,7 @@ const parseCategory = (raw: string | null): MmWorkloadCategory => {
 const parsePeriod = (raw: string | null): MmDatePreset => {
   const lower = String(raw || '').trim().toLowerCase();
   if (
+    lower === 'all' ||
     lower === 'today' ||
     lower === 'yesterday' ||
     lower === 'week' ||
@@ -72,7 +73,7 @@ const parsePeriod = (raw: string | null): MmDatePreset => {
   ) {
     return lower;
   }
-  return 'month';
+  return 'all';
 };
 
 const formatRole = (role: string | null | undefined) =>
@@ -159,6 +160,7 @@ export const MarketingManagerWorkloadPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const reqRef = useRef(0);
+  const activeFgCountRef = useRef(0);
 
   useEffect(() => {
     setSearchInput(appliedSearch);
@@ -194,10 +196,14 @@ export const MarketingManagerWorkloadPage: React.FC = () => {
     [searchParams, setSearchParams],
   );
 
-  const loadWorkload = useCallback(async () => {
+  const loadWorkload = useCallback(async (opts?: { silent?: boolean }) => {
     const reqId = ++reqRef.current;
-    setIsLoading(true);
-    setError(null);
+    const isForeground = !opts?.silent;
+    if (isForeground) {
+      activeFgCountRef.current += 1;
+      setIsLoading(true);
+      setError(null);
+    }
     try {
       const res = await marketingManagerService.getDashboardWorkloadDetails({
         period,
@@ -215,17 +221,25 @@ export const MarketingManagerWorkloadPage: React.FC = () => {
       });
       if (reqId !== reqRef.current) return;
       if (!res.success || !res.data) {
-        setData(null);
-        setError(res.message || 'Failed to load workload details.');
+        if (!opts?.silent) {
+          setData(null);
+          setError(res.message || 'Failed to load workload details.');
+        }
         return;
       }
       setData(res.data);
+      setError(null);
     } catch (err: unknown) {
       if (reqId !== reqRef.current) return;
-      setData(null);
-      setError(err instanceof Error ? err.message : 'Unable to fetch workload details.');
+      if (!opts?.silent) {
+        setData(null);
+        setError(err instanceof Error ? err.message : 'Unable to fetch workload details.');
+      }
     } finally {
-      if (reqId === reqRef.current) setIsLoading(false);
+      if (isForeground) {
+        activeFgCountRef.current = Math.max(0, activeFgCountRef.current - 1);
+        if (activeFgCountRef.current === 0) setIsLoading(false);
+      }
     }
   }, [
     period,
@@ -248,13 +262,13 @@ export const MarketingManagerWorkloadPage: React.FC = () => {
 
   useEffect(() => {
     return subscribeToFollowUpSyncEvents(() => {
-      void loadWorkload();
+      void loadWorkload({ silent: true });
     });
   }, [loadWorkload]);
 
   useIstMidnightRefresh(
     () => {
-      void loadWorkload();
+      void loadWorkload({ silent: true });
     },
     { nextTransitionAt: data?.nextTransitionAt },
   );
@@ -268,12 +282,8 @@ export const MarketingManagerWorkloadPage: React.FC = () => {
     setSearchInput('');
     const next = new URLSearchParams();
     next.set('type', activeType);
-    next.set('period', period);
+    next.set('period', 'all');
     if (employeeId) next.set('employeeId', employeeId);
-    if (period === 'custom' && dateFrom && dateTo) {
-      next.set('dateFrom', dateFrom);
-      next.set('dateTo', dateTo);
-    }
     next.set('page', '1');
     next.set('limit', String(limit));
     setSearchParams(next, { replace: true });

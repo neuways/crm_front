@@ -58,6 +58,7 @@ export const MarketingManagerTodaysFollowUpsPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const reqRef = useRef(0);
+  const activeFgCountRef = useRef(0);
 
   useEffect(() => {
     setSearchInput(appliedSearch);
@@ -93,10 +94,14 @@ export const MarketingManagerTodaysFollowUpsPage: React.FC = () => {
     [searchParams, setSearchParams],
   );
 
-  const loadFollowUps = useCallback(async () => {
+  const loadFollowUps = useCallback(async (opts?: { silent?: boolean }) => {
     const reqId = ++reqRef.current;
-    setIsLoading(true);
-    setError(null);
+    const isForeground = !opts?.silent;
+    if (isForeground) {
+      activeFgCountRef.current += 1;
+      setIsLoading(true);
+      setError(null);
+    }
     try {
       const res = await marketingManagerService.getDashboardTodaysFollowUps({
         managerId: managerId || undefined,
@@ -110,19 +115,27 @@ export const MarketingManagerTodaysFollowUpsPage: React.FC = () => {
       });
       if (reqId !== reqRef.current) return;
       if (!res.success || !res.data) {
-        setData(null);
-        setError(res.message || "Failed to load Today's Follow-ups details.");
+        if (!opts?.silent) {
+          setData(null);
+          setError(res.message || "Failed to load Today's Follow-ups details.");
+        }
         return;
       }
       setData(res.data);
+      setError(null);
     } catch (err: unknown) {
       if (reqId !== reqRef.current) return;
-      setData(null);
-      setError(
-        err instanceof Error ? err.message : "Unable to fetch Today's Follow-ups details.",
-      );
+      if (!opts?.silent) {
+        setData(null);
+        setError(
+          err instanceof Error ? err.message : "Unable to fetch Today's Follow-ups details.",
+        );
+      }
     } finally {
-      if (reqId === reqRef.current) setIsLoading(false);
+      if (isForeground) {
+        activeFgCountRef.current = Math.max(0, activeFgCountRef.current - 1);
+        if (activeFgCountRef.current === 0) setIsLoading(false);
+      }
     }
   }, [managerId, teamLeaderId, assignedTo, employeeId, selectedStage, appliedSearch, page, limit]);
 
@@ -132,12 +145,12 @@ export const MarketingManagerTodaysFollowUpsPage: React.FC = () => {
 
   useEffect(() => {
     return subscribeToFollowUpSyncEvents(() => {
-      void loadFollowUps();
+      void loadFollowUps({ silent: true });
     });
   }, [loadFollowUps]);
 
   useIstMidnightRefresh(() => {
-    void loadFollowUps();
+    void loadFollowUps({ silent: true });
   });
 
   const handleSearchSubmit = (e: React.FormEvent) => {

@@ -99,9 +99,9 @@ check('Sidebar displays Marketing Manager role label and dashboard implements Ad
     'utf-8'
   );
   assert.ok(dash.includes('New Leads'));
-  assert.ok(dash.includes('Pending Leads'));
-  assert.ok(dash.includes("Today's Leads"));
-  assert.ok(dash.includes('Future Leads'));
+  assert.ok(dash.includes('Pending'));
+  assert.ok(dash.includes("Today's") || dash.includes('Today&apos;s'));
+  assert.ok(dash.includes('Future'));
   assert.ok(dash.includes('Lead Qualification Matrix'));
   assert.ok(dash.includes('New Lead Enquiry'));
   assert.ok(dash.includes('Bulk Data Upload'));

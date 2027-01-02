@@ -1270,11 +1270,15 @@ test("PeriodSelector & Dashboard Filters: All Time renders immediately before To
     "utf-8",
   );
   assert.ok(
-    adminSrc.includes('raw === "all" || raw === "week" || raw === "month"'),
-    "AdminDashboardPage parses ?period=all cleanly",
+    adminSrc.includes('raw === "today" || raw === "week" || raw === "month" || raw === "all"') &&
+      adminSrc.includes('return "all";') &&
+      adminSrc.includes('if (nextPeriod === "all")'),
+    "AdminDashboardPage parses ?period=today|week|month|all, defaults to all, and deletes ?period only on all",
   );
   assert.ok(
-    managerSrc.includes('raw === "all" || raw === "week" || raw === "month"'),
-    "ManagerDashboardPage (Manager & Team Leader) parses ?period=all cleanly",
+    managerSrc.includes('raw === "today" || raw === "week" || raw === "month" || raw === "all"') &&
+      managerSrc.includes('return "all";') &&
+      managerSrc.includes('if (nextPeriod === "all")'),
+    "ManagerDashboardPage (Manager & Team Leader) parses ?period=today|week|month|all, defaults to all, and deletes ?period only on all",
   );
 });

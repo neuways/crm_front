@@ -37,24 +37,76 @@ const DEFAULT_MATRIX: LeadQualificationMatrix = {
 };
 
 export const FOLLOW_UP_SYNC_STORAGE_KEY = "nueways:followup-qualification-sync";
-export const VISIBLE_SYNC_INTERVAL_MS = 30000;
+export const VISIBLE_SYNC_INTERVAL_MS = 120000;
+export const SYNC_EVENT_COALESCE_MS = 350;
+export const SYNC_STALE_RESUME_MS = 60000;
 
 /**
  * Subscribes a dashboard hook or page to follow-up save notifications (same-tab and cross-tab),
- * connectivity restores, window focus/visibility changes, and visible periodic refreshes.
+ * connectivity restores, window focus/visibility changes, and visible periodic fallback refreshes.
+ * - Coalesces bursts of simultaneous events into a single callback.
+ * - Skips focus/visibility refetches unless data is stale (>= 60s since last sync).
+ * - Suspends fallback polling while the tab is hidden.
  */
 export function subscribeToFollowUpSyncEvents(onSync: () => void): () => void {
   if (typeof window === "undefined") {
     return () => {};
   }
 
-  let lastResume = -Infinity;
-  const resume = () => {
-    const now = performance.now();
-    if (now - lastResume < 500) return;
-    lastResume = now;
+  let disposed = false;
+  let lastSyncAt = Date.now();
+  let coalesceTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingImmediate = false;
+
+  const flush = () => {
+    coalesceTimer = null;
+    pendingImmediate = false;
+    if (disposed) return;
+    lastSyncAt = Date.now();
     onSync();
   };
+
+  const scheduleSync = (immediate = false) => {
+    if (disposed) return;
+    if (immediate) pendingImmediate = true;
+    if (coalesceTimer !== null) {
+      if (pendingImmediate) {
+        return;
+      }
+      return;
+    }
+    const nowMs = Date.now();
+    const timerFn =
+      typeof window.setTimeout === "function"
+        ? window.setTimeout.bind(window)
+        : setTimeout;
+    // Allow synchronous test mocks that lack setTimeout to still execute cleanly
+    if (typeof timerFn !== "function") {
+      lastSyncAt = nowMs;
+      onSync();
+      return;
+    }
+    let flushedSync = false;
+    const handle = timerFn(() => {
+      flushedSync = true;
+      flush();
+    }, SYNC_EVENT_COALESCE_MS);
+    if (!flushedSync) {
+      coalesceTimer = handle;
+    }
+  };
+
+  const handleEventSync = () => {
+    scheduleSync(true);
+  };
+
+  const resume = () => {
+    if (disposed) return;
+    const nowMs = Date.now();
+    if (nowMs - lastSyncAt < SYNC_STALE_RESUME_MS) return;
+    scheduleSync(false);
+  };
+
   const handleVisibilityChange = () => {
     if (
       typeof document !== "undefined" &&
@@ -63,14 +115,15 @@ export function subscribeToFollowUpSyncEvents(onSync: () => void): () => void {
       resume();
     }
   };
+
   const handleStorage = (event: StorageEvent) => {
     if (event.key === FOLLOW_UP_SYNC_STORAGE_KEY) {
-      onSync();
+      scheduleSync(true);
     }
   };
 
-  window.addEventListener("nueways:reconnected", onSync);
-  window.addEventListener("nueways:followup-updated", onSync);
+  window.addEventListener("nueways:reconnected", handleEventSync);
+  window.addEventListener("nueways:followup-updated", handleEventSync);
   window.addEventListener("focus", resume);
   window.addEventListener("storage", handleStorage);
   if (typeof document !== "undefined") {
@@ -82,13 +135,23 @@ export function subscribeToFollowUpSyncEvents(onSync: () => void): () => void {
       typeof document === "undefined" ||
       document.visibilityState === "visible"
     ) {
+      lastSyncAt = Date.now();
       onSync();
     }
   }, VISIBLE_SYNC_INTERVAL_MS);
 
   return () => {
-    window.removeEventListener("nueways:reconnected", onSync);
-    window.removeEventListener("nueways:followup-updated", onSync);
+    disposed = true;
+    if (coalesceTimer !== null) {
+      const clearFn =
+        typeof window.clearTimeout === "function"
+          ? window.clearTimeout.bind(window)
+          : clearTimeout;
+      if (typeof clearFn === "function") clearFn(coalesceTimer);
+      coalesceTimer = null;
+    }
+    window.removeEventListener("nueways:reconnected", handleEventSync);
+    window.removeEventListener("nueways:followup-updated", handleEventSync);
     window.removeEventListener("focus", resume);
     window.removeEventListener("storage", handleStorage);
     if (typeof document !== "undefined") {
@@ -111,21 +174,32 @@ export function useLeadQualificationOverview(
     useState<LeadQualificationOverviewData | null>(null);
   const [page, setPage] = useState<number>(1);
   const [isLoading, setIsLoading] = useState<boolean>(enabled && !isDemoMode);
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const seqRef = useRef<number>(0);
+  const activeFgCountRef = useRef<number>(0);
+  const activeBgCountRef = useRef<number>(0);
   const prevPeriodRef = useRef<DashboardPeriod | undefined>(period);
 
   const fetchOverview = useCallback(
     async (targetPage: number = page, fetchOpts?: { silent?: boolean }) => {
       if (!enabled || isDemoMode) {
         setIsLoading(false);
+        setIsRefreshing(false);
         return;
       }
       const seq = ++seqRef.current;
-      if (!fetchOpts?.silent) {
+      const isForeground = !fetchOpts?.silent;
+      if (isForeground) {
+        activeFgCountRef.current += 1;
         setIsLoading(true);
+        setError(null);
+      } else {
+        activeBgCountRef.current += 1;
+        setIsRefreshing(true);
       }
-      setError(null);
       try {
         const res = await enquiryService.getLeadQualificationOverview({
           page: targetPage,
@@ -137,27 +211,42 @@ export function useLeadQualificationOverview(
         if (res.success && res.data) {
           setOverview(res.data);
           setPage(res.data.pagination.page);
+          setError(null);
+          setRefreshError(null);
+          setLastUpdatedAt(Date.now());
         } else {
+          const msg =
+            res.message || "Failed to load Lead Qualification distribution.";
           if (!fetchOpts?.silent) {
             setOverview(null);
+            setError(msg);
+          } else {
+            setRefreshError(msg);
           }
-          setError(
-            res.message || "Failed to load Lead Qualification distribution.",
-          );
         }
       } catch (err: unknown) {
         if (seq !== seqRef.current) return;
-        if (!fetchOpts?.silent) {
-          setOverview(null);
-        }
-        setError(
+        const msg =
           err instanceof Error
             ? err.message
-            : "Unable to load Lead Qualification distribution.",
-        );
+            : "Unable to load Lead Qualification distribution.";
+        if (!fetchOpts?.silent) {
+          setOverview(null);
+          setError(msg);
+        } else {
+          setRefreshError(msg);
+        }
       } finally {
-        if (seq === seqRef.current && !fetchOpts?.silent) {
-          setIsLoading(false);
+        if (isForeground) {
+          activeFgCountRef.current = Math.max(0, activeFgCountRef.current - 1);
+          if (activeFgCountRef.current === 0) {
+            setIsLoading(false);
+          }
+        } else {
+          activeBgCountRef.current = Math.max(0, activeBgCountRef.current - 1);
+          if (activeBgCountRef.current === 0) {
+            setIsRefreshing(false);
+          }
         }
       }
     },
@@ -242,7 +331,10 @@ export function useLeadQualificationOverview(
     };
   }, [overview]);
 
-  const refresh = useCallback(() => fetchOverview(page), [fetchOverview, page]);
+  const refresh = useCallback(
+    (opts?: { silent?: boolean }) => fetchOverview(page, opts),
+    [fetchOverview, page],
+  );
 
   return {
     overview,
@@ -250,7 +342,10 @@ export function useLeadQualificationOverview(
     page,
     setPage,
     isLoading,
+    isRefreshing,
     error,
+    refreshError,
+    lastUpdatedAt,
     refresh,
   };
 }

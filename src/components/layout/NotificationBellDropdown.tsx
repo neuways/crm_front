@@ -127,26 +127,33 @@ export const NotificationBellDropdown: React.FC = () => {
     }
   }, []);
 
-  // Poll unread count every 30s only while tab is visible; resume cleanly on visibility restore
+  // Poll unread count every 90s only while tab is visible (push events handle real-time updates)
+  const lastUnreadFetchRef = useRef<number>(0);
   useEffect(() => {
     const isTabVisible = () =>
       typeof document === 'undefined' || document.visibilityState === 'visible';
 
-    if (isTabVisible()) {
+    const fetchIfAllowed = (force = false) => {
+      if (!force && Date.now() - lastUnreadFetchRef.current < 30_000) return;
+      lastUnreadFetchRef.current = Date.now();
       void refreshUnreadCount();
+    };
+
+    if (isTabVisible()) {
+      fetchIfAllowed(true);
     }
     const interval = setInterval(() => {
       if (isTabVisible()) {
-        void refreshUnreadCount();
+        fetchIfAllowed(true);
       }
-    }, 30000);
+    }, 90000);
     const handleVisibilityChange = () => {
       if (isTabVisible()) {
-        void refreshUnreadCount();
+        fetchIfAllowed(false);
       }
     };
     const handleRefreshEvent = () => {
-      void refreshUnreadCount();
+      fetchIfAllowed(true);
     };
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibilityChange);

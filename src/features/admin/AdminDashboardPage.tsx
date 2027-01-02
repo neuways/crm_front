@@ -112,8 +112,8 @@ const DEFAULT_ADMIN_SCHEDULE: SalesFollowUpScheduleData = {
 };
 
 const parseDashboardPeriodParam = (raw: string | null): DashboardPeriod => {
-  if (raw === "all" || raw === "week" || raw === "month") return raw;
-  return "today";
+  if (raw === "today" || raw === "week" || raw === "month" || raw === "all") return raw;
+  return "all";
 };
 
 export const AdminDashboardPage: React.FC = () => {
@@ -170,6 +170,7 @@ export const AdminDashboardPage: React.FC = () => {
   }, [creator, selectedPeriod, accountabilityRefreshToken]);
 
   const fetchSeqRef = useRef<number>(0);
+  const activeFgFetchCountRef = useRef<number>(0);
   const rawAdminEnquiriesMapRef = useRef<Map<string, IEnquiry>>(new Map());
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -199,6 +200,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [isExportingAdminLeads, setIsExportingAdminLeads] =
     useState<boolean>(false);
   const leadsFetchSeqRef = useRef<number>(0);
+  const activeFgLeadsCountRef = useRef<number>(0);
   const hasLoadedProjectsRef = useRef<boolean>(false);
 
   const showNotice = useCallback((message: string) => {
@@ -263,7 +265,7 @@ export const AdminDashboardPage: React.FC = () => {
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
-          if (nextPeriod === "today") {
+          if (nextPeriod === "all") {
             next.delete("period");
           } else {
             next.set("period", nextPeriod);
@@ -298,10 +300,14 @@ export const AdminDashboardPage: React.FC = () => {
   }, []);
 
   const fetchDashboardData = useCallback(
-    async (opts?: { forceEmployees?: boolean }) => {
+    async (opts?: { forceEmployees?: boolean; silent?: boolean }) => {
       const reqSeq = ++fetchSeqRef.current;
-      setIsLoading(true);
-      setError(null);
+      const isForeground = !opts?.silent;
+      if (isForeground) {
+        activeFgFetchCountRef.current += 1;
+        setIsLoading(true);
+        setError(null);
+      }
       const shouldFetchEmployees =
         Boolean(opts?.forceEmployees) || !employeesLoadedRef.current;
       try {
@@ -313,6 +319,7 @@ export const AdminDashboardPage: React.FC = () => {
           enquiryService
             .getFollowUpSchedule({
               countsOnly: true,
+              includeQualification: false,
               classificationMode: "manager_activity",
               period: selectedPeriod,
             })
@@ -355,33 +362,42 @@ export const AdminDashboardPage: React.FC = () => {
           );
         }
 
-        if (errors.length > 0) {
+        if (errors.length > 0 && !opts?.silent) {
           setSummary(null);
           setFollowUpSchedule(DEFAULT_ADMIN_SCHEDULE);
           setError(errors[0]);
         }
       } catch (err: unknown) {
         if (reqSeq !== fetchSeqRef.current) return;
-        setSummary(null);
-        setFollowUpSchedule(DEFAULT_ADMIN_SCHEDULE);
-        setError(
-          err instanceof Error
-            ? err.message
-            : "An unexpected error occurred while loading dashboard data.",
-        );
+        if (!opts?.silent) {
+          setSummary(null);
+          setFollowUpSchedule(DEFAULT_ADMIN_SCHEDULE);
+          setError(
+            err instanceof Error
+              ? err.message
+              : "An unexpected error occurred while loading dashboard data.",
+          );
+        }
       } finally {
-        if (reqSeq === fetchSeqRef.current) {
-          setIsLoading(false);
+        if (isForeground) {
+          activeFgFetchCountRef.current = Math.max(0, activeFgFetchCountRef.current - 1);
+          if (activeFgFetchCountRef.current === 0) {
+            setIsLoading(false);
+          }
         }
       }
     },
     [selectedPeriod],
   );
 
-  const fetchAdminNewLeads = useCallback(async () => {
+  const fetchAdminNewLeads = useCallback(async (opts?: { silent?: boolean }) => {
     const reqSeq = ++leadsFetchSeqRef.current;
-    setIsLoadingAdminLeads(true);
-    setAdminLeadsError(null);
+    const isForeground = !opts?.silent;
+    if (isForeground) {
+      activeFgLeadsCountRef.current += 1;
+      setIsLoadingAdminLeads(true);
+      setAdminLeadsError(null);
+    }
     try {
       const res = await enquiryService.getEnquiries({
         newLeadsOnly: true,
@@ -451,7 +467,7 @@ export const AdminDashboardPage: React.FC = () => {
         );
         setLeadsTotal(serverTotal);
         setLeadsTotalPages(Math.max(1, computedTotalPages));
-      } else {
+      } else if (!opts?.silent) {
         setAdminNewLeads([]);
         setLeadsTotal(0);
         setLeadsTotalPages(1);
@@ -459,17 +475,22 @@ export const AdminDashboardPage: React.FC = () => {
       }
     } catch (err: unknown) {
       if (reqSeq !== leadsFetchSeqRef.current) return;
-      setAdminNewLeads([]);
-      setLeadsTotal(0);
-      setLeadsTotalPages(1);
-      setAdminLeadsError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load New Leads right now.",
-      );
+      if (!opts?.silent) {
+        setAdminNewLeads([]);
+        setLeadsTotal(0);
+        setLeadsTotalPages(1);
+          setAdminLeadsError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load New Leads right now.",
+        );
+      }
     } finally {
-      if (reqSeq === leadsFetchSeqRef.current) {
-        setIsLoadingAdminLeads(false);
+      if (isForeground) {
+        activeFgLeadsCountRef.current = Math.max(0, activeFgLeadsCountRef.current - 1);
+        if (activeFgLeadsCountRef.current === 0) {
+          setIsLoadingAdminLeads(false);
+        }
       }
     }
   }, [
@@ -506,27 +527,37 @@ export const AdminDashboardPage: React.FC = () => {
     setAccountabilityRefreshToken((prev) => prev + 1);
   }, [fetchDashboardData, fetchAdminNewLeads, refreshQualification]);
 
-  // Auto-refresh on network reconnect or successful follow-up updates
+  // Silent event-driven sync on network reconnect or follow-up updates.
+  // Note: useLeadQualificationOverview already subscribes to both events, so do NOT
+  // call refreshQualification() again here (prevents duplicate journey-overview requests).
   useEffect(() => {
     if (typeof window === "undefined") return;
+    let coalesceTimer: number | null = null;
 
     const handleSync = () => {
-      handleRefreshAll();
+      if (coalesceTimer !== null) return;
+      coalesceTimer = window.setTimeout(() => {
+        coalesceTimer = null;
+        void fetchDashboardData({ silent: true });
+        void fetchAdminNewLeads({ silent: true });
+        setAccountabilityRefreshToken((prev) => prev + 1);
+      }, 350);
     };
 
     window.addEventListener("nueways:reconnected", handleSync);
     window.addEventListener("nueways:followup-updated", handleSync);
     return () => {
+      if (coalesceTimer !== null) window.clearTimeout(coalesceTimer);
       window.removeEventListener("nueways:reconnected", handleSync);
       window.removeEventListener("nueways:followup-updated", handleSync);
     };
-  }, [handleRefreshAll]);
+  }, [fetchDashboardData, fetchAdminNewLeads]);
 
   useIstMidnightRefresh(
     () => {
-      void fetchDashboardData();
-      void fetchAdminNewLeads();
-      void refreshQualification();
+      void fetchDashboardData({ silent: true });
+      void fetchAdminNewLeads({ silent: true });
+      void refreshQualification({ silent: true });
     },
     { nextTransitionAt: followUpSchedule.nextTransitionAt },
   );
@@ -1019,7 +1050,7 @@ export const AdminDashboardPage: React.FC = () => {
       {/* Section A: Compact Dashboard Header & Quick Actions */}
       <div className="bg-surface-card border border-edge rounded-lg px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col gap-2 w-full min-w-0">
         {/* Top Row: Title + Date & Period Selector */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 min-w-0">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
             <h1 className="text-lg sm:text-xl font-bold text-content-primary tracking-tight whitespace-nowrap">
               Admin Dashboard
@@ -1030,7 +1061,7 @@ export const AdminDashboardPage: React.FC = () => {
             </span>
           </div>
 
-          <div className="flex shrink-0 self-start sm:self-auto w-full sm:w-auto">
+          <div className="flex shrink-0 self-start lg:self-auto w-full lg:w-auto">
             <PeriodSelector
               selectedPeriod={selectedPeriod}
               onPeriodChange={handlePeriodChange}

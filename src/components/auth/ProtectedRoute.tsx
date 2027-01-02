@@ -1,8 +1,47 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navigate, Link, useLocation, Outlet } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.js';
 import { UserRole } from '../../types/auth.types.js';
 import { ChangePasswordModal } from './ChangePasswordModal.js';
+
+const SPINNER_DELAY_MS = 250;
+const COLD_START_HINT_MS = 4000;
+
+/**
+ * Lightweight delayed session loader: avoids flashing a full-screen spinner
+ * during fast restorations while offering calm feedback on slow cold starts.
+ */
+export const SessionVerificationSplash: React.FC = () => {
+  const [showSpinner, setShowSpinner] = useState(false);
+  const [showSlowHint, setShowSlowHint] = useState(false);
+
+  useEffect(() => {
+    const spinnerTimer = window.setTimeout(() => setShowSpinner(true), SPINNER_DELAY_MS);
+    const slowTimer = window.setTimeout(() => setShowSlowHint(true), COLD_START_HINT_MS);
+    return () => {
+      window.clearTimeout(spinnerTimer);
+      window.clearTimeout(slowTimer);
+    };
+  }, []);
+
+  if (!showSpinner) {
+    return <div className="min-h-screen bg-surface-page" aria-busy="true" />;
+  }
+
+  return (
+    <div className="min-h-screen bg-surface-page flex items-center justify-center p-4" aria-busy="true">
+      <div className="flex flex-col items-center gap-3 text-center max-w-xs">
+        <div className="w-8 h-8 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
+        <span className="text-xs font-semibold text-content-muted">Verifying session...</span>
+        {showSlowHint && (
+          <span className="text-[11px] text-content-subtle leading-relaxed">
+            Connecting to server, please wait a moment...
+          </span>
+        )}
+      </div>
+    </div>
+  );
+};
 
 export interface ProtectedRouteProps {
   allowedRoles?: UserRole[];
@@ -25,16 +64,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   } = useAuth();
   const location = useLocation();
 
-  // If initial session verification is in flight, display loading indicator to avoid premature redirect
+  // If initial session verification is in flight, display delayed loading indicator to avoid premature redirect
   if (isInitializing ?? isLoading) {
-    return (
-      <div className="min-h-screen bg-surface-page flex items-center justify-center p-4">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-semibold text-content-muted">Verifying session...</span>
-        </div>
-      </div>
-    );
+    return <SessionVerificationSplash />;
   }
 
   // On temporary network/cold-start failure, preserve deep link & session state and offer Retry

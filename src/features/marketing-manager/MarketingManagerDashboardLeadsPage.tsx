@@ -103,7 +103,7 @@ export const MarketingManagerDashboardLeadsPage: React.FC = () => {
   const qualCategory = searchParams.get('qualCategory') || undefined;
   const qualPct = searchParams.get('qualPct') || undefined;
   const employeeId = searchParams.get('employeeId') || undefined;
-  const period = (searchParams.get('period') as MmDatePreset) || 'month';
+  const period = (searchParams.get('period') as MmDatePreset) || 'all';
   const dateFrom = searchParams.get('dateFrom') || undefined;
   const dateTo = searchParams.get('dateTo') || undefined;
   const managerId = searchParams.get('managerId') || undefined;
@@ -117,11 +117,16 @@ export const MarketingManagerDashboardLeadsPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const reqIdRef = useRef(0);
+  const activeFgCountRef = useRef(0);
 
-  const loadLeads = useCallback(async () => {
+  const loadLeads = useCallback(async (opts?: { silent?: boolean }) => {
     const reqId = ++reqIdRef.current;
-    setIsLoading(true);
-    setError(null);
+    const isForeground = !opts?.silent;
+    if (isForeground) {
+      activeFgCountRef.current += 1;
+      setIsLoading(true);
+      setError(null);
+    }
     try {
       const res = await marketingManagerService.getDashboardLeads({
         metric,
@@ -140,17 +145,25 @@ export const MarketingManagerDashboardLeadsPage: React.FC = () => {
       });
       if (reqId !== reqIdRef.current) return;
       if (!res.success || !res.data) {
-        setData(null);
-        setError(res.message || 'Failed to load matching leads.');
+        if (!opts?.silent) {
+          setData(null);
+          setError(res.message || 'Failed to load matching leads.');
+        }
         return;
       }
       setData(res.data);
+      setError(null);
     } catch (err: unknown) {
       if (reqId !== reqIdRef.current) return;
-      setData(null);
-      setError(err instanceof Error ? err.message : 'Unable to fetch filtered leads.');
+      if (!opts?.silent) {
+        setData(null);
+        setError(err instanceof Error ? err.message : 'Unable to fetch filtered leads.');
+      }
     } finally {
-      if (reqId === reqIdRef.current) setIsLoading(false);
+      if (isForeground) {
+        activeFgCountRef.current = Math.max(0, activeFgCountRef.current - 1);
+        if (activeFgCountRef.current === 0) setIsLoading(false);
+      }
     }
   }, [metric, outcome, qualCategory, qualPct, employeeId, period, dateFrom, dateTo, managerId, teamLeaderId, assignedTo, page, limit]);
 
@@ -160,7 +173,7 @@ export const MarketingManagerDashboardLeadsPage: React.FC = () => {
 
   useEffect(() => {
     return subscribeToFollowUpSyncEvents(() => {
-      void loadLeads();
+      void loadLeads({ silent: true });
     });
   }, [loadLeads]);
 

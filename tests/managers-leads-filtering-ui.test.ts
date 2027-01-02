@@ -88,8 +88,8 @@ describe("Team Leader's Leads & Manager's Leads Categorization (UI & Service Int
       'Removes stale Unassigned Only / Admin Assigned to Me dropdown options from Own Leads toolbar'
     );
     assert.ok(
-      leadsPageSrc.includes("currentUser.role === 'MANAGER' ? rosterRes.data.teamLeaders || [] : []"),
-      'Includes active Team Leaders in Manager Assigned Leads member filter'
+      leadsPageSrc.includes('hierarchyOptions.teamLeaders'),
+      'Includes active Team Leaders in Manager Assigned Leads member filter via hierarchy directory options'
     );
     assert.ok(
       leadsPageSrc.includes('setManagerLeads((prev) => prev.filter((l) => !assignedIds.has(l.id)))') &&

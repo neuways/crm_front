@@ -99,7 +99,7 @@ export const TeamPerformancePage: React.FC = () => {
     user?.role === 'MANAGER' || user?.role === 'TEAM_LEADER' ? user.role : null;
   const isTeamLeader = supervisorRole === 'TEAM_LEADER';
 
-  const period = (searchParams.get('period') as PerformancePeriodPreset) || 'month';
+  const period = (searchParams.get('period') as PerformancePeriodPreset) || 'all';
   const startDate = searchParams.get('startDate') || '';
   const endDate = searchParams.get('endDate') || '';
   const roleFilter = searchParams.get('role') || 'ALL';
@@ -494,7 +494,7 @@ export const TeamPerformancePage: React.FC = () => {
             variant="ghost"
             onClick={() => {
               setSearchInput('');
-              setSearchParams(new URLSearchParams({ period: 'month' }), { replace: true });
+              setSearchParams(new URLSearchParams({ period: 'all' }), { replace: true });
             }}
             className="min-h-[38px]"
           >

@@ -734,7 +734,7 @@ export const SalesFollowUpManager: React.FC<SalesFollowUpManagerProps> = ({
                     >
                       {totalCount}
                     </button>
-                    {cfg.key === 'TODAY' && selectedPeriod && selectedPeriod !== 'today' && (
+                    {cfg.key === 'TODAY' && (selectedPeriod === 'week' || selectedPeriod === 'month') && (
                       <span
                         data-testid="followup-active-period-badge"
                         className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200"

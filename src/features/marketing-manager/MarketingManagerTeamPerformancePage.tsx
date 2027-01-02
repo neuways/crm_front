@@ -33,7 +33,7 @@ import {
   MmTeamPerformanceResponse,
 } from "../../services/marketing-manager.service.js";
 
-const VIEW_STATE_KEY = "mm-team-performance-matrix";
+const VIEW_STATE_KEY = "mm-team-performance-matrix-v2";
 
 const PRESET_OPTIONS: Array<{ key: MmDatePreset; label: string }> = [
   { key: "all", label: "All Time" },
@@ -181,7 +181,7 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
   );
 
   const [period, setPeriod] = useState<MmDatePreset>(
-    restored.period || "month",
+    restored.period || "all",
   );
   const [startDate, setStartDate] = useState(restored.startDate || "");
   const [endDate, setEndDate] = useState(restored.endDate || "");
@@ -380,7 +380,7 @@ export const MarketingManagerTeamPerformancePage: React.FC = () => {
   };
 
   const handleReset = () => {
-    setPeriod("month");
+    setPeriod("all");
     setStartDate("");
     setEndDate("");
     setManagerId("");

@@ -199,15 +199,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         avatarUrl: profile.avatarUrl,
       };
 
-      if (nextToken) {
+      if (nextToken && nextToken !== api.getToken()) {
         api.setToken(nextToken);
         setToken(nextToken);
+      } else if (nextToken) {
+        setToken((prev) => (prev === nextToken ? prev : nextToken));
       }
 
-      setUser(normalizedUser);
-      userRef.current = normalizedUser;
-      api.setCurrentUser(normalizedUser);
-      localStorage.setItem(USER_KEY, JSON.stringify(normalizedUser));
+      const existing = userRef.current;
+      const isSameProfile =
+        existing !== null &&
+        existing.id === normalizedUser.id &&
+        existing.name === normalizedUser.name &&
+        existing.email === normalizedUser.email &&
+        (existing.phone ?? null) === (normalizedUser.phone ?? null) &&
+        existing.role === normalizedUser.role &&
+        (existing.isActive ?? true) === (normalizedUser.isActive ?? true) &&
+        Boolean(existing.mustChangePassword) ===
+          Boolean(normalizedUser.mustChangePassword) &&
+        existing.avatarUrl === normalizedUser.avatarUrl;
+
+      if (isSameProfile && existing) {
+        api.setCurrentUser(existing);
+      } else {
+        setUser(normalizedUser);
+        userRef.current = normalizedUser;
+        api.setCurrentUser(normalizedUser);
+        localStorage.setItem(USER_KEY, JSON.stringify(normalizedUser));
+      }
       // Never keep long-lived tokens in localStorage
       localStorage.removeItem(TOKEN_KEY);
       lastRestoreUnauthAtRef.current = 0;
@@ -286,6 +305,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     const work = (async () => {
       let lastErrorMessage: string | undefined;
       let needsRefreshOnly = false;
+      let useLegacyMeFlow = false;
 
       for (
         let attempt = 0;
@@ -295,7 +315,40 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         if (!isCurrent()) return;
 
         try {
-          if (!needsRefreshOnly) {
+          if (!useLegacyMeFlow && !needsRefreshOnly) {
+            const boot = await authService.bootstrapSession();
+            if (!isCurrent()) return;
+
+            if (boot.success && boot.data?.user && boot.data?.token) {
+              applyVerifiedUser(boot.data.user, boot.data.token);
+              return;
+            }
+
+            if (boot.statusCode === 404) {
+              // Rolling deployment compatibility: backend predates POST /auth/session.
+              useLegacyMeFlow = true;
+            } else if (boot.statusCode === 429) {
+              stopWithTemporaryError(boot.message, {
+                isRateLimit: true,
+                retryAfterSec: boot.retryAfterSeconds,
+              });
+              return;
+            } else if (boot.statusCode === 401) {
+              lastRestoreUnauthAtRef.current = Date.now();
+              clearClientSession(
+                `session_unauthorized:${boot.error || "Unauthorized"}`,
+              );
+              return;
+            } else if (boot.statusCode === 403 || boot.statusCode === 400) {
+              stopWithTemporaryError(boot.message || boot.error);
+              return;
+            } else {
+              // Transient error (incl. 409 RefreshConflict, 408, 500, 502, 503, 504, 0)
+              lastErrorMessage = boot.message || boot.error;
+            }
+          }
+
+          if (useLegacyMeFlow && !needsRefreshOnly) {
             const res = await authService.getMe();
             if (!isCurrent()) return;
 
@@ -410,7 +463,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
         return;
       }
-      const remainingMe = api.getRateLimitCooldownSeconds("/auth/me");
+      const remainingMe = Math.max(
+        api.getRateLimitCooldownSeconds("/auth/session"),
+        api.getRateLimitCooldownSeconds("/auth/me"),
+      );
       if (remainingMe > 0) {
         startRateLimitCooldown(remainingMe);
         return;
@@ -507,6 +563,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       if (
         pendingReverifyRef.current &&
         !restoreInFlight.current &&
+        api.getRateLimitCooldownSeconds("/auth/session") === 0 &&
         api.getRateLimitCooldownSeconds("/auth/me") === 0 &&
         (typeof navigator === "undefined" || navigator.onLine !== false)
       ) {

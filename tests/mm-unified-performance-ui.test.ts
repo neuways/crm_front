@@ -31,7 +31,7 @@ test('01. Only ONE unified table is rendered; old two separate tables removed', 
   assert.ok(!page.includes('Live Current Operational Stages (Now)'));
 });
 
-test('02. All Time filter appears before Today in exact order with default month preserved', () => {
+test('02. All Time filter appears before Today in exact order with default all preserved', () => {
   const allIdx = page.indexOf('{ key: "all", label: "All Time" }');
   const todayIdx = page.indexOf('{ key: "today", label: "Today" }');
   const yestIdx = page.indexOf('{ key: "yesterday", label: "Yesterday" }');
@@ -39,7 +39,8 @@ test('02. All Time filter appears before Today in exact order with default month
   const monthIdx = page.indexOf('{ key: "month", label: "This Month" }');
   const customIdx = page.indexOf('{ key: "custom", label: "Custom Range" }');
   assert.ok(allIdx > 0 && allIdx < todayIdx && todayIdx < yestIdx && yestIdx < weekIdx && weekIdx < monthIdx && monthIdx < customIdx);
-  assert.ok(page.includes('restored.period || "month"'));
+  assert.ok(page.includes('const VIEW_STATE_KEY = "mm-team-performance-matrix-v2";'));
+  assert.ok(page.includes('restored.period || "all"'));
   assert.ok(service.includes("export type MmDatePreset = 'all' | 'today' | 'yesterday' | 'week' | 'month' | 'custom';"));
 });
 

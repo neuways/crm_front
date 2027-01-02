@@ -15,6 +15,7 @@ import {
 } from '../../services/marketing-manager.service.js';
 
 const PRESET_OPTIONS: Array<{ key: MmDatePreset; label: string }> = [
+  { key: 'all', label: 'All Time' },
   { key: 'today', label: 'Today' },
   { key: 'yesterday', label: 'Yesterday' },
   { key: 'week', label: 'This Week' },
@@ -62,7 +63,7 @@ export const MarketingManagerNewLeadsPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const employeeId = searchParams.get('employeeId') || '';
-  const period = ((searchParams.get('period') as MmDatePreset) || 'month');
+  const period = ((searchParams.get('period') as MmDatePreset) || 'all');
   const dateFrom = searchParams.get('dateFrom') || '';
   const dateTo = searchParams.get('dateTo') || '';
   const managerId = searchParams.get('managerId') || '';
@@ -91,6 +92,7 @@ export const MarketingManagerNewLeadsPage: React.FC = () => {
   const [assignNotice, setAssignNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const reqRef = useRef(0);
+  const activeFgCountRef = useRef(0);
 
   useEffect(() => {
     setSearchInput(appliedSearch);
@@ -126,11 +128,15 @@ export const MarketingManagerNewLeadsPage: React.FC = () => {
     [searchParams, setSearchParams],
   );
 
-  const loadNewLeads = useCallback(async () => {
+  const loadNewLeads = useCallback(async (opts?: { silent?: boolean }) => {
     if (period === 'custom' && (!dateFrom || !dateTo)) return;
     const reqId = ++reqRef.current;
-    setIsLoading(true);
-    setError(null);
+    const isForeground = !opts?.silent;
+    if (isForeground) {
+      activeFgCountRef.current += 1;
+      setIsLoading(true);
+      setError(null);
+    }
     try {
       const res = await marketingManagerService.getDashboardNewLeads({
         period,
@@ -148,17 +154,25 @@ export const MarketingManagerNewLeadsPage: React.FC = () => {
       });
       if (reqId !== reqRef.current) return;
       if (!res.success || !res.data) {
-        setData(null);
-        setError(res.message || 'Failed to load New Leads details.');
+        if (!opts?.silent) {
+          setData(null);
+          setError(res.message || 'Failed to load New Leads details.');
+        }
         return;
       }
       setData(res.data);
+      setError(null);
     } catch (err: unknown) {
       if (reqId !== reqRef.current) return;
-      setData(null);
-      setError(err instanceof Error ? err.message : 'Unable to fetch New Leads details.');
+      if (!opts?.silent) {
+        setData(null);
+        setError(err instanceof Error ? err.message : 'Unable to fetch New Leads details.');
+      }
     } finally {
-      if (reqId === reqRef.current) setIsLoading(false);
+      if (isForeground) {
+        activeFgCountRef.current = Math.max(0, activeFgCountRef.current - 1);
+        if (activeFgCountRef.current === 0) setIsLoading(false);
+      }
     }
   }, [
     period,
@@ -181,7 +195,7 @@ export const MarketingManagerNewLeadsPage: React.FC = () => {
 
   useEffect(() => {
     return subscribeToFollowUpSyncEvents(() => {
-      void loadNewLeads();
+      void loadNewLeads({ silent: true });
     });
   }, [loadNewLeads]);
 
@@ -193,7 +207,7 @@ export const MarketingManagerNewLeadsPage: React.FC = () => {
   const handleResetFilters = () => {
     setSearchInput('');
     const next = new URLSearchParams();
-    next.set('period', 'month');
+    next.set('period', 'all');
     next.set('page', '1');
     next.set('limit', String(limit));
     setSearchParams(next, { replace: true });

@@ -80,7 +80,7 @@ export const MarketingManagerStageDetailsPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const employeeId = searchParams.get('employeeId') || '';
   const metric = searchParams.get('metric') || '';
-  const period = (searchParams.get('period') as MmDatePreset) || 'month';
+  const period = (searchParams.get('period') as MmDatePreset) || 'all';
   const startDate = searchParams.get('startDate') || undefined;
   const endDate = searchParams.get('endDate') || undefined;
   const managerId = searchParams.get('managerId') || undefined;
@@ -94,16 +94,21 @@ export const MarketingManagerStageDetailsPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const reqIdRef = useRef(0);
+  const activeFgCountRef = useRef(0);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (opts?: { silent?: boolean }) => {
     const reqId = ++reqIdRef.current;
     if (!employeeId || !metric) {
       setError('Missing employee or metric selection.');
       setIsLoading(false);
       return;
     }
-    setIsLoading(true);
-    setError(null);
+    const isForeground = !opts?.silent;
+    if (isForeground) {
+      activeFgCountRef.current += 1;
+      setIsLoading(true);
+      setError(null);
+    }
     try {
       const res = await marketingManagerService.getStageDetails({
         employeeId,
@@ -120,17 +125,25 @@ export const MarketingManagerStageDetailsPage: React.FC = () => {
       });
       if (reqId !== reqIdRef.current) return;
       if (!res.success || !res.data) {
-        setData(null);
-        setError(res.message || 'Failed to load stage details.');
+        if (!opts?.silent) {
+          setData(null);
+          setError(res.message || 'Failed to load stage details.');
+        }
         return;
       }
       setData(res.data);
+      setError(null);
     } catch (err: unknown) {
       if (reqId !== reqIdRef.current) return;
-      setData(null);
-      setError(err instanceof Error ? err.message : 'Unable to fetch records.');
+      if (!opts?.silent) {
+        setData(null);
+        setError(err instanceof Error ? err.message : 'Unable to fetch records.');
+      }
     } finally {
-      if (reqId === reqIdRef.current) setIsLoading(false);
+      if (isForeground) {
+        activeFgCountRef.current = Math.max(0, activeFgCountRef.current - 1);
+        if (activeFgCountRef.current === 0) setIsLoading(false);
+      }
     }
   }, [employeeId, metric, period, startDate, endDate, managerId, teamLeaderId, salesAgentId, search, page, limit]);
 
@@ -140,7 +153,7 @@ export const MarketingManagerStageDetailsPage: React.FC = () => {
 
   useEffect(() => {
     return subscribeToFollowUpSyncEvents(() => {
-      void loadData();
+      void loadData({ silent: true });
     });
   }, [loadData]);
 

@@ -33,9 +33,10 @@ import {
   MmWorkloadCategory,
 } from '../../services/marketing-manager.service.js';
 
-const VIEW_STATE_KEY = 'mm-admin-style-dashboard-v1';
+const VIEW_STATE_KEY = 'mm-admin-style-dashboard-v2';
 
 const PRESET_OPTIONS: Array<{ key: MmDatePreset; label: string }> = [
+  { key: 'all', label: 'All Time' },
   { key: 'today', label: 'Today' },
   { key: 'yesterday', label: 'Yesterday' },
   { key: 'week', label: 'This Week' },
@@ -93,7 +94,7 @@ export const MarketingManagerDashboardPage: React.FC = () => {
   );
 
   // Filters
-  const [period, setPeriod] = useState<MmDatePreset>(restored.period || 'month');
+  const [period, setPeriod] = useState<MmDatePreset>(restored.period || 'all');
   const [dateFrom, setDateFrom] = useState(restored.dateFrom || '');
   const [dateTo, setDateTo] = useState(restored.dateTo || '');
   const [managerId, setManagerId] = useState(restored.managerId || '');
@@ -118,6 +119,8 @@ export const MarketingManagerDashboardPage: React.FC = () => {
 
   const sectionsReqRef = useRef(0);
   const workloadReqRef = useRef(0);
+  const sectionsFgCountRef = useRef(0);
+  const workloadFgCountRef = useRef(0);
   const restoredScrollRef = useRef(false);
 
   useEffect(() => {
@@ -163,11 +166,15 @@ export const MarketingManagerDashboardPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [period, dateFrom, dateTo, managerId, teamLeaderId, assignedTo]);
 
-  const fetchSections = useCallback(async () => {
+  const fetchSections = useCallback(async (opts?: { silent?: boolean }) => {
     if (period === 'custom' && (!dateFrom || !dateTo)) return;
     const reqId = ++sectionsReqRef.current;
-    setIsLoadingSections(true);
-    setSectionsError(null);
+    const isForeground = !opts?.silent;
+    if (isForeground) {
+      sectionsFgCountRef.current += 1;
+      setIsLoadingSections(true);
+      setSectionsError(null);
+    }
     try {
       const res = await marketingManagerService.getDashboardSections({
         period,
@@ -179,25 +186,37 @@ export const MarketingManagerDashboardPage: React.FC = () => {
       });
       if (reqId !== sectionsReqRef.current) return;
       if (!res.success || !res.data) {
-        setSections(null);
-        setSectionsError(res.message || 'Failed to load dashboard metrics.');
+        if (!opts?.silent) {
+          setSections(null);
+          setSectionsError(res.message || 'Failed to load dashboard metrics.');
+        }
         return;
       }
       setSections(res.data);
+      setSectionsError(null);
     } catch (err: unknown) {
       if (reqId !== sectionsReqRef.current) return;
-      setSections(null);
-      setSectionsError(err instanceof Error ? err.message : 'Unable to fetch dashboard metrics.');
+      if (!opts?.silent) {
+        setSections(null);
+        setSectionsError(err instanceof Error ? err.message : 'Unable to fetch dashboard metrics.');
+      }
     } finally {
-      if (reqId === sectionsReqRef.current) setIsLoadingSections(false);
+      if (isForeground) {
+        sectionsFgCountRef.current = Math.max(0, sectionsFgCountRef.current - 1);
+        if (sectionsFgCountRef.current === 0) setIsLoadingSections(false);
+      }
     }
   }, [period, dateFrom, dateTo, managerId, teamLeaderId, assignedTo]);
 
-  const fetchWorkloadSummary = useCallback(async () => {
+  const fetchWorkloadSummary = useCallback(async (opts?: { silent?: boolean }) => {
     if (period === 'custom' && (!dateFrom || !dateTo)) return;
     const reqId = ++workloadReqRef.current;
-    setIsLoadingWorkload(true);
-    setWorkloadError(null);
+    const isForeground = !opts?.silent;
+    if (isForeground) {
+      workloadFgCountRef.current += 1;
+      setIsLoadingWorkload(true);
+      setWorkloadError(null);
+    }
     try {
       const res = await marketingManagerService.getDashboardWorkloadSummary({
         period,
@@ -209,19 +228,27 @@ export const MarketingManagerDashboardPage: React.FC = () => {
       });
       if (reqId !== workloadReqRef.current) return;
       if (!res.success || !res.data) {
-        setWorkloadSummary(null);
-        setWorkloadError(res.message || 'Failed to load Team Follow-up Summary.');
+        if (!opts?.silent) {
+          setWorkloadSummary(null);
+          setWorkloadError(res.message || 'Failed to load Team Follow-up Summary.');
+        }
         return;
       }
       setWorkloadSummary(res.data);
+      setWorkloadError(null);
     } catch (err: unknown) {
       if (reqId !== workloadReqRef.current) return;
-      setWorkloadSummary(null);
-      setWorkloadError(
-        err instanceof Error ? err.message : 'Unable to fetch Team Follow-up Summary.',
-      );
+      if (!opts?.silent) {
+        setWorkloadSummary(null);
+        setWorkloadError(
+          err instanceof Error ? err.message : 'Unable to fetch Team Follow-up Summary.',
+        );
+      }
     } finally {
-      if (reqId === workloadReqRef.current) setIsLoadingWorkload(false);
+      if (isForeground) {
+        workloadFgCountRef.current = Math.max(0, workloadFgCountRef.current - 1);
+        if (workloadFgCountRef.current === 0) setIsLoadingWorkload(false);
+      }
     }
   }, [period, dateFrom, dateTo, managerId, teamLeaderId, assignedTo]);
 
@@ -235,15 +262,15 @@ export const MarketingManagerDashboardPage: React.FC = () => {
 
   useEffect(() => {
     return subscribeToFollowUpSyncEvents(() => {
-      void fetchSections();
-      void fetchWorkloadSummary();
+      void fetchSections({ silent: true });
+      void fetchWorkloadSummary({ silent: true });
     });
   }, [fetchSections, fetchWorkloadSummary]);
 
   useIstMidnightRefresh(
     () => {
-      void fetchSections();
-      void fetchWorkloadSummary();
+      void fetchSections({ silent: true });
+      void fetchWorkloadSummary({ silent: true });
     },
     { nextTransitionAt: workloadSummary?.nextTransitionAt },
   );
@@ -263,7 +290,7 @@ export const MarketingManagerDashboardPage: React.FC = () => {
   };
 
   const handleResetFilters = () => {
-    setPeriod('month');
+    setPeriod('all');
     setDateFrom('');
     setDateTo('');
     setManagerId('');

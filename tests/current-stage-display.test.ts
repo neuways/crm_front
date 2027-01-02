@@ -25,9 +25,10 @@ const __dirname = path.dirname(__filename);
 const CLIENT_SRC = path.join(__dirname, "../src");
 
 test("Resolves all 9 customer journey stages accurately even when legacy currentStage is FOLLOW_UP", () => {
+  // Untouched legacy FOLLOW_UP with no outcome/interaction resolves to canonical "New Lead" (no generic Follow-up stage).
   assert.strictEqual(
     resolveLeadDisplayStageMeta({ currentStage: "FOLLOW_UP" }).label,
-    "Follow-up",
+    "New Lead",
   );
   assert.strictEqual(
     resolveLeadDisplayStageMeta({
@@ -84,7 +85,7 @@ test("Resolves all 9 customer journey stages accurately even when legacy current
       currentStage: "FOLLOW_UP",
       dealDone: { isConfirmed: true },
     }).label,
-    "04. Deal Done",
+    "Deal Done",
   );
 });
 

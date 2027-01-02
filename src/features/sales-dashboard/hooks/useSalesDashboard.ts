@@ -362,7 +362,7 @@ export const useSalesDashboard = (options?: {
   const { isDemoMode: authDemoMode, enterDemoMode, exitDemoMode } = useAuth();
 
   const [selectedPeriod, setSelectedPeriod] =
-    useState<DashboardPeriod>("today");
+    useState<DashboardPeriod>("all");
 
   const [localDemoOverride, setLocalDemoOverride] = useState<boolean | null>(
     null,

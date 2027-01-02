@@ -23,12 +23,12 @@ import {
 } from '../../utils/followUpOutcome.js';
 
 const PERIOD_CHOICES: Array<{ value: ReportPeriod; label: string }> = [
+  { value: 'all', label: 'All Time' },
   { value: 'today', label: 'Today' },
   { value: 'yesterday', label: 'Yesterday' },
   { value: '7d', label: 'Last 7 Days' },
   { value: 'month', label: 'This Month' },
   { value: 'custom', label: 'Custom Date' },
-  { value: 'all', label: 'All Time' },
 ];
 
 const ACTIVITY_TYPE_CHOICES = [
@@ -52,7 +52,7 @@ export const ActivitiesTimelinePage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const { getViewState, saveViewState } = useSmartNavigation();
-  const viewStateKey = `activities-timeline:${location.pathname}`;
+  const viewStateKey = `activities-timeline-v2:${location.pathname}`;
   const restored = getViewState<{
     period?: ReportPeriod;
     startDate?: string;
@@ -73,7 +73,7 @@ export const ActivitiesTimelinePage: React.FC = () => {
   const [totalPages, setTotalPages] = useState<number>(1);
 
   const [period, setPeriod] = useState<ReportPeriod>(
-    (searchParams.get('period') as ReportPeriod) || restored?.period || '7d'
+    (searchParams.get('period') as ReportPeriod) || restored?.period || 'all'
   );
   const [startDate, setStartDate] = useState<string>(
     () => restored?.startDate || new Date().toISOString().split('T')[0]
@@ -188,7 +188,7 @@ export const ActivitiesTimelinePage: React.FC = () => {
   }, [loadActivityFeed]);
 
   const handleResetFilters = () => {
-    setPeriod('7d');
+    setPeriod('all');
     setEmployeeFilter('ALL');
     setOutcomeFilter('ALL');
     setActivityTypeFilter('ALL');

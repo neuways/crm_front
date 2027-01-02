@@ -237,7 +237,7 @@ test('EmployeePerformanceDetailsPage orders Sections A -> B (Breakdown first) ->
   assert.ok(detailsPage.includes('Personal Performance'), 'Personal Performance toggle present');
   assert.ok(detailsPage.includes('Team Performance'), 'Team Performance toggle present');
   assert.ok(detailsPage.includes('backToTeamListPath'), 'Restores listQuery filters when navigating back to team list');
-  assert.ok(detailsPage.includes('details.employee.id !== targetEmployeeId'), 'Prevents premature/redundant drilldown API calls before details resolve');
+  assert.ok(detailsPage.includes('loadedEmployeeId !== targetEmployeeId'), 'Prevents premature/redundant drilldown API calls before details resolve without cascading on details object identity');
   assert.ok(breakdown.includes('Assigned By') && breakdown.includes('Lead Count') && breakdown.includes('Percentage'), 'Breakdown table headers present');
   assert.ok(summary.includes('Conversion Formula:'), 'Explicit conversion formula visible');
   assert.ok(drilldown.includes('Outside Current Reporting Hierarchy') || drilldown.includes('isAccessRestricted'), 'Out-of-hierarchy PII protection indicator rendered');
@@ -491,11 +491,11 @@ test('TeamPerformancePage preserves mounted table, scroll position, duplicate-cl
   );
 });
 
-test('Behavioural: subscribeToFollowUpSyncEvents is the 30s auto-refresh trigger and Admin guard skips it completely', async () => {
+test('Behavioural: subscribeToFollowUpSyncEvents uses 120s visible fallback and Admin guard skips it completely', async () => {
   const { subscribeToFollowUpSyncEvents, VISIBLE_SYNC_INTERVAL_MS } = await import(
     '../src/features/sales-dashboard/hooks/useLeadQualificationOverview.js'
   );
-  assert.equal(VISIBLE_SYNC_INTERVAL_MS, 30000, 'Documents exact 30s sync interval');
+  assert.equal(VISIBLE_SYNC_INTERVAL_MS, 120000, 'Documents approved 120s Phase 3 fallback sync interval');
 
   const listeners = new Map<string, Set<Function>>();
   const docListeners = new Map<string, Set<Function>>();
@@ -523,6 +523,11 @@ test('Behavioural: subscribeToFollowUpSyncEvents is the 30s auto-refresh trigger
     clearInterval: () => {
       clearedCount += 1;
     },
+    setTimeout: (fn: () => void) => {
+      fn();
+      return 99;
+    },
+    clearTimeout: () => {},
   };
   (globalThis as any).document = {
     visibilityState: 'visible',
@@ -537,19 +542,19 @@ test('Behavioural: subscribeToFollowUpSyncEvents is the 30s auto-refresh trigger
   };
 
   try {
-    // 1. Confirm Manager/TL sync fires on 30s timer, follow-up updates & reconnect
+    // 1. Confirm Manager/TL sync fires on 120s timer, follow-up updates & reconnect
     let mgrCalls = 0;
     const unsubscribeMgr = subscribeToFollowUpSyncEvents(() => {
       mgrCalls += 1;
     });
-    assert.equal(scheduledIntervalMs, 30000);
+    assert.equal(scheduledIntervalMs, 120000);
     assert.ok(scheduledCallback);
-    // Simulate 5 minutes (10 ticks of 30s)
-    for (let i = 0; i < 10; i++) scheduledCallback!();
-    assert.equal(mgrCalls, 10, 'Visible 30s interval triggers 10 automatic refreshes in 5 minutes');
+    // Simulate 10 minutes (5 ticks of 120s)
+    for (let i = 0; i < 5; i++) scheduledCallback!();
+    assert.equal(mgrCalls, 5, 'Visible 120s interval triggers 5 automatic fallback refreshes in 10 minutes (75% reduction vs 30s)');
     listeners.get('nueways:followup-updated')?.forEach((fn) => fn());
     listeners.get('nueways:reconnected')?.forEach((fn) => fn());
-    assert.equal(mgrCalls, 12, 'Follow-up update and reconnect events trigger sync when subscribed');
+    assert.equal(mgrCalls, 7, 'Follow-up update and reconnect events trigger sync when subscribed');
     unsubscribeMgr();
     assert.equal(clearedCount, 1, 'Cleanup clears interval');
 

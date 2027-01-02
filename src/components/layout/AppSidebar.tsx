@@ -6,6 +6,7 @@ import {
   Filter,
   Clock,
   Calendar,
+  CalendarDays,
   History,
   Bell,
   LogOut,
@@ -93,6 +94,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       implemented: true,
     },
     {
+      name: "Calendar",
+      path: "/sales/calendar",
+      icon: CalendarDays,
+      implemented: true,
+    },
+    {
       name: "Completed Deals",
       path: "/sales/completed-deals",
       icon: CheckCircle2,
@@ -171,6 +178,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       name: "Daily Work Report",
       path: "/admin/daily-work-report",
       icon: ClipboardList,
+      implemented: true,
+    },
+    {
+      name: "Calendar",
+      path: "/admin/calendar",
+      icon: CalendarDays,
       implemented: true,
     },
     {
@@ -255,6 +268,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       implemented: true,
     },
     {
+      name: "Calendar",
+      path: "/manager/calendar",
+      icon: CalendarDays,
+      implemented: true,
+    },
+    {
       name: "Leads / Enquiries",
       path: "/manager/leads",
       icon: Filter,
@@ -336,6 +355,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       implemented: true,
     },
     {
+      name: "Calendar",
+      path: "/team-leader/calendar",
+      icon: CalendarDays,
+      implemented: true,
+    },
+    {
       name: "Leads / Enquiries",
       path: "/team-leader/leads",
       icon: Filter,
@@ -408,6 +433,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       name: "Team Performance",
       path: "/marketing-manager/team-performance",
       icon: BarChart3,
+      implemented: true,
+    },
+    {
+      name: "Calendar",
+      path: "/marketing-manager/calendar",
+      icon: CalendarDays,
       implemented: true,
     },
     {

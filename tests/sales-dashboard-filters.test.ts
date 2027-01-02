@@ -360,3 +360,81 @@ test('UI Invariants: Assigned Agent filter removed from Sales Dashboard and Sale
   const leadsPageContent = fs.readFileSync(leadsPagePath, 'utf-8');
   assert.ok(leadsPageContent.includes("hideAgentFilter={currentUser.role === 'SALES'}"), 'LeadsPage hides Assigned Agent filter strictly for SALES role');
 });
+
+test('All Time default: isWithinPeriod and matchesDatePeriod do not restrict historical or undated leads', () => {
+  assert.strictEqual(isWithinPeriod(lastYearIso, 'all'), true, 'Historical lead matches all');
+  assert.strictEqual(isWithinPeriod(undefined, 'all'), true, 'Undated lead matches all');
+  const oldLead: NewLeadItem = {
+    ...sampleLeads[0],
+    isMockData: false,
+    createdAt: '2020-01-01T00:00:00.000Z',
+    nextFollowUpDate: undefined,
+  };
+  assert.strictEqual(matchesDatePeriod(oldLead, 'all'), true, 'Old lead without follow-up matches all');
+});
+
+test('All Time default: all 14 applicable pages and hooks default to all, reset to all, and bump persisted view keys', () => {
+  const readSrc = (rel: string): string =>
+    fs.readFileSync(path.join(__dirname, '../src', rel), 'utf-8');
+
+  const adminDash = readSrc('features/admin/AdminDashboardPage.tsx');
+  assert.ok(adminDash.includes('if (raw === "today" || raw === "week" || raw === "month" || raw === "all") return raw;'));
+  assert.ok(adminDash.includes('return "all";'));
+  assert.ok(adminDash.includes('if (nextPeriod === "all")'));
+
+  const mgrDash = readSrc('features/manager/ManagerDashboardPage.tsx');
+  assert.ok(mgrDash.includes('if (raw === "today" || raw === "week" || raw === "month" || raw === "all") return raw;'));
+  assert.ok(mgrDash.includes('return "all";'));
+  assert.ok(mgrDash.includes('if (nextPeriod === "all")'));
+
+  const salesHook = readSrc('features/sales-dashboard/hooks/useSalesDashboard.ts');
+  assert.ok(salesHook.includes('useState<DashboardPeriod>("all")'));
+
+  const followUpMgr = readSrc('features/sales-dashboard/components/SalesFollowUpManager.tsx');
+  assert.ok(
+    followUpMgr.includes("(selectedPeriod === 'week' || selectedPeriod === 'month')"),
+    'SalesFollowUpManager guards period badge so all is never mislabeled This Month',
+  );
+
+  const mmDash = readSrc('features/marketing-manager/MarketingManagerDashboardPage.tsx');
+  assert.ok(mmDash.includes("const VIEW_STATE_KEY = 'mm-admin-style-dashboard-v2';"));
+  assert.ok(mmDash.includes("{ key: 'all', label: 'All Time' }"));
+  assert.ok(mmDash.includes("useState<MmDatePreset>(restored.period || 'all')"));
+  assert.ok(mmDash.includes("setPeriod('all');"));
+
+  const mmPerf = readSrc('features/marketing-manager/MarketingManagerTeamPerformancePage.tsx');
+  assert.ok(mmPerf.includes('const VIEW_STATE_KEY = "mm-team-performance-matrix-v2";'));
+  assert.ok(mmPerf.includes('restored.period || "all"'));
+  assert.ok(mmPerf.includes('setPeriod("all");'));
+
+  const mmWorkload = readSrc('features/marketing-manager/MarketingManagerWorkloadPage.tsx');
+  assert.ok(mmWorkload.includes("lower === 'all' ||"));
+  assert.ok(mmWorkload.includes("return 'all';"));
+  assert.ok(mmWorkload.includes("next.set('period', 'all');"));
+
+  const mmBreakdown = readSrc('features/marketing-manager/MarketingManagerBreakdownPage.tsx');
+  assert.ok(mmBreakdown.includes("const period = (searchParams.get('period') as MmDatePreset) || 'all';"));
+
+  const mmLeads = readSrc('features/marketing-manager/MarketingManagerDashboardLeadsPage.tsx');
+  assert.ok(mmLeads.includes("const period = (searchParams.get('period') as MmDatePreset) || 'all';"));
+
+  const mmNewLeads = readSrc('features/marketing-manager/MarketingManagerNewLeadsPage.tsx');
+  assert.ok(mmNewLeads.includes("{ key: 'all', label: 'All Time' }"));
+  assert.ok(mmNewLeads.includes("const period = ((searchParams.get('period') as MmDatePreset) || 'all');"));
+  assert.ok(mmNewLeads.includes("next.set('period', 'all');"));
+
+  const mmStage = readSrc('features/marketing-manager/MarketingManagerStageDetailsPage.tsx');
+  assert.ok(mmStage.includes("const period = (searchParams.get('period') as MmDatePreset) || 'all';"));
+
+  const teamPerf = readSrc('features/team-performance/TeamPerformancePage.tsx');
+  assert.ok(teamPerf.includes("const period = (searchParams.get('period') as PerformancePeriodPreset) || 'all';"));
+  assert.ok(teamPerf.includes("period: 'all'"));
+
+  const empPerf = readSrc('features/team-performance/EmployeePerformanceDetailsPage.tsx');
+  assert.ok(empPerf.includes("const period = (searchParams.get('period') as PerformancePeriodPreset) || 'all';"));
+
+  const activities = readSrc('features/activities/ActivitiesTimelinePage.tsx');
+  assert.ok(activities.includes('activities-timeline-v2:'));
+  assert.ok(activities.includes("(searchParams.get('period') as ReportPeriod) || restored?.period || 'all'"));
+  assert.ok(activities.includes("setPeriod('all');"));
+});

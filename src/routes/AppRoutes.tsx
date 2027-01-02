@@ -1,7 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.js';
-import { ProtectedRoute } from '../components/auth/ProtectedRoute.js';
+import { ProtectedRoute, SessionVerificationSplash } from '../components/auth/ProtectedRoute.js';
 import { AppLayout } from '../components/layout/AppLayout.js';
 import { LoginPage } from '../features/auth/LoginPage.js';
 
@@ -48,6 +48,7 @@ const MarketingManagerStageDetailsPage = lazyNamed(() => import('../features/mar
 const MarketingManagerUnassignedLeadsPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerUnassignedLeadsPage.js'), 'MarketingManagerUnassignedLeadsPage');
 const MarketingManagerAddLeadPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerAddLeadPage.js'), 'MarketingManagerAddLeadPage');
 const MarketingManagerBulkUploadPage = lazyNamed(() => import('../features/marketing-manager/MarketingManagerBulkUploadPage.js'), 'MarketingManagerBulkUploadPage');
+const FollowUpCalendarPage = lazyNamed(() => import('../features/calendar/FollowUpCalendarPage.js'), 'FollowUpCalendarPage');
 
 const RouteFallback: React.FC = () => (
   <div className="min-h-[45vh] flex items-center justify-center p-6">
@@ -87,12 +88,7 @@ export const AppRoutes: React.FC = () => {
         path="/login"
         element={
           isCheckingSession ? (
-            <div className="min-h-screen bg-surface-page flex items-center justify-center p-4">
-              <div className="flex flex-col items-center gap-3">
-                <div className="w-8 h-8 border-2 border-brand-primary border-t-transparent rounded-full animate-spin" />
-                <span className="text-xs font-semibold text-content-muted">Verifying session...</span>
-              </div>
-            </div>
+            <SessionVerificationSplash />
           ) : isAuthenticated ? (
             <Navigate to={getRootDestination()} replace />
           ) : (
@@ -213,6 +209,14 @@ export const AppRoutes: React.FC = () => {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="marketing-manager/calendar"
+          element={
+            <ProtectedRoute allowedRoles={['MARKETING_MANAGER']}>
+              <FollowUpCalendarPage />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Sales Agent Dashboard Route */}
         <Route path="sales/dashboard" element={<SalesDashboardPage />} />
@@ -257,6 +261,14 @@ export const AppRoutes: React.FC = () => {
           element={
             <ProtectedRoute allowedRoles={['SALES']}>
               <DailyWorkReportPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="sales/calendar"
+          element={
+            <ProtectedRoute allowedRoles={['SALES']}>
+              <FollowUpCalendarPage />
             </ProtectedRoute>
           }
         />
@@ -383,6 +395,14 @@ export const AppRoutes: React.FC = () => {
           element={
             <ProtectedRoute allowedRoles={['ADMIN']}>
               <LeadAutomationPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="admin/calendar"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <FollowUpCalendarPage />
             </ProtectedRoute>
           }
         />
@@ -532,6 +552,14 @@ export const AppRoutes: React.FC = () => {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="manager/calendar"
+          element={
+            <ProtectedRoute allowedRoles={['MANAGER']}>
+              <FollowUpCalendarPage />
+            </ProtectedRoute>
+          }
+        />
 
         {/* Team Leader Dashboard & Team Management Routes (TEAM_LEADER only — reuses Manager dashboard UI) */}
         <Route
@@ -667,6 +695,14 @@ export const AppRoutes: React.FC = () => {
           element={
             <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
               <DailyWorkReportPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="team-leader/calendar"
+          element={
+            <ProtectedRoute allowedRoles={['TEAM_LEADER']}>
+              <FollowUpCalendarPage />
             </ProtectedRoute>
           }
         />

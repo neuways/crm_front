@@ -162,8 +162,8 @@ const hasAssignedAgent = (enquiry: IEnquiry): boolean => {
 };
 
 const parseManagerPeriodParam = (raw: string | null): DashboardPeriod => {
-  if (raw === "all" || raw === "week" || raw === "month") return raw;
-  return "today";
+  if (raw === "today" || raw === "week" || raw === "month" || raw === "all") return raw;
+  return "all";
 };
 
 export const ManagerDashboardPage: React.FC = () => {
@@ -277,7 +277,7 @@ export const ManagerDashboardPage: React.FC = () => {
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
-          if (nextPeriod === "today") {
+          if (nextPeriod === "all") {
             next.delete("period");
           } else {
             next.set("period", nextPeriod);

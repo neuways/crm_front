@@ -30,7 +30,7 @@ export const MarketingManagerBreakdownPage: React.FC = () => {
   const outcome = searchParams.get('outcome') || undefined;
   const qualCategory = searchParams.get('qualCategory') || undefined;
   const qualPct = searchParams.get('qualPct') || undefined;
-  const period = (searchParams.get('period') as MmDatePreset) || 'month';
+  const period = (searchParams.get('period') as MmDatePreset) || 'all';
   const dateFrom = searchParams.get('dateFrom') || undefined;
   const dateTo = searchParams.get('dateTo') || undefined;
   const managerId = searchParams.get('managerId') || undefined;

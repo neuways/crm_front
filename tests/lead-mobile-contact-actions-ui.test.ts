@@ -152,7 +152,8 @@ test('Leads / Enquiries Integration: preserves masked display while wiring Call 
     0
   );
 
-  assert.equal(mapped.mobile, '987654••••', 'Table display remains masked');
+  // Server controls role-based masking (MM masked server-side; Sales/Admin receive authorized verbatim number).
+  assert.equal(mapped.mobile, '9876543210', 'Preserves backend-authorized mobile number verbatim');
   assert.equal(mapped.rawMobile, '9876543210', 'Preserves rawMobile for contact actions');
   assert.equal(mapped.normalizedMobile, '+919876543210', 'Preserves normalizedMobile for contact actions');
 
@@ -163,7 +164,7 @@ test('Leads / Enquiries Integration: preserves masked display while wiring Call 
     })
   );
   assert.ok(tableHtml.includes('data-testid="lead-mobile-contact-trigger"'), 'NewLeadTable renders clickable mobile trigger');
-  assert.ok(tableHtml.includes('987654••••'), 'NewLeadTable continues displaying masked mobile number');
+  assert.ok(tableHtml.includes('9876543210'), 'NewLeadTable displays backend-authorized mobile number verbatim');
 
   const newLeadTableSrc = readClientFile('src/features/sales-dashboard/components/NewLeadTable.tsx');
   const unassignedSrc = readClientFile('src/features/leads/components/UnassignedLeadTable.tsx');

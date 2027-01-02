@@ -116,7 +116,7 @@ test('Frontend Assignment Lock UI: Hides/blocks Manager & TL reassignment while 
   // 1. NewLeadTable hides Assign Lead on locked/already-assigned leads for BOTH Manager & TL
   assert.ok(
     newLeadTable.includes('isLeadAssignmentLockedForSupervisor') &&
-      newLeadTable.includes("auth?.user?.role === 'MANAGER'"),
+      /auth\?\.user\?\.role\s*===\s*['"]MANAGER['"]/.test(newLeadTable),
     'NewLeadTable gates Assign Lead using shared lock check for both Manager & Team Leader'
   );
 

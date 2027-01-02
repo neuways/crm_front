@@ -84,6 +84,26 @@ function formatCountdown(targetIso?: string | null, nowMs = Date.now()): string 
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+const AutomationCountdown: React.FC<{
+  targetIso?: string | null;
+  active: boolean;
+}> = React.memo(({ targetIso, active }) => {
+  const [countdownNowMs, setCountdownNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!active || !targetIso) return;
+    const tick = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        setCountdownNowMs(Date.now());
+      }
+    }, 1000);
+    return () => clearInterval(tick);
+  }, [active, targetIso]);
+
+  return <>{active ? formatCountdown(targetIso, countdownNowMs) : "—"}</>;
+});
+AutomationCountdown.displayName = "AutomationCountdown";
+
 function isSafeExternalUrl(url?: string): boolean {
   return Boolean(url && /^https?:\/\//i.test(url.trim()));
 }
@@ -255,7 +275,6 @@ export const LeadAutomationPage: React.FC = () => {
   const [backlogProgress, setBacklogProgress] =
     useState<BacklogAutoImportProgress | null>(null);
   const backlogCompletionNotifiedJobRef = useRef<string | null>(null);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const lastSeenFetchAtRef = useRef<string | null>(null);
   const fetchTrackerReadyRef = useRef(false);
   const scrollRestoredRef = useRef(false);
@@ -573,7 +592,9 @@ export const LeadAutomationPage: React.FC = () => {
 
   useEffect(() => {
     const poll = setInterval(() => {
-      void loadLiveStatus();
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        void loadLiveStatus();
+      }
     }, 30_000);
     return () => clearInterval(poll);
   }, [loadLiveStatus]);
@@ -631,11 +652,6 @@ export const LeadAutomationPage: React.FC = () => {
       clearInterval(timer);
     };
   }, [backlogProgress?.inProgress, refreshAll]);
-
-  useEffect(() => {
-    const tick = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(tick);
-  }, []);
 
   // Grouped business categories (11 groups)
   const groupedCategories = useMemo(() => {
@@ -1331,9 +1347,10 @@ export const LeadAutomationPage: React.FC = () => {
                 <span>
                   <span className="text-slate-500">Countdown:</span>{" "}
                   <strong className="text-slate-900 font-mono">
-                    {isRunning
-                      ? formatCountdown(liveStatus?.nextScheduledFetchAt, nowMs)
-                      : "—"}
+                    <AutomationCountdown
+                      targetIso={liveStatus?.nextScheduledFetchAt}
+                      active={isRunning}
+                    />
                   </strong>
                 </span>
               </div>

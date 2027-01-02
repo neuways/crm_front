@@ -1435,13 +1435,11 @@ export const LeadsPage: React.FC<LeadsPageProps> = ({ defaultTab }) => {
       }
     };
     window.addEventListener('nueways:reconnected', handleSync);
-    window.addEventListener('crm:notification-refresh', handleSync);
     window.addEventListener('nueways:duplicate-reopened', handleSync);
     window.addEventListener('nueways:duplicate-updated', handleSync);
     window.addEventListener('nueways:followup-updated', handleSync);
     return () => {
       window.removeEventListener('nueways:reconnected', handleSync);
-      window.removeEventListener('crm:notification-refresh', handleSync);
       window.removeEventListener('nueways:duplicate-reopened', handleSync);
       window.removeEventListener('nueways:duplicate-updated', handleSync);
       window.removeEventListener('nueways:followup-updated', handleSync);

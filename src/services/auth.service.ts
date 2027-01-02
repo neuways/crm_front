@@ -28,6 +28,56 @@ export class AuthService {
   }
 
   /**
+   * Single-round-trip session restoration (POST /auth/session).
+   * Returns statusCode 404 when the backend predates /auth/session so callers can fall back to getMe -> refresh.
+   */
+  async bootstrapSession(): Promise<
+    ApiResponse<LoginResponseData & { renewed?: boolean }>
+  > {
+    const outcome = await api.bootstrapSessionSingleFlight();
+
+    if (outcome.status === "authenticated") {
+      return {
+        success: true,
+        statusCode: 200,
+        data: {
+          token: outcome.token,
+          user: outcome.user,
+          renewed: outcome.renewed,
+        },
+      };
+    }
+
+    if (outcome.status === "unsupported") {
+      return {
+        success: false,
+        statusCode: 404,
+        error: "SessionBootstrapUnsupported",
+        message: "Single-step session bootstrap endpoint unavailable.",
+      };
+    }
+
+    if (outcome.status === "unauthorized") {
+      return {
+        success: false,
+        statusCode: 401,
+        error: outcome.errorCode || "Unauthorized",
+        message: "Session has expired or been revoked.",
+      };
+    }
+
+    return {
+      success: false,
+      statusCode: outcome.statusCode,
+      error: outcome.error,
+      message: outcome.message,
+      ...(outcome.retryAfterSeconds !== undefined
+        ? { retryAfterSeconds: outcome.retryAfterSeconds }
+        : {}),
+    };
+  }
+
+  /**
    * Retrieves the server-verified employee profile.
    */
   async getMe(): Promise<ApiResponse<{ user: UserProfile }>> {

@@ -57,7 +57,7 @@ export const EmployeePerformanceDetailsPage: React.FC<
   const targetEmployeeId = isSelfView ? user?.id || '' : routeEmployeeId || '';
   const rolePrefix = resolveRolePrefix(user?.role);
 
-  const period = (searchParams.get('period') as PerformancePeriodPreset) || 'month';
+  const period = (searchParams.get('period') as PerformancePeriodPreset) || 'all';
   const startDate = searchParams.get('startDate') || '';
   const endDate = searchParams.get('endDate') || '';
   const viewMode = (searchParams.get('viewMode') as PerformanceViewMode) || 'personal';
@@ -107,6 +107,9 @@ export const EmployeePerformanceDetailsPage: React.FC<
   const detailsReqIdRef = useRef(0);
   const drillReqIdRef = useRef(0);
   const historyReqIdRef = useRef(0);
+  const detailsFgCountRef = useRef(0);
+  const drillFgCountRef = useRef(0);
+  const historyFgCountRef = useRef(0);
 
   const updateParams = useCallback(
     (patch: Record<string, string | null>) => {
@@ -144,11 +147,15 @@ export const EmployeePerformanceDetailsPage: React.FC<
     return () => window.clearTimeout(timer);
   }, [drillSearchInput, drillSearch, updateParams]);
 
-  const fetchDetails = useCallback(async () => {
+  const fetchDetails = useCallback(async (opts?: { silent?: boolean }) => {
     if (!targetEmployeeId) return;
     const reqId = ++detailsReqIdRef.current;
-    setDetailsLoading(true);
-    setDetailsError(null);
+    const isForeground = !opts?.silent;
+    if (isForeground) {
+      detailsFgCountRef.current += 1;
+      setDetailsLoading(true);
+      setDetailsError(null);
+    }
     try {
       const res = await teamPerformanceService.getEmployeeDetails(targetEmployeeId, {
         period,
@@ -159,24 +166,36 @@ export const EmployeePerformanceDetailsPage: React.FC<
       if (reqId !== detailsReqIdRef.current) return;
       if (res.success && res.data) {
         setDetails(res.data);
-      } else {
+        setDetailsError(null);
+      } else if (!opts?.silent) {
         setDetailsError(res.message || 'Unable to load employee performance.');
       }
     } catch (err) {
       if (reqId !== detailsReqIdRef.current) return;
-      setDetailsError(err instanceof Error ? err.message : 'Network error loading performance.');
+      if (!opts?.silent) {
+        setDetailsError(err instanceof Error ? err.message : 'Network error loading performance.');
+      }
     } finally {
-      if (reqId === detailsReqIdRef.current) setDetailsLoading(false);
+      if (isForeground) {
+        detailsFgCountRef.current = Math.max(0, detailsFgCountRef.current - 1);
+        if (detailsFgCountRef.current === 0) setDetailsLoading(false);
+      }
     }
   }, [targetEmployeeId, period, startDate, endDate, viewMode]);
 
-  const fetchDrilldown = useCallback(async () => {
-    if (!targetEmployeeId || !metricType || !details || details.employee.id !== targetEmployeeId) {
+  const loadedEmployeeId = details?.employee.id ?? null;
+
+  const fetchDrilldown = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!targetEmployeeId || !metricType || loadedEmployeeId !== targetEmployeeId) {
       return;
     }
     const reqId = ++drillReqIdRef.current;
-    setDrillLoading(true);
-    setDrillError(null);
+    const isForeground = !opts?.silent;
+    if (isForeground) {
+      drillFgCountRef.current += 1;
+      setDrillLoading(true);
+      setDrillError(null);
+    }
     try {
       const res = await teamPerformanceService.getEmployeeDrilldown(targetEmployeeId, {
         period,
@@ -193,14 +212,20 @@ export const EmployeePerformanceDetailsPage: React.FC<
       if (reqId !== drillReqIdRef.current) return;
       if (res.success && res.data) {
         setDrilldown(res.data);
-      } else {
+        setDrillError(null);
+      } else if (!opts?.silent) {
         setDrillError(res.message || 'Unable to load drill-down leads.');
       }
     } catch (err) {
       if (reqId !== drillReqIdRef.current) return;
-      setDrillError(err instanceof Error ? err.message : 'Network error loading drill-down leads.');
+      if (!opts?.silent) {
+        setDrillError(err instanceof Error ? err.message : 'Network error loading drill-down leads.');
+      }
     } finally {
-      if (reqId === drillReqIdRef.current) setDrillLoading(false);
+      if (isForeground) {
+        drillFgCountRef.current = Math.max(0, drillFgCountRef.current - 1);
+        if (drillFgCountRef.current === 0) setDrillLoading(false);
+      }
     }
   }, [
     targetEmployeeId,
@@ -213,14 +238,18 @@ export const EmployeePerformanceDetailsPage: React.FC<
     drillSearch,
     drillStage,
     drillPage,
-    details,
+    loadedEmployeeId,
   ]);
 
-  const fetchHistory = useCallback(async () => {
-    if (!targetEmployeeId || !details || details.employee.id !== targetEmployeeId) return;
+  const fetchHistory = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!targetEmployeeId || loadedEmployeeId !== targetEmployeeId) return;
     const reqId = ++historyReqIdRef.current;
-    setHistoryLoading(true);
-    setHistoryError(null);
+    const isForeground = !opts?.silent;
+    if (isForeground) {
+      historyFgCountRef.current += 1;
+      setHistoryLoading(true);
+      setHistoryError(null);
+    }
     try {
       const res = await teamPerformanceService.getEmployeeHistory(targetEmployeeId, {
         period,
@@ -234,16 +263,22 @@ export const EmployeePerformanceDetailsPage: React.FC<
       if (reqId !== historyReqIdRef.current) return;
       if (res.success && res.data) {
         setHistory(res.data);
-      } else {
+        setHistoryError(null);
+      } else if (!opts?.silent) {
         setHistoryError(res.message || 'Unable to load employee history.');
       }
     } catch (err) {
       if (reqId !== historyReqIdRef.current) return;
-      setHistoryError(err instanceof Error ? err.message : 'Network error loading history.');
+      if (!opts?.silent) {
+        setHistoryError(err instanceof Error ? err.message : 'Network error loading history.');
+      }
     } finally {
-      if (reqId === historyReqIdRef.current) setHistoryLoading(false);
+      if (isForeground) {
+        historyFgCountRef.current = Math.max(0, historyFgCountRef.current - 1);
+        if (historyFgCountRef.current === 0) setHistoryLoading(false);
+      }
     }
-  }, [targetEmployeeId, period, startDate, endDate, viewMode, historyType, historyPage, details]);
+  }, [targetEmployeeId, period, startDate, endDate, viewMode, historyType, historyPage, loadedEmployeeId]);
 
   useEffect(() => {
     void fetchDetails();
@@ -257,13 +292,16 @@ export const EmployeePerformanceDetailsPage: React.FC<
     void fetchHistory();
   }, [fetchHistory]);
 
+  // Match Admin Team Performance manual-refresh-only policy; run silent updates for other roles.
+  const isAdminManualRefreshOnly = user?.role === 'ADMIN';
   useEffect(() => {
+    if (isAdminManualRefreshOnly) return;
     return subscribeToFollowUpSyncEvents(() => {
-      void fetchDetails();
-      void fetchDrilldown();
-      void fetchHistory();
+      void fetchDetails({ silent: true });
+      void fetchDrilldown({ silent: true });
+      void fetchHistory({ silent: true });
     });
-  }, [fetchDetails, fetchDrilldown, fetchHistory]);
+  }, [fetchDetails, fetchDrilldown, fetchHistory, isAdminManualRefreshOnly]);
 
   const openSubordinateDetails = (subId: string) => {
     const next = new URLSearchParams();

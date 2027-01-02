@@ -19,7 +19,7 @@ const REFRESH_ATTEMPT_STORAGE_KEY = "nueways_refresh_attempt";
 const REFRESH_ATTEMPT_TTL_MS = 5 * 60_000;
 const REFRESH_LEAD_WINDOW_MS = 60_000;
 export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
-export const AUTH_REQUEST_TIMEOUT_MS = 20_000;
+export const AUTH_REQUEST_TIMEOUT_MS = 30_000;
 export const UPLOAD_REQUEST_TIMEOUT_MS = 60_000;
 export const EXPORT_REQUEST_TIMEOUT_MS = 60_000;
 const RESUME_REFRESH_DEBOUNCE_MS = 2_000;
@@ -145,6 +145,19 @@ export type RefreshOutcome =
       requestId?: string;
     };
 
+export type BootstrapOutcome =
+  | { status: "authenticated"; token: string; user: UserProfile; renewed: boolean }
+  | { status: "unsupported" }
+  | { status: "unauthorized"; errorCode?: string; requestId?: string }
+  | {
+      status: "transient_error";
+      statusCode: number;
+      error: string;
+      message: string;
+      retryAfterSeconds?: number;
+      requestId?: string;
+    };
+
 interface ParsedResponseBody {
   success?: boolean;
   error?: string;
@@ -188,6 +201,7 @@ const isAuthBypassEndpoint = (endpoint: string): boolean => {
   return (
     endpoint.includes("/auth/login") ||
     endpoint.includes("/auth/refresh") ||
+    endpoint.includes("/auth/session") ||
     endpoint.includes("/auth/logout")
   );
 };
@@ -352,6 +366,8 @@ class ApiClient {
           this.inMemoryUser = msg.user ?? null;
           this.refreshPromise = null;
           this.refreshPromiseEpoch = -1;
+          this.bootstrapPromise = null;
+          this.bootstrapPromiseEpoch = -1;
           this.lastRefreshTimestamp = 0;
           this.lastRefreshedFromBroadcastAt = 0;
           this.lastRefreshEpoch = -1;
@@ -423,6 +439,8 @@ class ApiClient {
           this.inMemoryUser = null;
           this.refreshPromise = null;
           this.refreshPromiseEpoch = -1;
+          this.bootstrapPromise = null;
+          this.bootstrapPromiseEpoch = -1;
           this.lastRefreshTimestamp = 0;
           this.lastRefreshedFromBroadcastAt = 0;
           this.lastRefreshEpoch = -1;
@@ -470,7 +488,11 @@ class ApiClient {
             const boundedUntilMs = Math.min(msg.cooldownUntilMs, maxAllowedUntilMs);
             const existingUntil = this.rateLimitCooldownUntil.get(msg.cooldownKey) || 0;
             if (boundedUntilMs > existingUntil) {
-              if (msg.cooldownKey === "/auth/me" || msg.cooldownKey === "/auth/refresh") {
+              if (
+            msg.cooldownKey === "/auth/me" ||
+            msg.cooldownKey === "/auth/refresh" ||
+            msg.cooldownKey === "/auth/session"
+          ) {
                 this.logSessionEvent("rate_limit_broadcast", {
                   path: msg.cooldownKey,
                   status: 429,
@@ -679,6 +701,8 @@ class ApiClient {
     this.inMemoryUser = user;
     this.refreshPromise = null;
     this.refreshPromiseEpoch = -1;
+    this.bootstrapPromise = null;
+    this.bootstrapPromiseEpoch = -1;
     this.lastRefreshTimestamp = 0;
     this.lastRefreshedFromBroadcastAt = 0;
     this.lastRefreshEpoch = -1;
@@ -717,6 +741,8 @@ class ApiClient {
     this.inMemoryUser = null;
     this.refreshPromise = null;
     this.refreshPromiseEpoch = -1;
+    this.bootstrapPromise = null;
+    this.bootstrapPromiseEpoch = -1;
     this.lastRefreshTimestamp = 0;
     this.lastRefreshedFromBroadcastAt = 0;
     this.lastRefreshEpoch = -1;
@@ -736,8 +762,10 @@ class ApiClient {
   clearSessionAuthCooldowns(): void {
     this.rateLimitCooldownUntil.delete("/auth/me");
     this.rateLimitCooldownUntil.delete("/auth/refresh");
+    this.rateLimitCooldownUntil.delete("/auth/session");
     this.rateLimitHitCounts.delete("/auth/me");
     this.rateLimitHitCounts.delete("/auth/refresh");
+    this.rateLimitHitCounts.delete("/auth/session");
   }
 
   clearReadCache(): void {
@@ -749,6 +777,7 @@ class ApiClient {
     const clean = endpoint.split("?")[0];
     if (clean.includes("/auth/me")) return "/auth/me";
     if (clean.includes("/auth/refresh")) return "/auth/refresh";
+    if (clean.includes("/auth/session")) return "/auth/session";
     if (clean.includes("/auth/login")) return "/auth/login";
     return clean;
   }
@@ -788,7 +817,11 @@ class ApiClient {
     this.rateLimitHitCounts.set(key, prevHits + 1);
     const nowMs = Date.now();
     const untilMs = nowMs + waitSec * 1000;
-    if (key === "/auth/me" || key === "/auth/refresh") {
+    if (
+      key === "/auth/me" ||
+      key === "/auth/refresh" ||
+      key === "/auth/session"
+    ) {
       this.logSessionEvent("rate_limit_network", {
         path: key,
         status: 429,
@@ -907,6 +940,349 @@ class ApiClient {
       return navigator.locks.request("nueways_auth_refresh_lock", fn);
     }
     return fn();
+  }
+
+  private bootstrapPromise: Promise<BootstrapOutcome> | null = null;
+  private bootstrapPromiseEpoch = -1;
+
+  /**
+   * Single-round-trip persistent session restoration via POST /auth/session.
+   * Coordinates across concurrent calls and browser tabs (Web Locks + BroadcastChannel).
+   * Returns "unsupported" on HTTP 404 so rolling deployments fall back smoothly to /auth/me -> /auth/refresh.
+   */
+  async bootstrapSessionSingleFlight(
+    timeoutMs: number = AUTH_REQUEST_TIMEOUT_MS,
+  ): Promise<BootstrapOutcome> {
+    const startEpoch = this.authEpoch;
+    if (this.bootstrapPromise && this.bootstrapPromiseEpoch === startEpoch) {
+      return this.bootstrapPromise;
+    }
+
+    const executeBootstrap = async (): Promise<BootstrapOutcome> => {
+      const lockWaitStartedAt = Date.now();
+      return this.runWithCrossTabLock<BootstrapOutcome>(async () => {
+        // Yield briefly so any TOKEN_REFRESHED broadcast from the previous lock holder arrives.
+        await new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+        if (this.authEpoch !== startEpoch) {
+          if (
+            this.inMemoryToken &&
+            this.inMemoryUser &&
+            (decodeJwtExpMs(this.inMemoryToken) ?? 0) > Date.now()
+          ) {
+            return {
+              status: "authenticated",
+              token: this.inMemoryToken,
+              user: this.inMemoryUser,
+              renewed: false,
+            };
+          }
+          return {
+            status: "transient_error",
+            statusCode: 0,
+            error: "SessionChanged",
+            message: "Session changed while restoring authentication.",
+          };
+        }
+
+        // If another tab just renewed/verified and broadcast a fresh token + user, reuse it with ZERO network call!
+        const currentExpMs = this.inMemoryToken
+          ? decodeJwtExpMs(this.inMemoryToken)
+          : null;
+        if (
+          this.inMemoryToken &&
+          this.inMemoryUser &&
+          currentExpMs !== null &&
+          currentExpMs > Date.now() &&
+          this.lastRefreshEpoch === startEpoch &&
+          this.lastRefreshedFromBroadcastAt >= lockWaitStartedAt - 1000
+        ) {
+          return {
+            status: "authenticated",
+            token: this.inMemoryToken,
+            user: this.inMemoryUser,
+            renewed: false,
+          };
+        }
+
+        const cooldownSec =
+          this.getRateLimitCooldownSeconds("/auth/session") ||
+          this.getRateLimitCooldownSeconds("/auth/refresh");
+        if (cooldownSec > 0) {
+          this.logSessionEvent("rate_limit_local", {
+            path: "/auth/session",
+            status: 429,
+            retryAfterSeconds: cooldownSec,
+            source: "local",
+          });
+          return {
+            status: "transient_error",
+            statusCode: 429,
+            error: "TooManyRequests",
+            message: RATE_LIMIT_FRIENDLY_MESSAGE,
+            retryAfterSeconds: cooldownSec,
+          };
+        }
+
+        const requestId = this.createCorrelationId();
+        const retryAttemptId = this.getOrCreatePendingRotationAttempt();
+        this.persistPendingRotationAttempt();
+        const bounded = createBoundedAbortSignal(timeoutMs);
+
+        try {
+          const headers = this.getHeaders(true);
+          const response = await fetch(`${API_BASE_URL}/auth/session`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ retryAttemptId }),
+            credentials: "include",
+            signal: bounded.signal,
+          });
+
+          if (response.status === 404) {
+            this.clearPendingRotationAttempt();
+            return { status: "unsupported" };
+          }
+
+          let body: ParsedResponseBody = {};
+          try {
+            body = (await response.json()) as ParsedResponseBody;
+          } catch {
+            // Non-JSON response
+          }
+
+          if (this.authEpoch !== startEpoch) {
+            if (
+              this.inMemoryToken &&
+              this.inMemoryUser &&
+              (decodeJwtExpMs(this.inMemoryToken) ?? 0) > Date.now()
+            ) {
+              return {
+                status: "authenticated",
+                token: this.inMemoryToken,
+                user: this.inMemoryUser,
+                renewed: false,
+              };
+            }
+            return {
+              status: "transient_error",
+              statusCode: 0,
+              error: "SessionChanged",
+              message: "Session changed while restoring authentication.",
+              requestId,
+            };
+          }
+
+          if (!response.ok) {
+            if (response.status === 401) {
+              this.clearPendingRotationAttempt();
+              const errorCode =
+                typeof body.error === "string" && body.error.trim()
+                  ? body.error.trim()
+                  : "Unauthorized";
+              this.logSessionEvent("refresh_unauthorized", {
+                requestId,
+                path: "/auth/session",
+                status: 401,
+                errorCode,
+                source: "network",
+                trigger: "bootstrap_rejected",
+              });
+              return { status: "unauthorized", errorCode, requestId };
+            }
+
+            if (response.status === 429) {
+              const parsedRetrySec = parseRetryAfterSeconds(
+                response.headers,
+                body.retryAfterSeconds,
+              );
+              const waitSec = this.recordRateLimitCooldown("/auth/session", parsedRetrySec);
+              return {
+                status: "transient_error",
+                statusCode: 429,
+                error: "TooManyRequests",
+                message: RATE_LIMIT_FRIENDLY_MESSAGE,
+                retryAfterSeconds: waitSec,
+                requestId,
+              };
+            }
+
+            if (response.status === 409) {
+              this.logSessionEvent("refresh_conflict", {
+                requestId,
+                path: "/auth/session",
+                status: 409,
+                errorCode: body.error || "RefreshConflict",
+                source: "network",
+                trigger: "concurrent_rotation",
+              });
+              return {
+                status: "transient_error",
+                statusCode: 409,
+                error: body.error || "RefreshConflict",
+                message:
+                  body.message ||
+                  "A concurrent session refresh is already in progress. Please retry shortly.",
+                requestId,
+              };
+            }
+
+            if (
+              response.status === 408 ||
+              response.status === 502 ||
+              response.status === 503 ||
+              response.status === 504
+            ) {
+              this.dispatchWindowEvent("nueways:network-offline", {
+                statusCode: response.status,
+                endpoint: "/auth/session",
+              });
+            }
+
+            return {
+              status: "transient_error",
+              statusCode: response.status === 403 ? 503 : response.status,
+              error:
+                body.error ||
+                (response.status === 503 ? "DatabaseUnavailable" : "HTTP Error"),
+              message:
+                body.message ||
+                `Session verification failed with HTTP status ${response.status}`,
+              requestId,
+            };
+          }
+
+          this.clearPendingRotationAttempt();
+          this.clearRateLimitCooldown("/auth/session");
+          this.clearRateLimitCooldown("/auth/refresh");
+
+          const payloadData = body.data as
+            | { token?: string; user?: UserProfile; renewed?: boolean }
+            | undefined;
+          const nextToken =
+            typeof payloadData?.token === "string" ? payloadData.token : null;
+          const nextUser = payloadData?.user;
+          const renewed = Boolean(payloadData?.renewed);
+
+          if (
+            body.success !== true ||
+            !nextToken ||
+            !nextUser ||
+            (decodeJwtExpMs(nextToken) ?? 0) <= Date.now()
+          ) {
+            return {
+              status: "transient_error",
+              statusCode: 503,
+              error: "SessionRecoveryIncomplete",
+              message: "Session bootstrap did not contain a valid access token or profile.",
+              requestId,
+            };
+          }
+
+          const now = Date.now();
+          this.inMemoryToken = nextToken;
+          this.tokenGeneration += 1;
+          this.inMemoryUser = nextUser;
+          this.lastRefreshTimestamp = now;
+          this.lastRefreshEpoch = this.authEpoch;
+          if (renewed) {
+            this.inflightGets.clear();
+            this.shortCache.clear();
+            this.onSessionRefreshedHandler?.(this.inMemoryToken, nextUser);
+            this.postAuthSync({
+              type: "TOKEN_REFRESHED",
+              token: this.inMemoryToken,
+              user: nextUser,
+              userId: nextUser.id,
+              refreshedAt: now,
+              eventId: this.createEventId(),
+              sessionId: this.activeSessionId,
+            });
+          }
+          this.dispatchWindowEvent("nueways:network-online", {
+            endpoint: "/auth/session",
+          });
+
+          return {
+            status: "authenticated",
+            token: nextToken,
+            user: nextUser,
+            renewed,
+          };
+        } catch (err: unknown) {
+          if (this.authEpoch !== startEpoch) {
+            if (
+              this.inMemoryToken &&
+              this.inMemoryUser &&
+              (decodeJwtExpMs(this.inMemoryToken) ?? 0) > Date.now()
+            ) {
+              return {
+                status: "authenticated",
+                token: this.inMemoryToken,
+                user: this.inMemoryUser,
+                renewed: false,
+              };
+            }
+            return {
+              status: "transient_error",
+              statusCode: 0,
+              error: "SessionChanged",
+              message: "Session changed while restoring authentication.",
+              requestId,
+            };
+          }
+          const timedOut = bounded.didTimeout() || isAbortError(err);
+          this.logSessionEvent(timedOut ? "refresh_timeout" : "network_error", {
+            requestId,
+            path: "/auth/session",
+            status: timedOut ? 408 : 0,
+            errorCode: timedOut ? "RequestTimeout" : "NetworkError",
+            source: "network",
+            trigger: timedOut ? "bootstrap_timeout" : "network_failure",
+          });
+          this.dispatchWindowEvent("nueways:network-offline", {
+            statusCode: timedOut ? 408 : 0,
+            error: err,
+            endpoint: "/auth/session",
+          });
+          return {
+            status: "transient_error",
+            statusCode: timedOut ? 408 : 0,
+            error: timedOut ? "RequestTimeout" : "Network Error",
+            message: timedOut
+              ? "Session verification timed out waiting for server response. Please retry."
+              : err instanceof Error
+                ? err.message
+                : "Unable to connect to Nueways backend server.",
+            requestId,
+          };
+        } finally {
+          bounded.cleanup();
+        }
+      });
+    };
+
+    this.bootstrapPromiseEpoch = startEpoch;
+    const work: Promise<BootstrapOutcome> = executeBootstrap()
+      .catch(
+        (err: unknown): BootstrapOutcome => ({
+          status: "transient_error",
+          statusCode: 503,
+          error: "SessionRecoveryIncomplete",
+          message:
+            err instanceof Error
+              ? err.message
+              : "Session verification coordination failed.",
+        }),
+      )
+      .finally(() => {
+        if (this.bootstrapPromise === work) {
+          this.bootstrapPromise = null;
+          this.bootstrapPromiseEpoch = -1;
+        }
+      });
+    this.bootstrapPromise = work;
+    return work;
   }
 
   /**

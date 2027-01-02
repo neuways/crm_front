@@ -23,20 +23,35 @@ export const NetworkRecoveryBanner: React.FC = () => {
   const restoredTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const probeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const probeBackoffRef = useRef<number>(3000);
+  const isProbingRef = useRef<boolean>(false);
+  const isDisconnectedRef = useRef<boolean>(
+    typeof navigator !== "undefined" ? !navigator.onLine : false,
+  );
+  const lastReconnectBroadcastAtRef = useRef<number>(0);
 
-  // Trigger data refresh across active views
+  // Trigger deduplicated data refresh across eligible active views
   const notifyReconnected = () => {
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("nueways:reconnected"));
-    }
+    if (typeof window === "undefined") return;
+    const nowMs = Date.now();
+    if (nowMs - lastReconnectBroadcastAtRef.current < 3000) return;
+    lastReconnectBroadcastAtRef.current = nowMs;
+    window.dispatchEvent(new CustomEvent("nueways:reconnected"));
   };
 
   const handleConnectionRestored = () => {
+    const wasDisconnected = isDisconnectedRef.current;
+    isDisconnectedRef.current = false;
     setIsBackendAvailable(true);
     setIsOnline(true);
-    setShowRestored(true);
     probeBackoffRef.current = 3000;
+    if (probeTimerRef.current) {
+      clearTimeout(probeTimerRef.current);
+      probeTimerRef.current = null;
+    }
 
+    if (!wasDisconnected) return;
+
+    setShowRestored(true);
     if (restoredTimerRef.current) {
       clearTimeout(restoredTimerRef.current);
     }
@@ -47,22 +62,26 @@ export const NetworkRecoveryBanner: React.FC = () => {
     notifyReconnected();
   };
 
-  // Safe health check probe with bounded backoff
+  // Safe health check probe with bounded exponential backoff + jitter (uses ref to avoid stale closure)
   const probeHealth = async () => {
-    if (isProbing) return;
+    if (isProbingRef.current) return;
+    isProbingRef.current = true;
     setIsProbing(true);
     try {
       const isHealthy = await enquiryService.checkBackendHealth();
       if (isHealthy) {
         handleConnectionRestored();
       } else {
+        isDisconnectedRef.current = true;
         setIsBackendAvailable(false);
         scheduleNextProbe();
       }
     } catch {
+      isDisconnectedRef.current = true;
       setIsBackendAvailable(false);
       scheduleNextProbe();
     } finally {
+      isProbingRef.current = false;
       setIsProbing(false);
     }
   };
@@ -71,11 +90,13 @@ export const NetworkRecoveryBanner: React.FC = () => {
     if (probeTimerRef.current) {
       clearTimeout(probeTimerRef.current);
     }
-    const delay = probeBackoffRef.current;
+    const jitter = Math.floor(Math.random() * 600);
+    const delay = probeBackoffRef.current + jitter;
     // Bounded backoff up to 20 seconds maximum
     probeBackoffRef.current = Math.min(20000, Math.floor(probeBackoffRef.current * 1.5));
     probeTimerRef.current = setTimeout(() => {
-      probeHealth();
+      probeTimerRef.current = null;
+      void probeHealth();
     }, delay);
   };
 
@@ -85,10 +106,11 @@ export const NetworkRecoveryBanner: React.FC = () => {
     const handleWindowOnline = () => {
       setIsOnline(true);
       probeBackoffRef.current = 2000;
-      probeHealth();
+      void probeHealth();
     };
 
     const handleWindowOffline = () => {
+      isDisconnectedRef.current = true;
       setIsOnline(false);
       setIsBackendAvailable(false);
       scheduleNextProbe();
@@ -105,13 +127,14 @@ export const NetworkRecoveryBanner: React.FC = () => {
         code === 503 ||
         code === 504
       ) {
+        isDisconnectedRef.current = true;
         setIsBackendAvailable(false);
         scheduleNextProbe();
       }
     };
 
     const handleApiOnline = () => {
-      if (!isBackendAvailable || !isOnline) {
+      if (isDisconnectedRef.current) {
         handleConnectionRestored();
       }
     };
@@ -129,7 +152,8 @@ export const NetworkRecoveryBanner: React.FC = () => {
       if (restoredTimerRef.current) clearTimeout(restoredTimerRef.current);
       if (probeTimerRef.current) clearTimeout(probeTimerRef.current);
     };
-  }, [isBackendAvailable, isOnline]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const isDisconnected = !isOnline || !isBackendAvailable;
 
